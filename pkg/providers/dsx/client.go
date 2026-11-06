@@ -127,7 +127,7 @@ func (c *httpClient) GetTopology(ctx context.Context, vpcID string, pageSize int
 		}
 		return req, nil
 	}
-	body, httpErr := httpreq.DoRequestWithRetriesAndOptions(f, false, httpreq.RequestOptions{Client: noDowngradeClient})
+	body, httpErr := httpreq.DoRequestWithRetriesAndOptions(f, false, httpreq.RequestOptions{Client: noDowngradeClient, Redact: true})
 	if tokenErr != nil {
 		return nil, httperr.NewError(http.StatusBadGateway, "failed to obtain access token: "+tokenErr.Error())
 	}
