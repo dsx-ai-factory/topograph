@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gpunic
+package nictopology
 
 import (
 	"fmt"
@@ -29,18 +29,13 @@ const (
 	SwitchSourceHostLLDP   = "host-lldp"
 )
 
-// NodeMetadataConfig is the `nodeMetadata` section of the broker and observer
+// AddonsConfig is the `addons` section of the broker and observer
 // configuration files.
-type NodeMetadataConfig struct {
-	Plugins PluginsConfig `json:"plugins"`
+type AddonsConfig struct {
+	NICTopology *PluginConfig `json:"nicTopology,omitempty"`
 }
 
-// PluginsConfig lists the node-metadata plugins.
-type PluginsConfig struct {
-	GPUNICMapping *PluginConfig `json:"gpuNicMapping,omitempty"`
-}
-
-// PluginConfig configures the gpu-nic-mapping plugin.
+// PluginConfig configures the nic-topology plugin.
 type PluginConfig struct {
 	Enabled bool `json:"enabled"`
 	// ReleaseName and Namespace identify the Topograph release and the
@@ -49,7 +44,6 @@ type PluginConfig struct {
 	Namespace       string          `json:"namespace,omitempty"`
 	RefreshInterval metav1.Duration `json:"refreshInterval,omitempty"`
 	SwitchSource    SwitchSource    `json:"switchSource,omitempty"`
-	GPUSource       GPUSource       `json:"gpuSource,omitempty"`
 }
 
 // SwitchSource selects how NIC switch names are discovered.
@@ -65,8 +59,8 @@ type HostLLDPSource struct {
 }
 
 // Enabled reports whether c is present and enabled.
-func (c *NodeMetadataConfig) Enabled() bool {
-	p := c.Plugins.GPUNICMapping
+func (c *AddonsConfig) Enabled() bool {
+	p := c.NICTopology
 	return p != nil && p.Enabled
 }
 
@@ -75,7 +69,7 @@ func (c *NodeMetadataConfig) Enabled() bool {
 // resources, and the chart gives it just the enabled flag and the identity.
 func (c *PluginConfig) ValidateIdentity() error {
 	if c.ReleaseName == "" || c.Namespace == "" {
-		return fmt.Errorf("gpuNicMapping: releaseName and namespace are required")
+		return fmt.Errorf("nicTopology: releaseName and namespace are required")
 	}
 	return nil
 }
@@ -93,19 +87,16 @@ func (c *PluginConfig) Validate() error {
 		c.RefreshInterval.Duration = DefaultRefreshInterval
 	}
 	if c.RefreshInterval.Duration < 0 {
-		return fmt.Errorf("gpuNicMapping: refreshInterval must be positive")
+		return fmt.Errorf("nicTopology: refreshInterval must be positive")
 	}
 	if c.SwitchSource.Name != SwitchSourceHostLLDP {
-		return fmt.Errorf("gpuNicMapping: switchSource must select %q as the switch source", SwitchSourceHostLLDP)
+		return fmt.Errorf("nicTopology: switchSource must select %q as the switch source", SwitchSourceHostLLDP)
 	}
 	if c.SwitchSource.HostLLDP == nil {
 		c.SwitchSource.HostLLDP = &HostLLDPSource{}
 	}
 	if c.SwitchSource.HostLLDP.Socket == "" {
 		c.SwitchSource.HostLLDP.Socket = DefaultLLDPSocket
-	}
-	if c.GPUSource.Namespace == "" || c.GPUSource.DaemonSet == "" {
-		return fmt.Errorf("gpuNicMapping: gpuSource.gpuOperatorNamespace and gpuSource.daemonSet are required")
 	}
 	return nil
 }

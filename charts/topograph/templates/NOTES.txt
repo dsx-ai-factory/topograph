@@ -116,12 +116,9 @@ limitations under the License.
 
 Topology configuration: provider and engine settings are loaded by the API server.
 The Node Observer sends empty topology requests to use that configuration.
-{{- if eq (include "nodeMetadata.gpuNicMapping.enabled" .) "true" }}
+{{- if eq (include "addons.nicTopology.enabled" .) "true" }}
 
-  NOTE: GPU/NIC locality discovery is enabled. Each PCI-backed NIC with an LLDP
-        neighbor includes an optional switchName; no interface regex or rail ID is required.
-        Configure host LLDP through nodeMetadata.plugins.gpuNicMapping.switchSource.
-        For an existing development installation, install the renamed
-        nodegpunicmappings CRD and migrate consumers/RBAC before upgrading.
-        Retire previous mapping objects explicitly; Helm does not remove old CRDs.
+  NOTE: NIC topology discovery is enabled. Each PCI-backed NIC with an LLDP
+        neighbor includes its closest GPUs and an optional switchName.
+        Configure host LLDP through addons.nicTopology.switchSource.
 {{- end }}

@@ -15,27 +15,30 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */ -}}
 {{- /*
-The observer removes this release's NodeGPUNICMapping resources when the
+The observer removes this release's NodeNICTopology resources when the
 plugin is disabled and reconciles stale ones, so it keeps this access even
-while the plugin is disabled.
+while the plugin is disabled. Rendering it only when the plugin is enabled
+would revoke the access in the same upgrade that disables the plugin, before
+the observer could delete the leftover resources. The cleanup only lists and
+deletes, so only those verbs are granted.
 */ -}}
 {{- if .Values.nodeObserver.rbac.create }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ include "nodeObserver.rbacName" . }}-gpu-nic
+  name: {{ include "nodeObserver.rbacName" . }}-nic-topology
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "nodeObserver.labels" . | nindent 4 }}
 rules:
 - apiGroups: [topograph.run]
-  resources: [nodegpunicmappings]
-  verbs: [get, list, watch, delete]
+  resources: [nodenictopologies]
+  verbs: [list, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ include "nodeObserver.rbacName" . }}-gpu-nic
+  name: {{ include "nodeObserver.rbacName" . }}-nic-topology
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "nodeObserver.labels" . | nindent 4 }}
@@ -45,6 +48,6 @@ subjects:
   namespace: {{ .Release.Namespace }}
 roleRef:
   kind: Role
-  name: {{ include "nodeObserver.rbacName" . }}-gpu-nic
+  name: {{ include "nodeObserver.rbacName" . }}-nic-topology
   apiGroup: rbac.authorization.k8s.io
 {{- end }}

@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gpunic
+package nictopology
 
 import (
 	"context"
@@ -25,6 +25,10 @@ import (
 const (
 	initialBackoff = 10 * time.Second
 	maxBackoff     = 5 * time.Minute
+	// emptyRefreshesBeforeDelete is how many consecutive refreshes must find
+	// no PCI-backed NIC with an LLDP neighbor before the record is deleted. It
+	// rides out an lldpd restart or a briefly expired neighbor.
+	emptyRefreshesBeforeDelete = 3
 )
 
 // Loop refreshes the Node's record until ctx ends.
@@ -32,6 +36,8 @@ type Loop struct {
 	Collector *Collector
 	Publisher *Publisher
 	Interval  time.Duration
+
+	empty int // consecutive refreshes with no eligible NIC
 }
 
 // Run reconciles once, then every Interval. A failed refresh keeps the last
@@ -57,8 +63,9 @@ func (l *Loop) Run(ctx context.Context) {
 	}
 }
 
-// Once collects and publishes, or deletes the record when no rail interface
-// is selected.
+// Once collects and publishes. It deletes the record only after
+// emptyRefreshesBeforeDelete consecutive refreshes find no PCI-backed NIC with
+// an LLDP neighbor; until then the previous record is kept.
 func (l *Loop) Once(ctx context.Context) error {
 	started := time.Now()
 	klog.InfoS("Refreshing GPU/NIC mapping", "node", l.Publisher.Node.Name)
@@ -67,9 +74,16 @@ func (l *Loop) Once(ctx context.Context) error {
 		return err
 	}
 	if status == nil {
+		l.empty++
+		if l.empty < emptyRefreshesBeforeDelete {
+			klog.InfoS("No PCI-backed NICs with LLDP neighbors; keeping the previous GPU/NIC mapping",
+				"node", l.Publisher.Node.Name, "emptyRefreshes", l.empty, "deleteAfter", emptyRefreshesBeforeDelete)
+			return nil
+		}
 		klog.InfoS("No PCI-backed NICs with LLDP neighbors; removing GPU/NIC mapping", "node", l.Publisher.Node.Name)
 		return l.Publisher.Delete(ctx)
 	}
+	l.empty = 0
 	if err := l.Publisher.Publish(ctx, status); err != nil {
 		return err
 	}

@@ -33,14 +33,15 @@ RUN if [ -n "${GIT_REF}" ] && [ "${GIT_REF}" != unknown ]; then \
       unset GIT_REF; make build-${TARGETOS}-${TARGETARCH}; \
     fi
 
-FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
+FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
 
 # Match the host lldpd version; the default allows Ubuntu package fixes.
 ARG LLDP_VERSION=1.0.18-*
 
 # lldpctl points to lldpcli; change its mode from 4750 to 0755 for the non-root
 # broker. Socket access still requires the appropriate supplementalGroups.
-# Ubuntu splits the InfiniBand utilities out of rdma-core.
+# wget serves the helm test probes. Ubuntu splits the InfiniBand utilities out
+# of rdma-core.
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates \

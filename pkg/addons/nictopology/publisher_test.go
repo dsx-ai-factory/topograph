@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gpunic
+package nictopology
 
 import (
 	"context"
@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -37,7 +36,7 @@ const ns, release = "topograph", "rel"
 
 func newDynamic(objs ...runtime.Object) *dynamicfake.FakeDynamicClient {
 	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
-		map[schema.GroupVersionResource]string{GVR: "NodeGPUNICMappingList"}, objs...)
+		map[schema.GroupVersionResource]string{GVR: "NodeNICTopologyList"}, objs...)
 }
 
 func firstGPU(obj *unstructured.Unstructured) string {
@@ -100,7 +99,10 @@ func TestPublishCreatesAndUpdates(t *testing.T) {
 func TestPublishSwitchNameRefresh(t *testing.T) {
 	ctx := context.Background()
 	dyn := newDynamic()
-	p := &Publisher{Client: dyn, Namespace: ns, Release: release, Node: node("n1", "uid-1")}
+	// Pin Now within sourcesMaxAge of the fixture LLDP timestamp so only a
+	// mapping change, not timestamp staleness, can trigger a write.
+	now := time.Date(2026, 1, 2, 3, 30, 0, 0, time.UTC)
+	p := &Publisher{Client: dyn, Namespace: ns, Release: release, Node: node("n1", "uid-1"), Now: func() time.Time { return now }}
 	// Switch changes and disappearance must update the record even when GPU
 	// locality is unchanged and the stored timestamps are still fresh.
 	for _, switchName := range []string{"leaf-01", "leaf-02", "", "leaf-01"} {
@@ -115,10 +117,47 @@ func TestPublishSwitchNameRefresh(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, switchName, got)
 		require.Equal(t, switchName != "", found)
-		_, found, err = unstructured.NestedString(obj.Object, "status", "nics", "0000:3b:00.0", "railID")
-		require.NoError(t, err)
-		require.False(t, found)
 		require.Equal(t, "GPU-a", firstGPU(obj))
+	}
+}
+
+func TestPublishSwitchIDRefresh(t *testing.T) {
+	ctx := context.Background()
+	dyn := newDynamic()
+	// Pin Now within sourcesMaxAge of the fixture LLDP timestamp so only a
+	// mapping change, not timestamp staleness, can trigger a write.
+	now := time.Date(2026, 1, 2, 3, 30, 0, 0, time.UTC)
+	p := &Publisher{Client: dyn, Namespace: ns, Release: release, Node: node("n1", "uid-1"), Now: func() time.Time { return now }}
+	// A recabled port, a replaced switch or a new host MAC must update the
+	// record even when the switch name and GPU locality are unchanged.
+	steps := []struct {
+		mac           string
+		chassis, port *LLDPID
+	}{
+		{"b8:3f:d2:00:00:01", &LLDPID{Type: "mac", Value: "1c:34:da:00:00:01"}, &LLDPID{Type: "ifname", Value: "swp1"}},
+		{"b8:3f:d2:00:00:01", &LLDPID{Type: "mac", Value: "1c:34:da:00:00:01"}, &LLDPID{Type: "ifname", Value: "swp2"}},
+		{"b8:3f:d2:00:00:01", &LLDPID{Type: "mac", Value: "1c:34:da:00:00:02"}, &LLDPID{Type: "ifname", Value: "swp2"}},
+		{"b8:3f:d2:00:00:09", &LLDPID{Type: "mac", Value: "1c:34:da:00:00:02"}, &LLDPID{Type: "ifname", Value: "swp2"}},
+		{"", nil, nil},
+	}
+	for _, step := range steps {
+		st := status("GPU-a")
+		n := st.NICs["0000:3b:00.0"]
+		n.MACAddress, n.SwitchChassisID, n.SwitchPortID = step.mac, step.chassis, step.port
+		st.NICs["0000:3b:00.0"] = n
+		require.NoError(t, p.Publish(ctx, st))
+		obj, err := dyn.Resource(GVR).Namespace(ns).Get(ctx, "node-uid-1", metav1.GetOptions{})
+		require.NoError(t, err)
+		nic := []string{"status", "nics", "0000:3b:00.0"}
+		mac, _, _ := unstructured.NestedString(obj.Object, append(nic, "macAddress")...)
+		require.Equal(t, step.mac, mac)
+		chassis, found, _ := unstructured.NestedString(obj.Object, append(nic, "switchChassisId", "value")...)
+		require.Equal(t, step.chassis != nil, found)
+		port, _, _ := unstructured.NestedString(obj.Object, append(nic, "switchPortId", "value")...)
+		if step.chassis != nil {
+			require.Equal(t, step.chassis.Value, chassis)
+			require.Equal(t, step.port.Value, port)
+		}
 	}
 }
 
@@ -200,37 +239,4 @@ func TestCleanerLeavesInvalidWhenDisabledDeletesWhenEnabled(t *testing.T) {
 	require.NoError(t, c.Reconcile(ctx, true))
 	l, _ = dyn.Resource(GVR).Namespace(ns).List(ctx, metav1.ListOptions{})
 	require.Empty(t, l.Items)
-}
-
-func TestPodRunnerSelection(t *testing.T) {
-	ds := &appsv1.DaemonSet{
-		ObjectMeta: metav1.ObjectMeta{Name: "dp", Namespace: "gpu-operator", UID: "ds-uid"},
-		Spec:       appsv1.DaemonSetSpec{Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "dp"}}},
-	}
-	pod := func(name, nodeName string, owner types.UID, phase corev1.PodPhase) *corev1.Pod {
-		ctrl := true
-		return &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "gpu-operator", Labels: map[string]string{"app": "dp"},
-				OwnerReferences: []metav1.OwnerReference{{Kind: "DaemonSet", UID: owner, Controller: &ctrl}}},
-			Spec:   corev1.PodSpec{NodeName: nodeName},
-			Status: corev1.PodStatus{Phase: phase},
-		}
-	}
-	run := func(pods ...*corev1.Pod) error {
-		objs := []runtime.Object{ds}
-		for _, p := range pods {
-			objs = append(objs, p)
-		}
-		r := &PodRunner{Client: kubefake.NewSimpleClientset(objs...), Source: GPUSource{Namespace: "gpu-operator", DaemonSet: "dp"}, NodeName: "n1"}
-		_, err := r.pod(context.Background())
-		return err
-	}
-
-	require.NoError(t, run(pod("a", "n1", "ds-uid", corev1.PodRunning)))
-	require.ErrorContains(t, run(), "found 0")
-	require.ErrorContains(t, run(pod("a", "n1", "ds-uid", corev1.PodRunning), pod("b", "n1", "ds-uid", corev1.PodRunning)), "found 2")
-	// Wrong node, wrong controller and non-running pods are not eligible.
-	require.ErrorContains(t, run(pod("a", "n2", "ds-uid", corev1.PodRunning)), "found 0")
-	require.ErrorContains(t, run(pod("a", "n1", "other", corev1.PodRunning)), "found 0")
-	require.ErrorContains(t, run(pod("a", "n1", "ds-uid", corev1.PodPending)), "found 0")
 }

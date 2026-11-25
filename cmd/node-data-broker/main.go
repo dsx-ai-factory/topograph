@@ -35,7 +35,7 @@ import (
 	"github.com/dsx-ai-factory/topograph/internal/healthz"
 	"github.com/dsx-ai-factory/topograph/internal/version"
 	"github.com/dsx-ai-factory/topograph/pkg/accelerator"
-	"github.com/dsx-ai-factory/topograph/pkg/addons/gpunic"
+	"github.com/dsx-ai-factory/topograph/pkg/addons/nictopology"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/aws"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/crusoe"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/dra"
@@ -59,16 +59,17 @@ type nodeBroker struct {
 }
 
 type nodeDataBrokerConfig struct {
-	Provider     topology.Provider         `yaml:"provider"`
-	HealthzPort  int                       `yaml:"healthzPort"`
-	NodeMetadata gpunic.NodeMetadataConfig `yaml:"nodeMetadata"`
+	Provider    topology.Provider        `yaml:"provider"`
+	HealthzPort int                      `yaml:"healthzPort"`
+	Addons      nictopology.AddonsConfig `yaml:"addons"`
 }
 
 func main() {
 	var ver bool
-	var configPath string
+	var configPath, dumpVPD string
 	pflag.BoolVar(&ver, "version", false, "show the version")
 	pflag.StringVarP(&configPath, "config", "c", defaultConfigPath, "config file")
+	pflag.StringVar(&dumpVPD, "dump-vpd", "", "read the host PCI VPD that GPU/NIC Data Direct pairing needs, write it to this file, and exit (requires root)")
 
 	klog.InitFlags(nil)
 	pflag.CommandLine.AddGoFlagSet(flag.CommandLine)
@@ -77,6 +78,14 @@ func main() {
 
 	if ver {
 		fmt.Println("Version:", version.Version)
+		os.Exit(0)
+	}
+
+	if dumpVPD != "" {
+		if err := writeVPDCache(dumpVPD); err != nil {
+			klog.Error(err.Error())
+			os.Exit(1)
+		}
 		os.Exit(0)
 	}
 
@@ -106,7 +115,7 @@ func newNodeDataBrokerConfig(path string) (nodeDataBrokerConfig, error) {
 	if config.HealthzPort <= 0 {
 		return nodeDataBrokerConfig{}, fmt.Errorf("must specify a positive healthzPort")
 	}
-	if plugin := config.NodeMetadata.Plugins.GPUNICMapping; plugin != nil && plugin.Enabled {
+	if plugin := config.Addons.NICTopology; plugin != nil && plugin.Enabled {
 		if err := plugin.Validate(); err != nil {
 			return nodeDataBrokerConfig{}, err
 		}
@@ -134,8 +143,8 @@ func mainInternal(brokerConfig nodeDataBrokerConfig) error {
 		return err
 	}
 
-	if brokerConfig.NodeMetadata.Enabled() {
-		loop, err := broker.newGPUNICLoop()
+	if brokerConfig.Addons.Enabled() {
+		loop, err := broker.newNICTopologyLoop()
 		if err != nil {
 			return err
 		}

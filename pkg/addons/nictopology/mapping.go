@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gpunic
+package nictopology
 
 import (
 	"fmt"
@@ -39,7 +39,11 @@ type NICResolver interface {
 func Select(bindings []Binding, resolver NICResolver, inv Inventory, m *Matrix) (map[string]NICMapping, error) {
 	out := make(map[string]NICMapping, len(bindings))
 	for _, b := range bindings {
-		nm := NICMapping{Interface: b.Interface, SwitchName: b.SwitchName, MappingMode: ModeNone, BestGPUs: []GPU{}}
+		nm := NICMapping{
+			Interface: b.Interface, MACAddress: b.MACAddress, SwitchName: b.SwitchName,
+			SwitchChassisID: b.ChassisID, SwitchPortID: b.PortID,
+			MappingMode: ModeNone, BestGPUs: []GPU{},
+		}
 		reason := "no topology matrix"
 		if m != nil {
 			reason = "no matching topology device"
@@ -73,9 +77,11 @@ func Select(bindings []Binding, resolver NICResolver, inv Inventory, m *Matrix) 
 		// Log the selection rather than publication: the refresh can still fail
 		// on a later NIC, and unchanged mappings need not trigger a CR update.
 		if nm.MappingMode == ModeNone {
-			klog.InfoS("No GPU mapping for NIC", "interface", b.Interface, "pciAddress", b.PCI, "switchName", b.SwitchName, "reason", reason)
+			klog.InfoS("No GPU mapping for NIC", "interface", b.Interface, "pciAddress", b.PCI, "switchName", b.SwitchName,
+				"switchChassisId", b.ChassisID.String(), "switchPortId", b.PortID.String(), "reason", reason)
 		} else {
 			klog.InfoS("Selected GPUs for NIC", "interface", b.Interface, "pciAddress", b.PCI, "switchName", b.SwitchName,
+				"switchChassisId", b.ChassisID.String(), "switchPortId", b.PortID.String(),
 				"topologyTarget", nm.TopologyTarget, "mappingMode", nm.MappingMode, "bestPath", nm.BestPath, "bestGpus", nm.BestGPUs)
 		}
 		out[b.PCI] = nm
@@ -195,9 +201,6 @@ func bestGPUs(m *Matrix, target string, inv Inventory) (string, []GPU, error) {
 		cell := row[col]
 		rank, ranked := pathRanks[cell]
 		if !ranked {
-			if cell == "X" || isNVLink(cell) {
-				continue
-			}
 			return "", nil, fmt.Errorf("unknown path category %q between %s and %s", cell, target, col)
 		}
 		gpu, ok := inv[idx]
@@ -213,8 +216,4 @@ func bestGPUs(m *Matrix, target string, inv Inventory) (string, []GPU, error) {
 	}
 	sort.Slice(gpus, func(i, j int) bool { return gpus[i].UUID < gpus[j].UUID })
 	return path, gpus, nil
-}
-
-func isNVLink(cell string) bool {
-	return len(cell) > 2 && cell[:2] == "NV" && cell[2] >= '0' && cell[2] <= '9'
 }

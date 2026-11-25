@@ -13,29 +13,31 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package gpunic implements the gpu-nic-mapping node-metadata plugin.
+// Package nictopology implements the nic-topology node-metadata plugin.
 //
 // The plugin joins two node-local sources, LLDP neighbors (optional switch
-// names) and the nvidia-smi topology matrix (which GPU is closest to each NIC),
-// and publishes one NodeGPUNICMapping custom resource per Node. It is
+// names) and the host PCI topology (which GPU is closest to each NIC),
+// and publishes one NodeNICTopology custom resource per Node. It is
 // independent of the topology provider and of topology.Graph.
-package gpunic
+package nictopology
 
 import (
 	"fmt"
+	"net"
 	"slices"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 const (
 	// PluginName is the value of the PluginLabel on every resource the plugin manages.
-	PluginName = "gpu-nic-mapping"
+	PluginName = "nic-topology"
 
 	Group    = "topograph.run"
 	Version  = "v1alpha1"
-	Kind     = "NodeGPUNICMapping"
-	Resource = "nodegpunicmappings"
+	Kind     = "NodeNICTopology"
+	Resource = "nodenictopologies"
 
 	PluginLabel      = "topograph.run/node-metadata-plugin"
 	NodeUIDLabel     = "topograph.run/node-uid"
@@ -46,7 +48,7 @@ const (
 	resourceNamePref = "node-"
 )
 
-// GVR identifies the NodeGPUNICMapping resource.
+// GVR identifies the NodeNICTopology resource.
 var GVR = schema.GroupVersionResource{Group: Group, Version: Version, Resource: Resource}
 
 // Mapping modes.
@@ -71,20 +73,49 @@ type GPU struct {
 	PCIAddress string `json:"pciAddress"`
 }
 
+// LLDPID is an identifier advertised by an LLDP neighbor, with the subtype it
+// was advertised with as lldpcli reports it (for example mac, ifname or local).
+type LLDPID struct {
+	Type  string `json:"type,omitempty"`
+	Value string `json:"value"`
+}
+
+func (id *LLDPID) String() string {
+	if id == nil {
+		return "<none>"
+	}
+	if id.Type == "" {
+		return id.Value
+	}
+	return id.Type + ":" + id.Value
+}
+
+// NormalizeMAC returns a hardware address in lowercase colon-separated form.
+func NormalizeMAC(s string) (string, error) {
+	mac, err := net.ParseMAC(strings.TrimSpace(s))
+	if err != nil {
+		return "", fmt.Errorf("invalid MAC address %q: %w", s, err)
+	}
+	return mac.String(), nil
+}
+
 // NICMapping is the mapping record of one NIC.
 type NICMapping struct {
-	Interface      string `json:"interface"`
-	SwitchName     string `json:"switchName,omitempty"`
-	TopologyTarget string `json:"topologyTarget,omitempty"`
-	MappingMode    string `json:"mappingMode"`
-	BestPath       string `json:"bestPath,omitempty"`
-	BestGPUs       []GPU  `json:"bestGpus"`
+	Interface       string  `json:"interface"`
+	MACAddress      string  `json:"macAddress,omitempty"`
+	SwitchName      string  `json:"switchName,omitempty"`
+	SwitchChassisID *LLDPID `json:"switchChassisId,omitempty"`
+	SwitchPortID    *LLDPID `json:"switchPortId,omitempty"`
+	TopologyTarget  string  `json:"topologyTarget,omitempty"`
+	MappingMode     string  `json:"mappingMode"`
+	BestPath        string  `json:"bestPath,omitempty"`
+	BestGPUs        []GPU   `json:"bestGpus"`
 }
 
 // Sources records when each input was collected (RFC 3339).
 type Sources struct {
-	LLDP      string `json:"lldp"`
-	NvidiaSMI string `json:"nvidiaSmi,omitempty"`
+	LLDP        string `json:"lldp"`
+	PCITopology string `json:"pciTopology,omitempty"`
 }
 
 // Status is the observed mapping of one Node. NICs is keyed by normalized host
@@ -103,6 +134,16 @@ func (s *Status) Validate() error {
 		}
 		if n.Interface == "" {
 			return fmt.Errorf("nic %s: interface is required", pci)
+		}
+		if n.MACAddress != "" {
+			if mac, err := NormalizeMAC(n.MACAddress); err != nil || mac != n.MACAddress {
+				return fmt.Errorf("nic %s: macAddress %q is not a normalized MAC address", pci, n.MACAddress)
+			}
+		}
+		for what, id := range map[string]*LLDPID{"switchChassisId": n.SwitchChassisID, "switchPortId": n.SwitchPortID} {
+			if id != nil && id.Value == "" {
+				return fmt.Errorf("nic %s: %s requires a value", pci, what)
+			}
 		}
 		switch n.MappingMode {
 		case ModeNone:
@@ -136,13 +177,21 @@ func sameMapping(a, b Status) bool {
 	}
 	for k, av := range a.NICs {
 		bv, ok := b.NICs[k]
-		if !ok || av.Interface != bv.Interface || av.SwitchName != bv.SwitchName ||
+		if !ok || av.Interface != bv.Interface || av.MACAddress != bv.MACAddress || av.SwitchName != bv.SwitchName ||
+			!sameID(av.SwitchChassisID, bv.SwitchChassisID) || !sameID(av.SwitchPortID, bv.SwitchPortID) ||
 			av.TopologyTarget != bv.TopologyTarget || av.MappingMode != bv.MappingMode ||
 			av.BestPath != bv.BestPath || !slices.Equal(av.BestGPUs, bv.BestGPUs) {
 			return false
 		}
 	}
 	return true
+}
+
+func sameID(a, b *LLDPID) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func compareStr(a, b string) int {

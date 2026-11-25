@@ -13,16 +13,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-suite: gpu-nic-mapping node-metadata plugin
+suite: nic-topology addon
 release:
   name: chart-ci
   namespace: topograph
 templates:
   - templates/nodeDataBroker/configmap.yaml
   - templates/nodeDataBroker/daemonset.yaml
-  - templates/nodeDataBroker/gpunic-rbac.yaml
+  - templates/nodeDataBroker/nictopology-rbac.yaml
   - templates/nodeObserver/configmap.yml
-  - templates/nodeObserver/gpunic-rbac.yaml
+  - templates/nodeObserver/nictopology-rbac.yaml
   - templates/nodeObserver/rbac.yaml
   - templates/deployment.yaml
   - templates/configmap.yml
@@ -41,9 +41,11 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.path
           value: /healthz
+      - notExists:
+          path: spec.template.spec.initContainers
 
   - it: renders no broker RBAC while disabled
-    template: templates/nodeDataBroker/gpunic-rbac.yaml
+    template: templates/nodeDataBroker/nictopology-rbac.yaml
     asserts:
       - hasDocuments:
           count: 0
@@ -54,10 +56,10 @@ tests:
     asserts:
       - matchRegex:
           path: data["node-observer-config.yaml"]
-          pattern: "gpuNicMapping:\n +enabled: false\n +namespace: topograph\n +releaseName: chart-ci"
+          pattern: "nicTopology:\n +enabled: false\n +namespace: topograph\n +releaseName: chart-ci"
 
   - it: grants the observer namespaced cleanup access only on mapping resources
-    template: templates/nodeObserver/gpunic-rbac.yaml
+    template: templates/nodeObserver/nictopology-rbac.yaml
     documentIndex: 0
     asserts:
       - equal:
@@ -67,28 +69,25 @@ tests:
           path: rules
           content:
             apiGroups: [topograph.run]
-            resources: [nodegpunicmappings]
-            verbs: [get, list, watch, delete]
+            resources: [nodenictopologies]
+            verbs: [list, delete]
 
   - it: configures the broker, mounts and observer when enabled
     set: &enabled
-      nodeMetadata.plugins.gpuNicMapping:
+      addons.nicTopology:
         enabled: true
         switchSource:
           name: host-lldp
           hostLLDP:
             socket: /var/run/lldpd.socket
-        gpuSource:
-          gpuOperatorNamespace: gpu-operator
-          daemonSet: nvidia-device-plugin-daemonset
     asserts:
       - matchRegex:
           path: data["node-data-broker-config.yaml"]
-          pattern: "switchSource:"
+          pattern: "addons:\n  nicTopology:\n    enabled: true"
         template: templates/nodeDataBroker/configmap.yaml
       - matchRegex:
           path: data["node-observer-config.yaml"]
-          pattern: "gpuNicMapping:\n +enabled: true"
+          pattern: "addons:\n  nicTopology:\n    enabled: true"
         template: templates/nodeObserver/configmap.yml
       - notMatchRegex:
           path: data["node-observer-config.yaml"]
@@ -108,7 +107,7 @@ tests:
             name: host-lldpd-socket
             hostPath:
               path: /var/run
-              type: DirectoryOrCreate
+              type: Directory
         template: templates/nodeDataBroker/daemonset.yaml
       - contains:
           path: spec.template.spec.containers[0].volumeMounts
@@ -140,6 +139,20 @@ tests:
           path: spec.template.metadata.annotations["checksum/config"]
         template: templates/nodeDataBroker/daemonset.yaml
       - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: nic-topology-vpd
+            emptyDir:
+              sizeLimit: 1Mi
+        template: templates/nodeDataBroker/daemonset.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: nic-topology-vpd
+            mountPath: /var/run/topograph
+            readOnly: true
+        template: templates/nodeDataBroker/daemonset.yaml
+      - contains:
           path: rules
           content:
             apiGroups: [""]
@@ -150,9 +163,9 @@ tests:
 
   - it: resolves a custom host socket through its directory mount
     values:
-      - ../values.k8s.gpu-nic-example.yaml
+      - ../values.k8s.nic-topology-example.yaml
     set:
-      nodeMetadata.plugins.gpuNicMapping.switchSource.hostLLDP.socket: /run/custom-lldpd/control.sock
+      addons.nicTopology.switchSource.hostLLDP.socket: /run/custom-lldpd/control.sock
     asserts:
       - contains:
           path: spec.template.spec.volumes
@@ -160,68 +173,100 @@ tests:
             name: host-lldpd-socket
             hostPath:
               path: /run/custom-lldpd
-              type: DirectoryOrCreate
+              type: Directory
         template: templates/nodeDataBroker/daemonset.yaml
       - matchRegex:
           path: data["node-data-broker-config.yaml"]
           pattern: "socket: /host/lldpd/control\\.sock"
         template: templates/nodeDataBroker/configmap.yaml
 
-  - it: grants pod exec only through a Role in the GPU Operator namespace
+  - it: reads PCI VPD in a root init container and keeps the broker non-root
     set: *enabled
-    template: templates/nodeDataBroker/gpunic-rbac.yaml
+    template: templates/nodeDataBroker/daemonset.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 1
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: vpd-reader
+      - equal:
+          path: spec.template.spec.initContainers[0].args[0]
+          value: --dump-vpd=/var/run/topograph/vpd.json
+      # Root UID for the 0600 vpd files, without any capability.
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext
+          value:
+            runAsUser: 0
+            runAsGroup: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      - equal:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          value:
+            - name: host-sys
+              mountPath: /host/sys
+              readOnly: true
+            - name: nic-topology-vpd
+              mountPath: /var/run/topograph
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsNonRoot
+          value: true
+
+  - it: keeps user init containers after the VPD reader
+    set:
+      <<: *enabled
+      nodeDataBroker.initContainers:
+        - name: custom
+          image: busybox
+    template: templates/nodeDataBroker/daemonset.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 2
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: vpd-reader
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: custom
+
+  - it: grants the broker access only to the mapping resources of its release
+    set: *enabled
+    template: templates/nodeDataBroker/nictopology-rbac.yaml
     asserts:
       - hasDocuments:
-          count: 4
+          count: 2
       - isKind:
           of: Role
-        documentIndex: 2
+        documentIndex: 0
       - equal:
           path: metadata.namespace
-          value: gpu-operator
-        documentIndex: 2
-      - contains:
+          value: topograph
+        documentIndex: 0
+      - equal:
           path: rules
-          content:
-            apiGroups: [apps]
-            resources: [daemonsets]
-            resourceNames: [nvidia-device-plugin-daemonset]
-            verbs: [get]
-        documentIndex: 2
-      - contains:
-          path: rules
-          content:
-            apiGroups: [""]
-            resources: [pods/exec]
-            verbs: [create]
-        documentIndex: 2
-      # The binding lives in the GPU Operator namespace and names the broker's
-      # ServiceAccount in the Topograph namespace.
+          value:
+            - apiGroups: [topograph.run]
+              resources: [nodenictopologies]
+              verbs: [get, create, delete]
+            - apiGroups: [topograph.run]
+              resources: [nodenictopologies/status]
+              verbs: [get, update, patch]
+        documentIndex: 0
       - isKind:
           of: RoleBinding
-        documentIndex: 3
+        documentIndex: 1
       - equal:
           path: metadata.namespace
-          value: gpu-operator
-        documentIndex: 3
-      - equal:
-          path: subjects[0].namespace
           value: topograph
-        documentIndex: 3
-      - contains:
-          path: rules
-          content:
-            apiGroups: [topograph.run]
-            resources: [nodegpunicmappings]
-            verbs: [get, create, delete]
-        documentIndex: 0
-      - contains:
-          path: rules
-          content:
-            apiGroups: [topograph.run]
-            resources: [nodegpunicmappings/status]
-            verbs: [get, update, patch]
-        documentIndex: 0
+        documentIndex: 1
 
   - it: never grants pod or exec access in a ClusterRole
     set: *enabled
@@ -238,31 +283,41 @@ tests:
   - it: rejects the plugin without a broker
     set:
       nodeDataBroker.enabled: false
-      nodeMetadata.plugins.gpuNicMapping:
+      addons.nicTopology:
         enabled: true
     template: templates/deployment.yaml
     asserts:
       - failedTemplate:
-          errorMessage: "nodeMetadata.plugins.gpuNicMapping requires nodeDataBroker.enabled=true: the broker collects and publishes the mapping"
+          errorMessage: "addons.nicTopology requires nodeDataBroker.enabled=true: the broker collects and publishes the mapping"
 
   - it: enables discovery with defaults and no interface naming configuration
     set:
-      nodeMetadata.plugins.gpuNicMapping.enabled: true
+      addons.nicTopology.enabled: true
     template: templates/nodeDataBroker/configmap.yaml
     asserts:
       - matchRegex:
           path: data["node-data-broker-config.yaml"]
           pattern: "switchSource:"
-      - notMatchRegex:
-          path: data["node-data-broker-config.yaml"]
-          pattern: "interfaceRegex|railIDFormat|railSource"
+
+  - it: rejects a relative LLDP socket path
+    set:
+      addons.nicTopology:
+        enabled: true
+        switchSource:
+          name: host-lldp
+          hostLLDP:
+            socket: lldpd.socket
+    template: templates/deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "hostLLDP.socket must be an absolute path"
 
   - it: rejects an invalid refresh interval
     set:
-      nodeMetadata.plugins.gpuNicMapping:
+      addons.nicTopology:
         enabled: true
         refreshInterval: soon
     template: templates/deployment.yaml
     asserts:
       - failedTemplate:
-          errorMessage: "nodeMetadata.plugins.gpuNicMapping.refreshInterval must be a duration such as 10m"
+          errorMessage: "addons.nicTopology.refreshInterval must be a duration such as 10m"

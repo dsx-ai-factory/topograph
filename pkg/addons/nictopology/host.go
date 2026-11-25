@@ -13,13 +13,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gpunic
+package nictopology
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
+	"syscall"
+
+	"k8s.io/klog/v2"
 )
 
 // Sysfs resolves host interfaces through a (possibly relocated) sysfs mount.
@@ -39,6 +44,9 @@ func (s Sysfs) NICs() ([]Binding, error) {
 	for _, entry := range entries {
 		device := filepath.Join(s.Root, "class", "net", entry.Name(), "device")
 		bus, err := os.Readlink(filepath.Join(device, "subsystem"))
+		if errors.Is(err, syscall.ENOTDIR) {
+			continue // a file in class/net, such as bonding_masters
+		}
 		if err != nil && !os.IsNotExist(err) {
 			return nil, fmt.Errorf("reading NIC subsystem: %w", err)
 		}
@@ -49,11 +57,40 @@ func (s Sysfs) NICs() ([]Binding, error) {
 		if err != nil {
 			return nil, err
 		}
-		if pci != "" {
-			nics = append(nics, Binding{Interface: entry.Name(), PCI: pci})
+		if pci == "" {
+			continue
 		}
+		mac, err := s.MACAddress(entry.Name())
+		if err != nil {
+			return nil, err
+		}
+		nics = append(nics, Binding{Interface: entry.Name(), PCI: pci, MACAddress: mac})
 	}
 	return nics, nil
+}
+
+// MACAddress returns the current hardware address of iface, normalized, or ""
+// when sysfs reports none. For a VF or a bond member this is the address in
+// use, which an administrator may have set, not necessarily the burned-in one.
+func (s Sysfs) MACAddress(iface string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(s.Root, "class", "net", iface, "address"))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading MAC address of %q: %w", iface, err)
+	}
+	value := strings.TrimSpace(string(data))
+	if value == "" {
+		return "", nil
+	}
+	mac, err := NormalizeMAC(value)
+	if err != nil {
+		// The address is optional metadata; omit it rather than fail the refresh.
+		klog.InfoS("Ignoring unparsable NIC MAC address", "interface", iface, "err", err)
+		return "", nil
+	}
+	return mac, nil
 }
 
 // PCIAddress returns the normalized PCI address of the function behind iface.
@@ -66,7 +103,7 @@ func (s Sysfs) PCIAddress(iface string) (string, error) {
 }
 
 // RDMADevices returns the RDMA device names of iface, which is how the
-// nvidia-smi legend names a NIC.
+// topology legend names a NIC.
 func (s Sysfs) RDMADevices(iface string) []string {
 	entries, err := os.ReadDir(filepath.Join(s.Root, "class", "net", iface, "device", "infiniband"))
 	if err != nil {
@@ -80,7 +117,7 @@ func (s Sysfs) RDMADevices(iface string) []string {
 	return names
 }
 
-// DevicePCI resolves either an RDMA name or a netdev from an NVIDIA legend.
+// DevicePCI resolves either an RDMA name or a netdev from a topology legend.
 // A device absent from host sysfs cannot supply a fallback match. Permission
 // errors and malformed links are different: they must fail collection.
 func (s Sysfs) DevicePCI(name string) (string, error) {

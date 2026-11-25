@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gpunic
+package nictopology
 
 import (
 	"context"
@@ -226,7 +226,7 @@ func TestSelectAmbiguousAndUnknown(t *testing.T) {
 }
 
 const lldpJSON = `{"lldp":[{"interface":[
- {"name":"roce_vf_r0","via":"LLDP","chassis":[{"id":[{"type":"mac","value":"aa:bb"}],"name":[{"value":"leaf-7"}]}],"port":[{"id":[{"value":"p1"}]}]},
+ {"name":"roce_vf_r0","via":"LLDP","chassis":[{"id":[{"type":"mac","value":"1C:34:DA:00:00:07"}],"name":[{"value":"leaf-7"}]}],"port":[{"id":[{"type":"ifname","value":"swp12"}]}]},
  {"name":"roce_vf_r1","chassis":[{"name":[{"value":"leaf-8"}]}]},
  {"name":"eth0","chassis":[{"id":[{"value":"not-a-switch-name"}]}]}
 ]}]}`
@@ -234,7 +234,16 @@ const lldpJSON = `{"lldp":[{"interface":[
 func TestParseLLDP(t *testing.T) {
 	names, err := ParseLLDP([]byte(lldpJSON))
 	require.NoError(t, err)
-	require.Equal(t, map[string]string{"roce_vf_r0": "leaf-7", "roce_vf_r1": "leaf-8", "eth0": ""}, names)
+	require.Equal(t, map[string]Neighbor{
+		"roce_vf_r0": {
+			SwitchName: "leaf-7",
+			ChassisID:  &LLDPID{Type: "mac", Value: "1c:34:da:00:00:07"},
+			PortID:     &LLDPID{Type: "ifname", Value: "swp12"},
+		},
+		"roce_vf_r1": {SwitchName: "leaf-8"},
+		// A chassis ID never stands in for a missing name.
+		"eth0": {ChassisID: &LLDPID{Value: "not-a-switch-name"}},
+	}, names)
 	for _, data := range []string{`{"lldp":[]}`, `{"lldp":[{}]}`, `{"lldp":[{"interface":[{"name":"eth0"}]}]}`} {
 		names, err = ParseLLDP([]byte(data))
 		require.NoError(t, err)
@@ -247,11 +256,25 @@ func TestParseLLDP(t *testing.T) {
  {"name":"arbitrary-name","chassis":[{"name":[{"value":"leaf"}]}]}
  ]}]}`))
 	require.NoError(t, err)
-	require.Equal(t, map[string]string{"eth0": "leaf", "arbitrary-name": "leaf"}, names)
+	require.Equal(t, map[string]Neighbor{"eth0": {SwitchName: "leaf"}, "arbitrary-name": {SwitchName: "leaf"}}, names)
+	// Identical IDs reported twice are one ID, whatever the MAC spelling.
+	names, err = ParseLLDP([]byte(`{"lldp":[{"interface":[
+ {"name":"eth0","chassis":[{"id":[{"type":"mac","value":"AA:BB:CC:DD:EE:FF"}]}],"port":[{"id":[{"type":"mac","value":"aa:bb:cc:dd:ee:01"}]}]},
+ {"name":"eth0","chassis":[{"id":[{"type":"mac","value":"aa:bb:cc:dd:ee:ff"}]}],"port":[{"id":[{"type":"mac","value":"AA:BB:CC:DD:EE:01"}]}]},
+ {"name":"eth1","chassis":[{"id":[{"type":"local","value":"  "}]}],"port":[{"id":[{"type":"local","value":"Eth1/1"}]}]}
+ ]}]}`))
+	require.NoError(t, err)
+	require.Equal(t, map[string]Neighbor{
+		"eth0": {ChassisID: &LLDPID{Type: "mac", Value: "aa:bb:cc:dd:ee:ff"}, PortID: &LLDPID{Type: "mac", Value: "aa:bb:cc:dd:ee:01"}},
+		"eth1": {PortID: &LLDPID{Type: "local", Value: "Eth1/1"}},
+	}, names)
 	for _, data := range []string{`oops`, `{}`, `null`, `{"lldp":{}}`,
 		`{"lldp":[{"interface":[{}]}]}`,
 		`{"lldp":[{"interface":[{"name":"eth0","chassis":[{"name":[{"value":"a"},{"value":"b"}]}]}]}]}`,
 		`{"lldp":[{"interface":[{"name":"eth0","chassis":[{"name":"bad-shape"}]}]}]}`,
+		`{"lldp":[{"interface":[{"name":"eth0","chassis":[{"id":[{"type":"mac","value":"aa:bb:cc:dd:ee:01"},{"type":"mac","value":"aa:bb:cc:dd:ee:02"}]}]}]}]}`,
+		`{"lldp":[{"interface":[{"name":"eth0","port":[{"id":[{"type":"ifname","value":"swp1"}]}]},{"name":"eth0","port":[{"id":[{"type":"ifname","value":"swp2"}]}]}]}]}`,
+		`{"lldp":[{"interface":[{"name":"eth0","port":[{"id":"bad-shape"}]}]}]}`,
 	} {
 		_, err = ParseLLDP([]byte(data))
 		require.Error(t, err, data)
@@ -260,10 +283,19 @@ func TestParseLLDP(t *testing.T) {
 
 func TestBindSwitches(t *testing.T) {
 	nics := []Binding{{Interface: "no-neighbor", PCI: "0000:04:00.0"}, {Interface: "eth9", PCI: "0000:02:00.0"}, {Interface: "enp1s0", PCI: "0000:01:00.0"}, {Interface: "unnamed-neighbor", PCI: "0000:03:00.0"}}
-	got, err := BindSwitches(nics, map[string]string{"eth9": "leaf", "enp1s0": "leaf", "unnamed-neighbor": "", "lo": "ignored"})
+	chassis := &LLDPID{Type: "mac", Value: "aa:bb:cc:dd:ee:ff"}
+	port := &LLDPID{Type: "ifname", Value: "swp3"}
+	got, err := BindSwitches(nics, map[string]Neighbor{
+		"eth9": {SwitchName: "leaf", ChassisID: chassis, PortID: port}, "enp1s0": {SwitchName: "leaf"},
+		"unnamed-neighbor": {}, "lo": {SwitchName: "ignored"},
+	})
 	require.NoError(t, err)
-	require.Equal(t, []Binding{{Interface: "enp1s0", PCI: "0000:01:00.0", SwitchName: "leaf"}, {Interface: "eth9", PCI: "0000:02:00.0", SwitchName: "leaf"}, {Interface: "unnamed-neighbor", PCI: "0000:03:00.0"}}, got)
-	_, err = BindSwitches([]Binding{{Interface: "a", PCI: "0000:01:00.0"}, {Interface: "b", PCI: "0000:01:00.0"}}, map[string]string{"a": "", "b": ""})
+	require.Equal(t, []Binding{
+		{Interface: "enp1s0", PCI: "0000:01:00.0", SwitchName: "leaf"},
+		{Interface: "eth9", PCI: "0000:02:00.0", SwitchName: "leaf", ChassisID: chassis, PortID: port},
+		{Interface: "unnamed-neighbor", PCI: "0000:03:00.0"},
+	}, got)
+	_, err = BindSwitches([]Binding{{Interface: "a", PCI: "0000:01:00.0"}, {Interface: "b", PCI: "0000:01:00.0"}}, map[string]Neighbor{"a": {}, "b": {}})
 	require.ErrorContains(t, err, "same PCI")
 }
 
@@ -284,7 +316,19 @@ func TestSysfs(t *testing.T) {
 	require.Error(t, err)
 	nics, err := s.NICs()
 	require.NoError(t, err)
-	require.Equal(t, []Binding{{Interface: "eth1", PCI: "0000:3b:00.0"}}, nics)
+	require.Equal(t, []Binding{{Interface: "eth1", PCI: "0000:3b:00.0"}}, nics, "no address file leaves the MAC empty")
+
+	addr := filepath.Join(root, "class", "net", "eth1", "address")
+	require.NoError(t, os.WriteFile(addr, []byte("B8:3F:D2:12:34:56\n"), 0o644))
+	nics, err = s.NICs()
+	require.NoError(t, err)
+	require.Equal(t, []Binding{{Interface: "eth1", PCI: "0000:3b:00.0", MACAddress: "b8:3f:d2:12:34:56"}}, nics)
+	// An unparsable address is optional metadata: omit it, keep the NIC.
+	require.NoError(t, os.WriteFile(addr, []byte("garbage\n"), 0o644))
+	mac, err := s.MACAddress("eth1")
+	require.NoError(t, err)
+	require.Empty(t, mac)
+	require.NoError(t, os.Remove(addr))
 
 	// USB NICs have a device link too, but are outside PCI locality discovery.
 	usb := filepath.Join(root, "devices", "usb1")
@@ -303,6 +347,15 @@ func TestSysfs(t *testing.T) {
 	require.ErrorContains(t, err, "enumerating host NICs")
 }
 
+// staticTopology is a GPUTopology that returns fixed results.
+type staticTopology struct {
+	inv Inventory
+	m   *Matrix
+	err error
+}
+
+func (s staticTopology) Collect() (Inventory, *Matrix, error) { return s.inv, s.m, s.err }
+
 type fakeRunner map[string]string
 
 func (f fakeRunner) Run(_ context.Context, cmd []string) (string, error) {
@@ -318,38 +371,39 @@ func TestCollect(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Join(root, "class", "net", iface), 0o755))
 		require.NoError(t, os.Symlink(filepath.Join("..", "..", pci), filepath.Join(root, "class", "net", iface, "device")))
 	}
+	require.NoError(t, os.WriteFile(filepath.Join(root, "class", "net", "roce_vf_r0", "address"), []byte("b8:3f:d2:00:00:01\n"), 0o644))
 	c := &Collector{
 		LLDP: NewLLDPRunner(func(_ context.Context, exe string, args []string) (string, error) {
 			require.Equal(t, "lldpcli", exe)
 			require.Equal(t, []string{"-u", "/host/lldpd/lldpd.socket", "-f", "json0", "show", "neighbors", "details"}, args)
 			return lldpJSON, nil
 		}, "/host/lldpd/lldpd.socket"),
-		GPU:   fakeRunner{"nvidia-smi --query-gpu=index,uuid,pci.bus_id": inventory, "nvidia-smi topo": ddMatrix},
+		GPU:   staticTopology{inv: mustInventory(t, inventory), m: mustMatrix(t, ddMatrix)},
 		Sysfs: Sysfs{Root: root},
 		Now:   func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
 	}
 	st, err := c.Collect(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, "2026-01-02T03:04:05Z", st.Sources.LLDP)
+	require.Equal(t, "2026-01-02T03:04:05Z", st.Sources.PCITopology)
 	require.Equal(t, ModeDataDirect, st.NICs["0000:3b:00.0"].MappingMode)
 	require.Equal(t, "GPU-aaa1", st.NICs["0000:3b:00.0"].BestGPUs[0].UUID)
 	require.Equal(t, "DD1", st.NICs["0000:5e:00.0"].TopologyTarget)
 	require.Equal(t, "leaf-7", st.NICs["0000:3b:00.0"].SwitchName)
+	require.Equal(t, "b8:3f:d2:00:00:01", st.NICs["0000:3b:00.0"].MACAddress)
+	require.Equal(t, &LLDPID{Type: "mac", Value: "1c:34:da:00:00:07"}, st.NICs["0000:3b:00.0"].SwitchChassisID)
+	require.Equal(t, &LLDPID{Type: "ifname", Value: "swp12"}, st.NICs["0000:3b:00.0"].SwitchPortID)
+	require.Nil(t, st.NICs["0000:5e:00.0"].SwitchChassisID)
 
-	// A missing GPU source fails rather than publishing a NIC-only mapping.
-	c.GPU = fakeRunner{}
+	// A failed GPU topology fails rather than publishing a NIC-only mapping.
+	gpu := c.GPU
+	c.GPU = staticTopology{err: errors.New("no NVIDIA GPUs bound to the nvidia driver")}
 	st, err = c.Collect(context.Background())
-	require.ErrorContains(t, err, "GPU inventory")
-	require.Nil(t, st)
-
-	// Inventory alone is insufficient: topology discovery must also succeed.
-	c.GPU = fakeRunner{"nvidia-smi --query-gpu=index,uuid,pci.bus_id": inventory}
-	st, err = c.Collect(context.Background())
-	require.ErrorContains(t, err, "GPU topology")
+	require.ErrorContains(t, err, "GPU topology: no NVIDIA GPUs")
 	require.Nil(t, st)
 
 	// LLDP neighbors without chassis names must preserve both GPU mappings.
-	c.GPU = fakeRunner{"nvidia-smi --query-gpu=index,uuid,pci.bus_id": inventory, "nvidia-smi topo": ddMatrix}
+	c.GPU = gpu
 	c.LLDP = fakeRunner{"lldpcli -f": strings.ReplaceAll(strings.ReplaceAll(lldpJSON, "leaf-7", ""), "leaf-8", "")}
 	st, err = c.Collect(context.Background())
 	require.NoError(t, err)
@@ -399,6 +453,18 @@ func TestStatusValidate(t *testing.T) {
 	n.BestPath = "PIX"
 	s.NICs["0000:3b:00.0"] = n
 	require.Error(t, s.Validate())
+
+	s = ok()
+	n = s.NICs["0000:3b:00.0"]
+	n.MACAddress, n.SwitchChassisID, n.SwitchPortID = "b8:3f:d2:12:34:56", &LLDPID{Type: "mac", Value: "aa:bb:cc:dd:ee:ff"}, &LLDPID{Value: "swp1"}
+	s.NICs["0000:3b:00.0"] = n
+	require.NoError(t, s.Validate())
+	n.MACAddress = "B8:3F:D2:12:34:56"
+	s.NICs["0000:3b:00.0"] = n
+	require.ErrorContains(t, s.Validate(), "macAddress")
+	n.MACAddress, n.SwitchPortID = "", &LLDPID{Type: "ifname"}
+	s.NICs["0000:3b:00.0"] = n
+	require.ErrorContains(t, s.Validate(), "switchPortId")
 
 	s = ok()
 	s.NICs["0000:3B:00.0"] = s.NICs["0000:3b:00.0"]
@@ -532,16 +598,13 @@ func TestCollectPFUsingVFTopology(t *testing.T) {
 	sysfsLink(t, root, "bus/pci/devices/0001:03:00.4/physfn", "../0001:03:00.0")
 	c := &Collector{
 		LLDP: fakeRunner{"lldpcli -f": `{"lldp":[{"interface":[{"name":"eth_r0_p0","chassis":[{"name":[{"value":"leaf-01"}]}]}]}]}`},
-		GPU: fakeRunner{
-			"nvidia-smi --query-gpu=index,uuid,pci.bus_id": inventory,
-			"nvidia-smi topo": `GPU0 GPU1 NIC0
+		GPU: staticTopology{inv: mustInventory(t, inventory), m: mustMatrix(t, `GPU0 GPU1 NIC0
 GPU0 X NODE NODE
 GPU1 NODE X NODE
 NIC0 NODE NODE X
 NIC Legend:
 NIC0: mlx5_0 enP1p3s0f0v0 0001:03:00.4 N/A
-`,
-		},
+`)},
 		Sysfs: Sysfs{Root: root},
 	}
 	st, err := c.Collect(context.Background())
@@ -562,89 +625,4 @@ NIC0: mlx5_0 enP1p3s0f0v0 0001:03:00.4 N/A
 	st, err = c.Collect(context.Background())
 	require.ErrorContains(t, err, "reading PCI identity")
 	require.Nil(t, st)
-}
-
-// A command-aware runner verifies that compatibility retries change the actual
-// arguments; fakeRunner deliberately ignores arguments after the subcommand.
-type topologyRunner struct {
-	t     *testing.T
-	calls int
-	steps []topologyStep
-}
-
-type topologyStep struct {
-	command []string
-	out     string
-	err     error
-}
-
-func (r *topologyRunner) Run(_ context.Context, command []string) (string, error) {
-	r.t.Helper()
-	require.Less(r.t, r.calls, len(r.steps), "unexpected command: %v", command)
-	step := r.steps[r.calls]
-	r.calls++
-	require.Equal(r.t, step.command, command)
-	return step.out, step.err
-}
-
-func TestTopologyCompatibility(t *testing.T) {
-	const legacyMatrix = `GPU0 NIC0
-GPU0 X NODE
-NIC0 NODE X
-NIC Legend:
-NIC0: mlx5_0
-`
-	failure := errors.New("command terminated with exit code 2")
-	for _, tc := range []struct {
-		name    string
-		steps   []topologyStep
-		wantErr error
-	}{
-		{name: "complete matrix preserves DD", steps: []topologyStep{{command: TopologyCommand, out: ddMatrix}}},
-		{name: "unsupported flag on stdout", steps: []topologyStep{
-			{command: TopologyCommand, out: `Option "-all" is not recognized.`, err: failure},
-			{command: []string{"nvidia-smi", "topo", "-m"}, out: legacyMatrix},
-		}},
-		{name: "unsupported flag on stderr", steps: []topologyStep{
-			{command: TopologyCommand, err: errors.New(`Option "-all" is not recognized.: command terminated with exit code 2`)},
-			{command: []string{"nvidia-smi", "topo", "-m"}, out: legacyMatrix},
-		}},
-		{name: "other argument error must not downgrade", steps: []topologyStep{{command: TopologyCommand, err: failure}}, wantErr: failure},
-		{name: "transport error must not downgrade", steps: []topologyStep{{command: TopologyCommand, err: os.ErrPermission}}, wantErr: os.ErrPermission},
-		{name: "fallback error is returned", steps: []topologyStep{
-			{command: TopologyCommand, out: `Option "-all" is not recognized.`, err: failure},
-			{command: []string{"nvidia-smi", "topo", "-m"}, err: os.ErrPermission},
-		}, wantErr: os.ErrPermission},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := &topologyRunner{t: t, steps: tc.steps}
-			c := &Collector{GPU: r}
-			out, err := c.topology(context.Background())
-			require.Equal(t, len(tc.steps), r.calls)
-			if tc.wantErr != nil {
-				require.ErrorIs(t, err, tc.wantErr)
-				return
-			}
-			require.NoError(t, err)
-			m, err := ParseMatrix(out)
-			require.NoError(t, err)
-			if len(tc.steps) == 1 {
-				require.Equal(t, "roce_vf_r0", m.DDs["DD0"], "supported versions preserve the complete matrix")
-			} else {
-				require.Equal(t, "mlx5_0", m.NICs["NIC0"])
-				require.Empty(t, m.DDs, "legacy output need not expose DD entries")
-			}
-		})
-	}
-}
-
-func TestTopologyCompatibilityCancelled(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	r := &topologyRunner{t: t, steps: []topologyStep{{command: TopologyCommand,
-		out: `Option "-all" is not recognized.`, err: errors.New("exit code 2")}}}
-	c := &Collector{GPU: r}
-	_, err := c.topology(ctx)
-	require.ErrorIs(t, err, context.Canceled)
-	require.Equal(t, 1, r.calls, "cancellation must prevent a compatibility retry")
 }

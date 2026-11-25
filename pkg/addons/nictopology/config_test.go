@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gpunic
+package nictopology
 
 import (
 	"testing"
@@ -24,37 +24,32 @@ import (
 )
 
 const pluginYAML = `
-plugins:
-  gpuNicMapping:
-    enabled: true
-    releaseName: rel
-    namespace: topograph
-    refreshInterval: 5m
-    switchSource:
-      name: host-lldp
-    gpuSource:
-      gpuOperatorNamespace: gpu-operator
-      daemonSet: nvidia-device-plugin-daemonset
+nicTopology:
+  enabled: true
+  releaseName: rel
+  namespace: topograph
+  refreshInterval: 5m
+  switchSource:
+    name: host-lldp
 `
 
 func TestPluginConfig(t *testing.T) {
-	var c NodeMetadataConfig
+	var c AddonsConfig
 	require.NoError(t, yaml.Unmarshal([]byte(pluginYAML), &c))
 	require.True(t, c.Enabled())
-	p := c.Plugins.GPUNICMapping
+	p := c.NICTopology
 	require.NoError(t, p.Validate())
 	require.Equal(t, 5*time.Minute, p.RefreshInterval.Duration)
 	require.Equal(t, DefaultLLDPSocket, p.SwitchSource.HostLLDP.Socket)
 
 	for name, mutate := range map[string]func(*PluginConfig){
-		"no release":    func(p *PluginConfig) { p.ReleaseName = "" },
-		"bad source":    func(p *PluginConfig) { p.SwitchSource.Name = "other" },
-		"no gpu source": func(p *PluginConfig) { p.GPUSource.DaemonSet = "" },
-		"bad interval":  func(p *PluginConfig) { p.RefreshInterval.Duration = -time.Second },
+		"no release":   func(p *PluginConfig) { p.ReleaseName = "" },
+		"bad source":   func(p *PluginConfig) { p.SwitchSource.Name = "other" },
+		"bad interval": func(p *PluginConfig) { p.RefreshInterval.Duration = -time.Second },
 	} {
-		var c NodeMetadataConfig
+		var c AddonsConfig
 		require.NoError(t, yaml.Unmarshal([]byte(pluginYAML), &c))
-		p := c.Plugins.GPUNICMapping
+		p := c.NICTopology
 		mutate(p)
 		require.Error(t, p.Validate(), name)
 	}
@@ -62,6 +57,6 @@ func TestPluginConfig(t *testing.T) {
 	// A disabled plugin needs only its release identity.
 	off := &PluginConfig{ReleaseName: "rel", Namespace: "ns"}
 	require.NoError(t, off.Validate())
-	require.False(t, (&NodeMetadataConfig{Plugins: PluginsConfig{GPUNICMapping: off}}).Enabled())
-	require.False(t, (&NodeMetadataConfig{}).Enabled())
+	require.False(t, (&AddonsConfig{NICTopology: off}).Enabled())
+	require.False(t, (&AddonsConfig{}).Enabled())
 }
