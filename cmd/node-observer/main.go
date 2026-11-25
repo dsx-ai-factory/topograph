@@ -31,7 +31,7 @@ import (
 
 	"github.com/dsx-ai-factory/topograph/internal/healthz"
 	"github.com/dsx-ai-factory/topograph/internal/version"
-	"github.com/dsx-ai-factory/topograph/pkg/addons/gpunic"
+	"github.com/dsx-ai-factory/topograph/pkg/addons/nictopology"
 	"github.com/dsx-ai-factory/topograph/pkg/node_observer"
 )
 
@@ -87,16 +87,16 @@ func mainInternal(c string) error {
 	// Controller
 	g.Add(controller.Start, controller.Stop)
 
-	// Cleanup of gpu-nic-mapping resources
-	if plugin := cfg.NodeMetadata.Plugins.GPUNICMapping; plugin != nil {
+	// Cleanup of nic-topology resources
+	if plugin := cfg.Addons.NICTopology; plugin != nil {
 		dyn, err := dynamic.NewForConfig(konfig)
 		if err != nil {
 			return err
 		}
-		cleaner := &gpunic.Cleaner{Dynamic: dyn, Kube: kubeClient, Namespace: plugin.Namespace, Release: plugin.ReleaseName}
+		cleaner := &nictopology.Cleaner{Dynamic: dyn, Kube: kubeClient, Namespace: plugin.Namespace, Release: plugin.ReleaseName}
 		cleanCtx, cleanCancel := context.WithCancel(ctx)
 		g.Add(func() error {
-			gpunic.RunCleanup(cleanCtx, cleaner, plugin.Enabled, gpunic.CleanupInterval)
+			nictopology.RunCleanup(cleanCtx, cleaner, plugin.Enabled, nictopology.CleanupInterval)
 			return nil
 		}, func(error) { cleanCancel() })
 	}

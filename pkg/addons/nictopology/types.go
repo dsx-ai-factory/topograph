@@ -13,13 +13,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package gpunic implements the gpu-nic-mapping node-metadata plugin.
+// Package nictopology implements the nic-topology node-metadata plugin.
 //
 // The plugin joins two node-local sources, LLDP neighbors (optional switch
-// names) and the nvidia-smi topology matrix (which GPU is closest to each NIC),
-// and publishes one NodeGPUNICMapping custom resource per Node. It is
+// names) and the host PCI topology (which GPU is closest to each NIC),
+// and publishes one NodeNICTopology custom resource per Node. It is
 // independent of the topology provider and of topology.Graph.
-package gpunic
+package nictopology
 
 import (
 	"fmt"
@@ -30,12 +30,12 @@ import (
 
 const (
 	// PluginName is the value of the PluginLabel on every resource the plugin manages.
-	PluginName = "gpu-nic-mapping"
+	PluginName = "nic-topology"
 
 	Group    = "topograph.run"
 	Version  = "v1alpha1"
-	Kind     = "NodeGPUNICMapping"
-	Resource = "nodegpunicmappings"
+	Kind     = "NodeNICTopology"
+	Resource = "nodenictopologies"
 
 	PluginLabel      = "topograph.run/node-metadata-plugin"
 	NodeUIDLabel     = "topograph.run/node-uid"
@@ -46,7 +46,7 @@ const (
 	resourceNamePref = "node-"
 )
 
-// GVR identifies the NodeGPUNICMapping resource.
+// GVR identifies the NodeNICTopology resource.
 var GVR = schema.GroupVersionResource{Group: Group, Version: Version, Resource: Resource}
 
 // Mapping modes.
@@ -83,8 +83,8 @@ type NICMapping struct {
 
 // Sources records when each input was collected (RFC 3339).
 type Sources struct {
-	LLDP      string `json:"lldp"`
-	NvidiaSMI string `json:"nvidiaSmi,omitempty"`
+	LLDP        string `json:"lldp"`
+	PCITopology string `json:"pciTopology,omitempty"`
 }
 
 // Status is the observed mapping of one Node. NICs is keyed by normalized host

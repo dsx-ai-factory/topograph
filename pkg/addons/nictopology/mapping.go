@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gpunic
+package nictopology
 
 import (
 	"fmt"
@@ -195,9 +195,6 @@ func bestGPUs(m *Matrix, target string, inv Inventory) (string, []GPU, error) {
 		cell := row[col]
 		rank, ranked := pathRanks[cell]
 		if !ranked {
-			if cell == "X" || isNVLink(cell) {
-				continue
-			}
 			return "", nil, fmt.Errorf("unknown path category %q between %s and %s", cell, target, col)
 		}
 		gpu, ok := inv[idx]
@@ -213,8 +210,4 @@ func bestGPUs(m *Matrix, target string, inv Inventory) (string, []GPU, error) {
 	}
 	sort.Slice(gpus, func(i, j int) bool { return gpus[i].UUID < gpus[j].UUID })
 	return path, gpus, nil
-}
-
-func isNVLink(cell string) bool {
-	return len(cell) > 2 && cell[:2] == "NV" && cell[2] >= '0' && cell[2] <= '9'
 }

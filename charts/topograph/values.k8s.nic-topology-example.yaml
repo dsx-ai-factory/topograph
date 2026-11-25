@@ -13,16 +13,21 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Publishes a NodeGPUNICMapping per Node: the GPUs closest to each NIC,
+# Publishes a NodeNICTopology per Node: the GPUs closest to each NIC,
 # for the SR-IOV DRA driver. The plugin is independent of the provider and
 # engine below, which only decide how fabric topology is discovered and
-# expressed. See docs/reference/gpu-nic-mapping.md.
+# expressed. See docs/reference/nic-topology.md.
 #
 # Prerequisites on every GPU Node:
 #   - lldpd runs on the host; only NICs with neighbors are published,
-#     with switch names included when advertised.
+#     with switch names included when advertised. Run it with its control
+#     socket in a dedicated directory (for example `lldpd -u
+#     /run/lldpd/lldpd.socket`): the broker mounts the socket's whole parent
+#     directory, which for /var/run would expose every host runtime socket.
 #   - NICs need no interface naming convention or regex configuration.
-#   - The GPU Operator runs its device plugin DaemonSet, whose pod has nvidia-smi.
+#   - The NVIDIA driver is loaded (it provides /proc/driver/nvidia).
+#   - The release namespace admits the vpd-reader init container, which runs as
+#     root to read PCI VPD (Pod Security "baseline", not "restricted").
 
 provider:
   name: k8s-node-labels
@@ -31,32 +36,29 @@ provider:
 engine:
   name: k8s
 
-nodeMetadata:
-  plugins:
-    gpuNicMapping:
-      enabled: true
-      refreshInterval: 10m
-      switchSource:
-        name: host-lldp
-        hostLLDP:
-          socket: /var/run/lldpd.socket
-      gpuSource:
-        gpuOperatorNamespace: gpu-operator
-        daemonSet: nvidia-device-plugin-daemonset
+addons:
+  nicTopology:
+    enabled: true
+    refreshInterval: 10m
+    switchSource:
+      name: host-lldp
+      hostLLDP:
+        socket: /run/lldpd/lldpd.socket
 
 nodeDataBroker:
   enabled: true
   # Publish only on GPU Nodes.
   nodeSelector:
     nvidia.com/gpu.present: "true"
-  # The broker reads the host lldpd socket as a non-root user. Add the group
-  # that owns /var/run/lldpd.socket on the host (check with `ls -ln`); 0 is
-  # only a placeholder for a root-group socket.
+  # The broker reads the host lldpd socket as a non-root user. Replace 998 with
+  # the GID of the group that owns the socket on the host (check with
+  # `ls -ln`). Do not use group 0: it would also grant access to root-group
+  # sockets such as the container runtime's.
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 65532
     runAsGroup: 65532
     fsGroup: 65532
-    supplementalGroups: [0]
+    supplementalGroups: [998]
     seccompProfile:
       type: RuntimeDefault

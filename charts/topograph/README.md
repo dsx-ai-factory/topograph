@@ -62,7 +62,7 @@ Topograph deployment as `KUBE_QPS` and `KUBE_BURST`.
 For the full list of values and their defaults, see [`values.yaml`](./values.yaml). Example values files for specific deployment patterns:
 
 - [`values.k8s.ib-example.yaml`](./values.k8s.ib-example.yaml) — InfiniBand provider on Kubernetes
-- [`values.k8s.gpu-nic-example.yaml`](./values.k8s.gpu-nic-example.yaml) — publishing GPU/NIC locality and optional switch names for the SR-IOV DRA driver
+- [`values.k8s.nic-topology-example.yaml`](./values.k8s.nic-topology-example.yaml) — publishing GPU/NIC locality and optional switch names for the SR-IOV DRA driver
 - [`values.k8s.gcp-service-account-example.yaml`](./values.k8s.gcp-service-account-example.yaml) — GCP provider with a service account key mounted from a Secret
 - [`values.k8s.gcp-federated-workload-identity-example.yaml`](./values.k8s.gcp-federated-workload-identity-example.yaml) — GCP provider using Workload Identity Federation
 - [`values.k8s.gateway-api-example.yaml`](./values.k8s.gateway-api-example.yaml) — exposing the Topograph API via Gateway API (`HTTPRoute`) instead of `Ingress`
@@ -122,9 +122,9 @@ tests:
 
 ### Air-gapped environments
 
-By default, the test pods reuse the main topograph image. Topograph's default image is Alpine-based and ships with busybox `wget`, which the test probes use — so `helm test` works without pulling any additional image, including in air-gapped environments where only mirrored images are reachable.
+By default, the test pods reuse the main topograph image. Topograph's default image is Ubuntu-based and ships with GNU `wget`, which the test probes use — so `helm test` works without pulling any additional image, including in air-gapped environments where only mirrored images are reachable.
 
-If your mirrored image lacks busybox `wget`, override the test image to point at one that does, via `tests.image.repository` and `tests.image.tag`. You can also disable the tests entirely with `tests.enabled=false`.
+If your mirrored image lacks `wget`, override the test image to point at one that does, via `tests.image.repository` and `tests.image.tag`. You can also disable the tests entirely with `tests.enabled=false`.
 
 ## Components
 

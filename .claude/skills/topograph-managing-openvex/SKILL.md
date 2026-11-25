@@ -113,13 +113,15 @@ artifact type (`.matches[].artifact.type` in Grype's JSON) and its location:
   bump: the `golang` builder image in `Dockerfile`, `go.mod`, the
   `go-version` pins in `.github/workflows/go.yml` and `k8s-test.yaml`, and
   `DEVELOPMENT.md`. A previous `upgrade Go to` commit shows the full set.
-- **Alpine package** (`apk`). The runtime stage is the digest-pinned `alpine`
-  image plus `apk add --no-cache rdma-core`. Packages that `apk add` pulls in
+- **Ubuntu package** (`deb`). The runtime stage is the digest-pinned
+  `ubuntu:24.04` image plus `apt-get install` of `ca-certificates`, `wget`,
+  `rdma-core`, `ibverbs-utils`, `infiniband-diags` and `lldpd` (the version comes from the
+  `LLDP_VERSION` build argument). Packages that `apt-get install` pulls in
   resolve at build time, so a rebuild (the weekly run is one) picks up a fix
-  as soon as Alpine publishes it. Packages already in the base image generally
+  as soon as Ubuntu publishes it. Packages already in the base image generally
   stay at the pinned digest's versions; the fix is a base digest bump, which
   Dependabot's docker ecosystem proposes. To check, scan the newest
-  `alpine:3.24` and see whether the finding clears.
+  `ubuntu:24.04` and see whether the finding clears.
 
 If a fix is available, stop here and take it. No statement.
 
@@ -186,10 +188,12 @@ done
 govulncheck reports Go vulnerability database IDs (`GO-YYYY-NNNN`) with CVE and
 GHSA aliases. The statement must use Grype's ID instead (Step 5).
 
-**Alpine packages: say which executable loads the code.** The Go binaries are
-built with `CGO_ENABLED=0` and statically linked, so they never load an Alpine
+**Ubuntu packages: say which executable loads the code.** The Go binaries are
+built with `CGO_ENABLED=0` and statically linked, so they never load an Ubuntu
 shared library. A vulnerable library only matters through an executable that
-links it. Topograph does run external tools. The InfiniBand provider runs
+links it. Topograph does run external tools. The `nic-topology` plugin runs
+`lldpcli` (from `lldpd`) in the node-data-broker pod against the host's lldpd
+socket (`cmd/node-data-broker/nictopology.go`). The InfiniBand provider runs
 `ibnetdiscover` two ways: on Kubernetes, inside the node-data-broker pod
 through `internal/k8s.ExecInPod` (`pkg/providers/infiniband/k8s.go`), which
 runs whatever the pod's image provides; on bare metal, as `sudo ibnetdiscover`
@@ -221,7 +225,7 @@ The first column goes in `vulnerability.name`.
 
 **`aliases` is also a match key.** Adding the CVE beside a GHSA widens the
 statement to any other finding in the image whose primary ID is that CVE, in a
-package you never assessed. Alpine findings are CVE-primary while Go findings
+package you never assessed. Ubuntu findings are CVE-primary while Go findings
 are usually GHSA-primary, so this is live in this image. List an alias only
 when you mean the statement to cover it.
 
@@ -246,13 +250,15 @@ the versioned purl stops matching, the finding is re-reported, and someone
 reassesses it. A version-less purl would keep suppressing whatever ships.
 
 **Drop purl qualifiers.** Take the purl from Grype's output (`.artifact.purl`),
-then delete everything from `?` on. Alpine purls carry `?arch=...&distro=...`,
-and measured against the pinned Grype, a statement whose subcomponent says
-`arch=aarch64` suppresses only the arm64 scan, never amd64. Without qualifiers,
+then delete everything from `?` on. Ubuntu purls carry `?arch=...&distro=...`
+and may carry more qualifiers. Measured against the pinned Grype (on the
+earlier Alpine image), a statement whose subcomponent pinned one architecture
+suppressed only that platform's scan, never the other. Re-check this on the
+Ubuntu image. Without qualifiers,
 one statement covers both platforms. Keep the version: a purl with a different
 version does not match. The version sits before the qualifiers, so
-`pkg:apk/alpine/<name>@<version>?arch=...` becomes
-`pkg:apk/alpine/<name>@<version>`.
+`pkg:deb/ubuntu/<name>@<version>?arch=...` becomes
+`pkg:deb/ubuntu/<name>@<version>`.
 
 If the package version differs between the two platforms, list one subcomponent
 per version.
@@ -389,7 +395,7 @@ Read the result, per platform:
   differ between platforms: a statement with one subcomponent per version
   expects only the matching version on each platform, and nothing for a
   version that platform does not ship. One statement can also cover several
-  rows, for example the same CVE in two Alpine packages.
+  rows, for example the same CVE in two Ubuntu packages.
 - `missing`, `unexpected`, and `still reported` must all be empty on both
   platforms. The checks cover only the packages the selected statement names:
   the same ID in a package it does not name stays in `.matches[]` on purpose,
@@ -531,7 +537,8 @@ gh run list --workflow "Image Vulnerability Scan" --repo dsx-ai-factory/topograp
 - Workflow: `.github/workflows/vuln-scan-images.yaml` (Grype version pinned by
   the scan step's `grype-version`)
 - VEX document: `.openvex.json`; accepted risk: `.grype.yaml`
-- Image source: `Dockerfile` (golang builder, then `alpine` plus `rdma-core`)
+- Image source: `Dockerfile` (golang builder, then `ubuntu` plus `rdma-core`,
+  the InfiniBand utilities and `lldpd`)
 - Go reachability: govulncheck, as run by `.github/workflows/go.yml`
 - Carried state: `.claude/skills/topograph-managing-openvex/vex-state.yaml`
 - Future publication as a signed attestation: dsx-ai-factory/topograph#595

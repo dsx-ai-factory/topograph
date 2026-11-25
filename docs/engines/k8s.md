@@ -244,11 +244,12 @@ The API ConfigMap also carries `config.nodeMetadata`, used by provider and engin
 node reads regardless of whether the API is exposed through a Service, Ingress,
 or Gateway API route. Source selection is described above.
 
-The optional [GPU/NIC metadata plugin](../reference/gpu-nic-mapping.md)
+The optional [GPU/NIC metadata plugin](../reference/nic-topology.md)
 publishes separate per-Node resources. Its broker ConfigMap uses
-`nodeMetadata.plugins.gpuNicMapping.switchSource` to collect optional LLDP
+`addons.nicTopology.switchSource` to collect optional LLDP
 switch names alongside GPU locality, without interface regexes. The chart mounts
-host sysfs and the LLDP socket directory; these settings do not change API routing.
+host sysfs and the LLDP socket directory, and adds a root init container that
+reads PCI VPD; these settings do not change API routing.
 
 The Topograph API server listens on port `49021` by default. The Helm chart always creates a Kubernetes `Service`; how that Service is exposed depends on your deployment topology and access requirements.
 
@@ -534,7 +535,7 @@ Both pods clean themselves up on success (`helm.sh/hook-delete-policy: before-ho
 
 The test pods do not mount a service account token (`automountServiceAccountToken: false`) and set small CPU and memory requests and limits (requests `10m` / `16Mi`, limits `100m` / `128Mi`), so the pods are admitted in namespaces whose `ResourceQuota` requires requests and limits. If a namespace `LimitRange` sets a minimum or a `maxLimitRequestRatio`, adjust the values to fit it. Override the defaults with `tests.resources`.
 
-**Air-gapped environments.** The test pods reuse the main topograph image by default — they invoke `busybox wget` from the Alpine-based `nvcr.io/nvidia/topograph/topograph` image already pulled by the Deployment. No additional image pull is required by `helm test`, so the suite works in environments where only mirrored images are reachable. If your mirrored image lacks `busybox wget`, override the test image:
+**Air-gapped environments.** The test pods reuse the main topograph image by default — they invoke `wget` from the Ubuntu-based `nvcr.io/nvidia/topograph/topograph` image already pulled by the Deployment. No additional image pull is required by `helm test`, so the suite works in environments where only mirrored images are reachable. If your mirrored image lacks `wget`, override the test image:
 
 ```yaml
 tests:

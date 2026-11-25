@@ -40,10 +40,12 @@ ARG LLDP_VERSION=1.0.18-*
 
 # lldpctl points to lldpcli; change its mode from 4750 to 0755 for the non-root
 # broker. Socket access still requires the appropriate supplementalGroups.
-# Ubuntu splits the InfiniBand utilities out of rdma-core.
+# wget serves the helm test probes. Ubuntu splits the InfiniBand utilities out
+# of rdma-core.
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates \
+        wget \
         rdma-core \
         ibverbs-utils \
         infiniband-diags \

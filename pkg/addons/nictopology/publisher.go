@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package gpunic
+package nictopology
 
 import (
 	"context"
@@ -40,7 +40,7 @@ const (
 	sourcesMaxAge = time.Hour
 )
 
-// Publisher writes the NodeGPUNICMapping of one Node.
+// Publisher writes the NodeNICTopology of one Node.
 type Publisher struct {
 	Client    dynamic.Interface
 	Namespace string

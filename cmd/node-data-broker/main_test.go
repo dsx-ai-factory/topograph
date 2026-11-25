@@ -292,22 +292,18 @@ func TestNewNodeDataBrokerConfigNICMappingPlugin(t *testing.T) {
 		return path
 	}
 
-	valid := `nodeMetadata:
-  plugins:
-    gpuNicMapping:
-      enabled: true
-      releaseName: rel
-      namespace: topograph
-      switchSource:
-        name: host-lldp
-      gpuSource:
-        gpuOperatorNamespace: gpu-operator
-        daemonSet: nvidia-device-plugin-daemonset
+	valid := `addons:
+  nicTopology:
+    enabled: true
+    releaseName: rel
+    namespace: topograph
+    switchSource:
+      name: host-lldp
 `
 	cfg, err := newNodeDataBrokerConfig(write(valid))
 	require.NoError(t, err)
-	require.True(t, cfg.NodeMetadata.Enabled())
-	require.Equal(t, 10*time.Minute, cfg.NodeMetadata.Plugins.GPUNICMapping.RefreshInterval.Duration)
+	require.True(t, cfg.Addons.Enabled())
+	require.Equal(t, 10*time.Minute, cfg.Addons.NICTopology.RefreshInterval.Duration)
 
 	// An enabled plugin with an unsupported switch source fails at startup.
 	_, err = newNodeDataBrokerConfig(write(strings.Replace(valid, "host-lldp", "other", 1)))
@@ -316,7 +312,7 @@ func TestNewNodeDataBrokerConfigNICMappingPlugin(t *testing.T) {
 	// Without the section the plugin is off.
 	cfg, err = newNodeDataBrokerConfig(write(""))
 	require.NoError(t, err)
-	require.False(t, cfg.NodeMetadata.Enabled())
+	require.False(t, cfg.Addons.Enabled())
 }
 
 func TestApplyWithoutAnnotationHandler(t *testing.T) {

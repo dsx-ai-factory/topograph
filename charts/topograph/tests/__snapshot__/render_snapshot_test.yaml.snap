@@ -266,12 +266,11 @@ renders default values.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
-        nodeMetadata:
-          plugins:
-            gpuNicMapping:
-              enabled: false
-              namespace: topograph
-              releaseName: chart-ci
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: test
         engine:
@@ -316,7 +315,7 @@ renders default values.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 1ff5825c49ba09b30522dbc9565de1742bf732575a08335286e2b0222dd7db80
+            checksum/config: be33bca8cc9a9ee4f449373ea978f14fbe2d7faf50d2fd0529934c3ea8f72e43
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -389,17 +388,15 @@ renders default values.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     rules:
       - apiGroups:
           - topograph.run
         resources:
-          - nodegpunicmappings
+          - nodenictopologies
         verbs:
-          - get
           - list
-          - watch
           - delete
   12: |
     apiVersion: rbac.authorization.k8s.io/v1
@@ -411,12 +408,12 @@ renders default values.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     roleRef:
       apiGroup: rbac.authorization.k8s.io
       kind: Role
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
     subjects:
       - kind: ServiceAccount
         name: chart-ci-topograph-node-observer
@@ -924,12 +921,11 @@ renders values.k8s.gateway-api-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
-        nodeMetadata:
-          plugins:
-            gpuNicMapping:
-              enabled: false
-              namespace: topograph
-              releaseName: chart-ci
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: test
         engine:
@@ -974,7 +970,7 @@ renders values.k8s.gateway-api-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 1ff5825c49ba09b30522dbc9565de1742bf732575a08335286e2b0222dd7db80
+            checksum/config: be33bca8cc9a9ee4f449373ea978f14fbe2d7faf50d2fd0529934c3ea8f72e43
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -1047,17 +1043,15 @@ renders values.k8s.gateway-api-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     rules:
       - apiGroups:
           - topograph.run
         resources:
-          - nodegpunicmappings
+          - nodenictopologies
         verbs:
-          - get
           - list
-          - watch
           - delete
   13: |
     apiVersion: rbac.authorization.k8s.io/v1
@@ -1069,12 +1063,12 @@ renders values.k8s.gateway-api-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     roleRef:
       apiGroup: rbac.authorization.k8s.io
       kind: Role
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
     subjects:
       - kind: ServiceAccount
         name: chart-ci-topograph-node-observer
@@ -1584,12 +1578,11 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
-        nodeMetadata:
-          plugins:
-            gpuNicMapping:
-              enabled: false
-              namespace: topograph
-              releaseName: chart-ci
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: gcp
           params:
@@ -1639,7 +1632,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 5b1cfa77c1305dba35186f3a4e144216853b701833c7c741ddc724e93d7f01cc
+            checksum/config: f31f34ac8fcdd46656a2dd9f8e18768792813f62ad0e6ac9f7210398c9157d8a
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -1712,17 +1705,15 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     rules:
       - apiGroups:
           - topograph.run
         resources:
-          - nodegpunicmappings
+          - nodenictopologies
         verbs:
-          - get
           - list
-          - watch
           - delete
   12: |
     apiVersion: rbac.authorization.k8s.io/v1
@@ -1734,12 +1725,12 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     roleRef:
       apiGroup: rbac.authorization.k8s.io
       kind: Role
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
     subjects:
       - kind: ServiceAccount
         name: chart-ci-topograph-node-observer
@@ -2244,12 +2235,11 @@ renders values.k8s.gcp-service-account-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
-        nodeMetadata:
-          plugins:
-            gpuNicMapping:
-              enabled: false
-              namespace: topograph
-              releaseName: chart-ci
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: gcp
           params:
@@ -2297,7 +2287,7 @@ renders values.k8s.gcp-service-account-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 6a3421e5c7d2649b714dfb97ecc794bb74961c46b5e15e287a5559bd9ccd174e
+            checksum/config: c834d784217a76fde8e8475eddeb1a5cd9fb7fef44838c6863960fdc73200b1c
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -2370,17 +2360,15 @@ renders values.k8s.gcp-service-account-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     rules:
       - apiGroups:
           - topograph.run
         resources:
-          - nodegpunicmappings
+          - nodenictopologies
         verbs:
-          - get
           - list
-          - watch
           - delete
   12: |
     apiVersion: rbac.authorization.k8s.io/v1
@@ -2392,12 +2380,12 @@ renders values.k8s.gcp-service-account-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     roleRef:
       apiGroup: rbac.authorization.k8s.io
       kind: Role
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
     subjects:
       - kind: ServiceAccount
         name: chart-ci-topograph-node-observer
@@ -2907,12 +2895,11 @@ renders values.k8s.ib-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
-        nodeMetadata:
-          plugins:
-            gpuNicMapping:
-              enabled: false
-              namespace: topograph
-              releaseName: chart-ci
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: infiniband-k8s
           params:
@@ -2963,7 +2950,7 @@ renders values.k8s.ib-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 220afac063f7d2754e437b7adc696d9becb17afd28693b50856cfe8105808226
+            checksum/config: 1571ae8cbfe10967c0c6e59750d72ca63d6824fb04ce25e8c5dd7dc526648fb6
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -3036,17 +3023,15 @@ renders values.k8s.ib-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     rules:
       - apiGroups:
           - topograph.run
         resources:
-          - nodegpunicmappings
+          - nodenictopologies
         verbs:
-          - get
           - list
-          - watch
           - delete
   12: |
     apiVersion: rbac.authorization.k8s.io/v1
@@ -3058,12 +3043,12 @@ renders values.k8s.ib-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     roleRef:
       apiGroup: rbac.authorization.k8s.io
       kind: Role
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
     subjects:
       - kind: ServiceAccount
         name: chart-ci-topograph-node-observer
@@ -3581,12 +3566,11 @@ renders values.slinky.block-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
-        nodeMetadata:
-          plugins:
-            gpuNicMapping:
-              enabled: false
-              namespace: topograph
-              releaseName: chart-ci
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: aws
           params:
@@ -3649,7 +3633,7 @@ renders values.slinky.block-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 4cdc0cdb92eccc120109552d48721ed1981e900e66581c5d5554c9d6e0d3557f
+            checksum/config: 150855cd661fc34ce3904ee1b1928716e9452b6e6731b030e8c769419a9fad55
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -3724,17 +3708,15 @@ renders values.slinky.block-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     rules:
       - apiGroups:
           - topograph.run
         resources:
-          - nodegpunicmappings
+          - nodenictopologies
         verbs:
-          - get
           - list
-          - watch
           - delete
   12: |
     apiVersion: rbac.authorization.k8s.io/v1
@@ -3746,12 +3728,12 @@ renders values.slinky.block-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     roleRef:
       apiGroup: rbac.authorization.k8s.io
       kind: Role
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
     subjects:
       - kind: ServiceAccount
         name: chart-ci-topograph-node-observer
@@ -4253,12 +4235,11 @@ renders values.slinky.partition-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
-        nodeMetadata:
-          plugins:
-            gpuNicMapping:
-              enabled: false
-              namespace: topograph
-              releaseName: chart-ci
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: aws
         engine:
@@ -4338,7 +4319,7 @@ renders values.slinky.partition-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: e2d200d5884f7af247ef0749bc00b18acf92238cec1375f7a89c8f0cb6c6e86c
+            checksum/config: be660d9299475dcb776c9064686a9cb452566e102a4123effabe7af660c7fe94
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -4413,17 +4394,15 @@ renders values.slinky.partition-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     rules:
       - apiGroups:
           - topograph.run
         resources:
-          - nodegpunicmappings
+          - nodenictopologies
         verbs:
-          - get
           - list
-          - watch
           - delete
   12: |
     apiVersion: rbac.authorization.k8s.io/v1
@@ -4435,12 +4414,12 @@ renders values.slinky.partition-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     roleRef:
       apiGroup: rbac.authorization.k8s.io
       kind: Role
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
     subjects:
       - kind: ServiceAccount
         name: chart-ci-topograph-node-observer
@@ -4943,12 +4922,11 @@ renders values.slinky.tree-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
-        nodeMetadata:
-          plugins:
-            gpuNicMapping:
-              enabled: false
-              namespace: topograph
-              releaseName: chart-ci
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: aws
         engine:
@@ -5003,7 +4981,7 @@ renders values.slinky.tree-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 28c1b882b984a8399c5a033a74c398a56017d7d2ea06a2aaca12ab688143a6b1
+            checksum/config: 70643fdbe2c98aab8b5d0122423e74f6495b65ad8954b8b2bbde8f3b1c27e9f3
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -5078,17 +5056,15 @@ renders values.slinky.tree-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     rules:
       - apiGroups:
           - topograph.run
         resources:
-          - nodegpunicmappings
+          - nodenictopologies
         verbs:
-          - get
           - list
-          - watch
           - delete
   12: |
     apiVersion: rbac.authorization.k8s.io/v1
@@ -5100,12 +5076,12 @@ renders values.slinky.tree-example.yaml:
         app.kubernetes.io/name: node-observer
         app.kubernetes.io/version: v0.0.0
         helm.sh/chart: node-observer-0.0.0
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
       namespace: topograph
     roleRef:
       apiGroup: rbac.authorization.k8s.io
       kind: Role
-      name: chart-ci-topograph-node-observer-gpu-nic
+      name: chart-ci-topograph-node-observer-nic-topology
     subjects:
       - kind: ServiceAccount
         name: chart-ci-topograph-node-observer
