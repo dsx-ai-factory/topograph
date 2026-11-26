@@ -300,3 +300,33 @@ func TestAcquireBearerTokenValidatesBeforeFactory(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, err.Code())
 	require.Zero(t, calls)
 }
+
+func TestValidate(t *testing.T) {
+	bearer := AuthConfig{Type: "bearer", Bearer: &BearerLoginConfig{URL: "https://login.example.invalid/token", TokenPointer: "/t"}}
+	oauth := AuthConfig{Type: "oauth2", OAuth2: &OAuth2Config{TokenURL: "https://id.example.invalid/token"}}
+	creds := Credentials{"clientId": "id", "clientSecret": "placeholder"}
+
+	require.Nil(t, Validate(bearer, creds))
+	require.Nil(t, Validate(oauth, creds))
+	require.NotNil(t, Validate(oauth, Credentials{"clientId": "id"}))
+	require.NotNil(t, Validate(AuthConfig{Type: "basic"}, creds))
+
+	// Method, encoding and empty tokenPointer are covered with their status in
+	// TestBearerConfigValidatedBeforeRequest.
+	mixed := bearer
+	mixed.OAuth2 = oauth.OAuth2
+	for name, cfg := range map[string]struct {
+		auth  AuthConfig
+		creds Credentials
+	}{
+		"no credentials":       {bearer, nil},
+		"relative pointer":     {AuthConfig{Type: "bearer", Bearer: &BearerLoginConfig{URL: bearer.Bearer.URL, TokenPointer: "t"}}, creds},
+		"missing bearer block": {AuthConfig{Type: "bearer"}, creds},
+		"with oauth2 block":    {mixed, creds},
+		"http login url":       {AuthConfig{Type: "bearer", Bearer: &BearerLoginConfig{URL: "http://login.example.invalid/token", TokenPointer: "/t"}}, creds},
+	} {
+		err := Validate(cfg.auth, cfg.creds)
+		require.NotNil(t, err, name)
+		require.Equal(t, http.StatusBadRequest, err.Code(), name)
+	}
+}
