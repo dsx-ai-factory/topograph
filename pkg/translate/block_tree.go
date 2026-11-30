@@ -73,10 +73,7 @@ func (n *aggregateBlockNode) levelIdentifier() string { return n.id }
 func splitIntoBaseBlocks(id string, hosts []*topology.HostInfo, baseBlockSize int) []*baseBlockNode {
 	blocks := make([]*baseBlockNode, 0, (len(hosts)+baseBlockSize-1)/baseBlockSize)
 	for start := 0; start < len(hosts); start += baseBlockSize {
-		end := start + baseBlockSize
-		if end > len(hosts) {
-			end = len(hosts)
-		}
+		end := min(start+baseBlockSize, len(hosts))
 		blockID := id
 		if len(blocks) > 0 {
 			blockID = fmt.Sprintf("%s#%d", id, len(blocks)+1)

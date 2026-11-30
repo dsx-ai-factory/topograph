@@ -88,8 +88,7 @@ func Expand(compressed []string) []string {
 		matches := expandRegexp.FindStringSubmatch(entry)
 		if matches != nil {
 			prefix, ranges := matches[1], matches[2]
-			rangesParts := strings.Split(ranges, ",")
-			for _, part := range rangesParts {
+			for part := range strings.SplitSeq(ranges, ",") {
 				if strings.Contains(part, "-") {
 					bounds := strings.Split(part, "-")
 					width := len(bounds[0]) // Preserve leading zeros
@@ -127,8 +126,7 @@ func expandWithLimit(compressed []string, limit int) ([]string, error) {
 		matches := expandRegexp.FindStringSubmatch(entry)
 		if matches != nil {
 			prefix, ranges := matches[1], matches[2]
-			rangesParts := strings.Split(ranges, ",")
-			for _, part := range rangesParts {
+			for part := range strings.SplitSeq(ranges, ",") {
 				if strings.Contains(part, "-") {
 					bounds := strings.Split(part, "-")
 					lo, hi := atoi(bounds[0]), atoi(bounds[1])

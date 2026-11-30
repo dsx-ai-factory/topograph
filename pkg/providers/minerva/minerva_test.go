@@ -365,8 +365,8 @@ func TestParseResponseSlurmSwitchNamesAreUnique(t *testing.T) {
 	require.Nil(t, httpErr)
 
 	var switchNames []string
-	for _, line := range strings.Split(string(out), "\n") {
-		for _, f := range strings.Fields(line) {
+	for line := range strings.SplitSeq(string(out), "\n") {
+		for f := range strings.FieldsSeq(line) {
 			if name, ok := strings.CutPrefix(f, "SwitchName="); ok && !strings.HasPrefix(line, "#") {
 				switchNames = append(switchNames, name)
 			}

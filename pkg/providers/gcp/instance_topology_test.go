@@ -18,7 +18,6 @@ package gcp
 import (
 	"testing"
 
-	"github.com/agrea/ptr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -33,8 +32,8 @@ func TestCastPageSize(t *testing.T) {
 		},
 		{
 			name:     "Case 2: not nil",
-			input:    ptr.Int(5),
-			pageSize: ptr.Uint32(5),
+			input:    new(5),
+			pageSize: new(uint32(5)),
 		},
 	}
 	for _, tc := range testCases {

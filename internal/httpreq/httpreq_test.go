@@ -402,7 +402,7 @@ func TestDoRequestClosesInsecureConnections(t *testing.T) {
 			// The status line, headers and then a trickle of the body: the client
 			// has its response and is reading the body once the last chunk is out.
 			w.Header().Set("Content-Length", "1000")
-			for i := 0; i < chunks; i++ {
+			for range chunks {
 				_, _ = w.Write([]byte("chunk"))
 				w.(http.Flusher).Flush()
 				time.Sleep(10 * time.Millisecond)
@@ -603,7 +603,7 @@ func TestDoRequestLogCannotForgeLines(t *testing.T) {
 	klog.Flush()
 
 	require.Contains(t, buf.String(), "FORGED", "the URL is still logged")
-	for _, line := range strings.Split(buf.String(), "\n") {
+	for line := range strings.SplitSeq(buf.String(), "\n") {
 		require.False(t, strings.HasPrefix(line, "E1027"), "the URL started a log line: %q", line)
 	}
 }

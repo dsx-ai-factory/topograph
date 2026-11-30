@@ -22,7 +22,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/agrea/ptr"
 	"k8s.io/klog/v2"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
@@ -362,7 +361,7 @@ func (nt *NetworkTopology) initBlocks(graph *topology.Graph) {
 				nt.nodeInfo[node] = &nodeInfo{
 					instanceID: hostInfo.InstanceID,
 					blockID:    bInfo.id,
-					blockIndx:  ptr.Int(indx),
+					blockIndx:  new(indx),
 				}
 				klog.V(4).InfoS("initBlocks: adding nodeInfo", "name", node, "blockID", bInfo.id, "blockIndx", indx)
 			}
@@ -413,7 +412,7 @@ func (nt *NetworkTopology) initBlocks(graph *topology.Graph) {
 
 // markBlockNodes assigns provided block index to the block nodes
 func (nt *NetworkTopology) markBlockNodes(block *blockInfo, indx int) *blockInfo {
-	pIndx := ptr.Int(indx)
+	pIndx := new(indx)
 	bInfo := &blockInfo{
 		id:    block.id,
 		name:  block.name,
