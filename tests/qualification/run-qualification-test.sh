@@ -1,0 +1,247 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Real-provider qualification test for Topograph, meant to run from a CI
+# system: it reads KUBECONFIG, writes JUnit XML to $ARTIFACTS and exits non-zero
+# when a check fails. It installs the pinned chart and image, checks that every
+# GPU node gets topology labels, and removes everything it created. See README.md.
+#
+# Usage: run-qualification-test.sh                 # full run, JUnit in $ARTIFACTS
+#        run-qualification-test.sh --cleanup-only  # remove a release/labels left behind
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+# shellcheck source=junit.sh
+source "${SCRIPT_DIR}/junit.sh"
+
+# Read by scripts/install-topograph.sh and scripts/uninstall-topograph.sh too.
+export TOPOGRAPH_NAMESPACE="${TOPOGRAPH_NAMESPACE:-topograph-qualification}"
+export TOPOGRAPH_RELEASE="${TOPOGRAPH_RELEASE:-topograph}"
+NAMESPACE="$TOPOGRAPH_NAMESPACE"
+RELEASE="$TOPOGRAPH_RELEASE"
+CHART_REPO="${TOPOGRAPH_CHART_REPO:-https://helm.ngc.nvidia.com/nvidia/topograph}"
+CHART_VERSION="${TOPOGRAPH_CHART_VERSION:-}"    # empty: chart from this checkout
+IMAGE_REPO="${TOPOGRAPH_IMAGE_REPO:-}"
+IMAGE_TAG="${TOPOGRAPH_IMAGE_TAG:-}"
+IMAGE_DIGEST="${TOPOGRAPH_IMAGE_DIGEST:-}"      # optional; checked against running pods
+VALUES_FILE="${TOPOGRAPH_VALUES_FILE:-}"        # default values.qualification-<provider>.yaml
+LABEL_TIMEOUT="${TOPOGRAPH_LABEL_TIMEOUT:-600}"
+GPU_SELECTOR="${TOPOGRAPH_GPU_SELECTOR:-nvidia.com/gpu.present=true}"
+# true where topograph.run/instance and /region are inputs, not Topograph output (KWOK).
+KEEP_NODE_ANNOTATIONS="${TOPOGRAPH_KEEP_NODE_ANNOTATIONS:-false}"
+DIAG_DIR="${TOPOGRAPH_DIAG_DIR:-${CI_PROJECT_DIR:-$PWD}/artifacts/topograph}"
+PULL_SECRET="topograph-pull"
+
+CHECKS=(test_install_healthy test_labels_present)
+
+STATE_DIR="$(mktemp -d)"
+export STATE_DIR
+CLEANUP_ARMED=false
+
+log() { echo "[$(date -u +%H:%M:%S)] $*"; }
+# Every kubectl and helm call goes to KUBE_CONTEXT, the context the scripts in
+# scripts/ use, even when the kubeconfig's current context is another cluster.
+kubectl() { command kubectl --context "$KUBE_CONTEXT" "$@"; }
+helm() { command helm --kube-context "$KUBE_CONTEXT" "$@"; }
+# junit.sh reports the last output line that mentions an error as the failure message.
+fail() { echo "ERROR: $*"; exit 1; }
+
+gpu_nodes() {
+    kubectl get nodes -l "$GPU_SELECTOR" -o jsonpath='{.items[*].metadata.name}'
+}
+
+# The provider comes from CLOUD_PROVIDER when it is set, else from the
+# scheme of the first GPU node's spec.providerID (aws:///…, gce://…).
+detect_provider() {
+    if [[ -n "${CLOUD_PROVIDER:-}" ]]; then
+        echo "${CLOUD_PROVIDER}"
+        return
+    fi
+    local pid
+    pid=$(kubectl get nodes -l "$GPU_SELECTOR" -o jsonpath='{.items[0].spec.providerID}' 2>/dev/null || true)
+    echo "${pid%%:*}"
+}
+
+# A Topograph release outside our namespace belongs to someone else: we must
+# not uninstall it or strip the labels it maintains.
+foreign_release() {
+    helm list --all-namespaces -o json 2>/dev/null |
+        jq -r --arg ns "$NAMESPACE" \
+            '.[] | select((.chart | startswith("topograph-")) and .namespace != $ns) | "\(.namespace)/\(.name)"' |
+        head -n 1
+}
+
+# scripts/uninstall-topograph.sh uninstalls first, so the engine cannot
+# re-label nodes, then sets every Topograph label and annotation to null on
+# every node, as NVSentinel's reset_dry_run_node_state does.
+cleanup() {
+    log "cleanup: uninstalling release $RELEASE from namespace $NAMESPACE and removing Topograph node labels"
+    local -a flags=(--remove-labels)
+    if [[ "$KEEP_NODE_ANNOTATIONS" == "true" ]]; then
+        flags+=(--keep-annotations)
+    fi
+    "${REPO_ROOT}/scripts/uninstall-topograph.sh" "${flags[@]}" ||
+        log "WARN: uninstall-topograph.sh failed"
+    kubectl delete namespace "$NAMESPACE" --ignore-not-found --wait=true --timeout=5m >/dev/null 2>&1 || true
+}
+
+on_exit() {
+    if [[ "$CLEANUP_ARMED" == "true" ]]; then
+        cleanup
+    fi
+    rm -rf "$STATE_DIR"
+}
+
+skip_all() {
+    local reason=$1 check
+    for check in "${CHECKS[@]}"; do
+        junit_test "$check" junit_skip_test "$reason"
+    done
+}
+
+record_nodes() {
+    kubectl get nodes -l "$GPU_SELECTOR" -o json >"$STATE_DIR/nodes.json"
+    log "GPU nodes: $(jq -r '[.items[].metadata.name] | join(" ")' "$STATE_DIR/nodes.json")"
+}
+
+test_install() {
+    [[ -n "$IMAGE_REPO" && -n "$IMAGE_TAG" ]] || fail "TOPOGRAPH_IMAGE_REPO and TOPOGRAPH_IMAGE_TAG must be set"
+
+    # install-topograph.sh takes one values file, so add the image and pull
+    # secret to a copy, as demos/tas-lab/setup/topograph.sh does.
+    local values="$STATE_DIR/values.yaml"
+    if grep -Eq '^(image|imagePullSecrets):' "$VALUES_FILE"; then
+        fail "$VALUES_FILE must not set image or imagePullSecrets; run-qualification-test.sh adds them"
+    fi
+    cp "$VALUES_FILE" "$values"
+    printf '\nimage:\n  repository: %s\n  tag: "%s"\n' "$IMAGE_REPO" "$IMAGE_TAG" >>"$values"
+
+    kubectl create namespace "$NAMESPACE" >/dev/null
+    if [[ -n "${NGC_API_KEY:-}" ]]; then
+        kubectl --namespace "$NAMESPACE" create secret docker-registry "$PULL_SECRET" \
+            --docker-server=nvcr.io --docker-username="\$oauthtoken" \
+            --docker-password="$NGC_API_KEY" >/dev/null
+        printf 'imagePullSecrets:\n  - name: %s\n' "$PULL_SECRET" >>"$values"
+        # Credentials for a private chart repo such as the NGC staging org.
+        export TOPOGRAPH_CHART_USERNAME="\$oauthtoken" TOPOGRAPH_CHART_PASSWORD="$NGC_API_KEY"
+    fi
+
+    log "installing chart ${CHART_VERSION:-from this checkout} with image ${IMAGE_REPO}:${IMAGE_TAG}"
+    TOPOGRAPH_TIMEOUT=10m TOPOGRAPH_CHART_REPO="$CHART_REPO" \
+        "${REPO_ROOT}/scripts/install-topograph.sh" "$values" "$CHART_VERSION"
+
+    helm test "$RELEASE" --namespace "$NAMESPACE" --timeout 5m
+
+    # The chart takes a tag only, so the digest the RC was approved with is
+    # checked on the running pods instead of being passed to Helm.
+    if [[ -n "$IMAGE_DIGEST" ]]; then
+        local ids id
+        ids=$(kubectl --namespace "$NAMESPACE" get pods --field-selector=status.phase=Running \
+            -l "app.kubernetes.io/instance=${RELEASE}" \
+            -o jsonpath='{range .items[*].status.containerStatuses[*]}{.imageID}{"\n"}{end}')
+        [[ -n "$ids" ]] || fail "no running Topograph pods to check the image digest on"
+        while read -r id; do
+            [[ "$id" == *"@${IMAGE_DIGEST}" ]] || fail "pod runs ${id}, expected digest ${IMAGE_DIGEST}"
+        done <<<"$ids"
+        log "all Topograph pods run ${IMAGE_DIGEST}"
+    fi
+
+    touch "$STATE_DIR/installed"
+}
+
+collect_diagnostics() {
+    mkdir -p "$DIAG_DIR"
+    {
+        helm status "$RELEASE" --namespace "$NAMESPACE" || true
+        kubectl --namespace "$NAMESPACE" get all -o wide || true
+        kubectl --namespace "$NAMESPACE" get events --sort-by=.lastTimestamp || true
+    } >"$DIAG_DIR/release.txt" 2>&1
+    kubectl --namespace "$NAMESPACE" logs "deployment/${RELEASE}" --all-containers --tail=-1 \
+        >"$DIAG_DIR/api-server.log" 2>&1 || true
+    kubectl --namespace "$NAMESPACE" logs -l "app.kubernetes.io/instance=${RELEASE}" --all-containers \
+        --prefix --tail=-1 >"$DIAG_DIR/all-pods.log" 2>&1 || true
+    kubectl get nodes -l "$GPU_SELECTOR" -o yaml >"$DIAG_DIR/gpu-nodes.yaml" 2>&1 || true
+    log "diagnostics written to $DIAG_DIR"
+}
+
+main() {
+    # install-topograph.sh and uninstall-topograph.sh default to kind-topograph.
+    export KUBE_CONTEXT="${KUBE_CONTEXT:-$(command kubectl config current-context)}"
+
+    if [[ "${1:-}" == "--cleanup-only" ]]; then
+        cleanup
+        exit 0
+    fi
+
+    # shellcheck disable=SC2034 # read by junit.sh
+    JUNIT_SUITE=topograph-qualification
+    trap on_exit EXIT
+
+    PROVIDER=$(detect_provider)
+    log "provider: ${PROVIDER:-unknown}, namespace: $NAMESPACE, GPU selector: $GPU_SELECTOR"
+
+    VALUES_FILE="${VALUES_FILE:-${SCRIPT_DIR}/values.qualification-${PROVIDER}.yaml}"
+
+    if [[ ! -f "$VALUES_FILE" ]]; then
+        skip_all "no Topograph qualification values for provider '${PROVIDER:-unknown}'"
+        junit_finish
+        return
+    fi
+
+    local other
+    other=$(foreign_release)
+    if [[ -n "$other" ]]; then
+        skip_all "Topograph is already installed as ${other}; leaving it untouched"
+        junit_finish
+        return
+    fi
+
+    if [[ -z "$(gpu_nodes)" ]]; then
+        junit_test test_install_healthy fail "no nodes match ${GPU_SELECTOR}"
+        junit_finish
+        return
+    fi
+
+    # Clear what an earlier, cancelled run left, as the validator clears a
+    # leftover Certification before creating its own; then always clean up.
+    CLEANUP_ARMED=true
+    log "removing anything an earlier run left behind"
+    cleanup
+
+    record_nodes
+
+    junit_test test_install_healthy test_install
+
+    # A tier label on every GPU node shows the whole chain worked: node-data-broker
+    # read the instance and region, the API server called the provider's topology
+    # API with its credentials, and the k8s engine labeled the node. The same check
+    # works for every provider; when it fails, the diagnostics show which step broke.
+    # check-topograph-labels.sh retries every 10s until LABEL_TIMEOUT.
+    if [[ -f "$STATE_DIR/installed" ]]; then
+        junit_test test_labels_present "${REPO_ROOT}/scripts/check-topograph-labels.sh" \
+            --selector "$GPU_SELECTOR" --timeout "$LABEL_TIMEOUT"
+    else
+        junit_test test_labels_present junit_skip_test "Topograph is not installed; see test_install_healthy"
+    fi
+
+    collect_diagnostics
+    junit_finish
+}
+
+main "$@"
