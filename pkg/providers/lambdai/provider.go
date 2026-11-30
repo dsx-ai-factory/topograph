@@ -16,6 +16,7 @@
 package lambdai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -267,10 +268,7 @@ func Loader(ctx context.Context, config providers.Config) (providers.Provider, *
 	if wiMode {
 		// The webhook also injects the token path; fall back to its documented
 		// default mount point when the env var is absent.
-		tokenPath := os.Getenv(envTokenFile)
-		if tokenPath == "" {
-			tokenPath = defaultSATokenPath
-		}
+		tokenPath := cmp.Or(os.Getenv(envTokenFile), defaultSATokenPath)
 		tp = sharedCredential(params.BaseURL, identityLRN, tokenPath)
 	} else {
 		tp = staticToken(creds.Token)

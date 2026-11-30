@@ -17,6 +17,7 @@ package httpauth
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -39,10 +40,7 @@ func acquireConfiguredBearerToken(ctx context.Context, auth AuthConfig, creds Cr
 	if !validTokenURL(config.URL) {
 		return "", httperr.NewError(http.StatusBadRequest, "bearer login URL must be an absolute HTTPS URL without user information or fragment")
 	}
-	method := config.Method
-	if method == "" {
-		method = http.MethodPost
-	}
+	method := cmp.Or(config.Method, http.MethodPost)
 	if method != http.MethodPost && method != http.MethodPut {
 		return "", httperr.NewError(http.StatusBadRequest, "bearer login method must be POST or PUT")
 	}

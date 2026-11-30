@@ -137,7 +137,7 @@ func baseBlockToBlockInfo(bb *baseBlockNode, byName map[string]*blockInfo, seq i
 			return &blockInfo{
 				id:    id,
 				name:  blockDisplayName(bb.id, domain),
-				nodes: append([]string(nil), b.nodes...),
+				nodes: slices.Clone(b.nodes),
 			}
 		}
 	}

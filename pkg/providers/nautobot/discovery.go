@@ -16,6 +16,7 @@
 package nautobot
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"net/http"
@@ -117,9 +118,7 @@ func (p *Provider) discover(ctx context.Context, pageSize *int) ([]device, *http
 				if previous.Name != peer.Name || (previous.Serial != "" && peer.Serial != "" && previous.Serial != peer.Serial) {
 					return nil, httperr.NewError(http.StatusBadGateway, "Nautobot returned conflicting compute peer identities")
 				}
-				if peer.Serial == "" {
-					peer.Serial = previous.Serial
-				}
+				peer.Serial = cmp.Or(peer.Serial, previous.Serial)
 			}
 			hosts[peer.ID] = peer
 		}

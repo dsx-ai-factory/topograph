@@ -406,7 +406,7 @@ func (nt *NetworkTopology) markBlockNodes(block *blockInfo, indx int) *blockInfo
 		id:    block.id,
 		name:  block.name,
 		indx:  indx,
-		nodes: append([]string(nil), block.nodes...),
+		nodes: slices.Clone(block.nodes),
 	}
 	for _, node := range bInfo.nodes {
 		if info, ok := nt.nodeInfo[node]; ok {
