@@ -17,9 +17,9 @@ package nautobot
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"slices"
-	"sort"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 )
@@ -72,7 +72,7 @@ func (p *Provider) discover(ctx context.Context, pageSize *int) ([]device, *http
 		addPeers(seed)
 	}
 	for len(frontier) != 0 {
-		sort.Strings(frontier)
+		slices.Sort(frontier)
 		batch := slices.Clone(frontier[:min(batchSize, len(frontier))])
 		frontier = frontier[len(batch):]
 		if err := ctx.Err(); err != nil {
@@ -124,11 +124,7 @@ func (p *Provider) discover(ctx context.Context, pageSize *int) ([]device, *http
 			hosts[peer.ID] = peer
 		}
 	}
-	hostIDs := make([]string, 0, len(hosts))
-	for id := range hosts {
-		hostIDs = append(hostIDs, id)
-	}
-	sort.Strings(hostIDs)
+	hostIDs := slices.Sorted(maps.Keys(hosts))
 	for _, id := range hostIDs {
 		devices = append(devices, hosts[id])
 	}

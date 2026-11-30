@@ -17,10 +17,12 @@ package translate
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/dsx-ai-factory/topograph/internal/cluset"
@@ -98,11 +100,7 @@ func copySkeleton(topologies []*TopologyUnit) []*TopologyUnit {
 
 // GetTopologies returns a list of TopologyUnit for all topologies defined in the config, ordered by topology name.
 func (nt *NetworkTopology) GetTopologies() ([]*TopologyUnit, *httperr.Error) {
-	topoNames := make([]string, 0, len(nt.config.Topologies))
-	for topoName := range nt.config.Topologies {
-		topoNames = append(topoNames, topoName)
-	}
-	sort.Strings(topoNames)
+	topoNames := slices.Sorted(maps.Keys(nt.config.Topologies))
 
 	topologies := make([]*TopologyUnit, 0, len(topoNames))
 	for _, topoName := range topoNames {
@@ -198,12 +196,8 @@ func (nt *NetworkTopology) getBlockTopologyUnit(topoName string, topoSpec *Topol
 		tu.Flat = true
 	} else {
 		// sort blockInfo by block index
-		bInfos := make([]*blockInfo, 0, len(blockMap))
-		for _, bInfo := range blockMap {
-			bInfos = append(bInfos, bInfo)
-		}
-		sort.Slice(bInfos, func(i, j int) bool {
-			return bInfos[i].indx < bInfos[j].indx
+		bInfos := slices.SortedFunc(maps.Values(blockMap), func(a, b *blockInfo) int {
+			return cmp.Compare(a.indx, b.indx)
 		})
 
 		var effectiveBlockSizes []int

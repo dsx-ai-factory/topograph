@@ -16,10 +16,10 @@
 package translate
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 	"k8s.io/klog/v2"
@@ -169,7 +169,7 @@ func domainIDsFromLeaves(leaves []*hostNode) []string {
 		seen[leaf.host.Domain] = struct{}{}
 		ids = append(ids, leaf.host.Domain)
 	}
-	sort.Strings(ids)
+	slices.Sort(ids)
 	return ids
 }
 
@@ -511,7 +511,7 @@ func blockTreeGCD(a, b int) int {
 
 // sortHostsByName sorts hosts alphabetically by HostName for deterministic packing.
 func sortHostsByName(hosts []*topology.HostInfo) {
-	sort.Slice(hosts, func(i, j int) bool {
-		return hosts[i].HostName < hosts[j].HostName
+	slices.SortFunc(hosts, func(a, b *topology.HostInfo) int {
+		return cmp.Compare(a.HostName, b.HostName)
 	})
 }

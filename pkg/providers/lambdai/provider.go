@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -320,7 +320,7 @@ func requireUnambiguousKeys(m map[string]any, kind string, keys ...string) error
 			}
 		}
 		if len(spellings) > 1 {
-			sort.Strings(spellings) // map order is random; keep the message stable
+			slices.Sort(spellings) // map order is random; keep the message stable
 			return fmt.Errorf("ambiguous '%s' %s: %s", key, kind, strings.Join(spellings, ", "))
 		}
 	}

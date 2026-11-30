@@ -21,7 +21,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 
 	"gopkg.in/yaml.v3"
 
@@ -311,11 +310,7 @@ func addInstanceRegion(regions map[string]map[string]string, labels map[string]s
 }
 
 func (m *Model) setInstances(regions map[string]map[string]string) {
-	regionNames := make([]string, 0, len(regions))
-	for region := range regions {
-		regionNames = append(regionNames, region)
-	}
-	sort.Strings(regionNames)
+	regionNames := slices.Sorted(maps.Keys(regions))
 
 	m.Instances = make([]topology.ComputeInstances, 0, len(regions))
 	for _, region := range regionNames {

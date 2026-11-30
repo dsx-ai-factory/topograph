@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"maps"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -68,11 +68,7 @@ func NodesFromModel(model *models.Model, capacity Capacity) ([]*corev1.Node, err
 		return nil, err
 	}
 
-	hostNames := make([]string, 0, len(model.Nodes))
-	for hostName := range model.Nodes {
-		hostNames = append(hostNames, hostName)
-	}
-	sort.Strings(hostNames)
+	hostNames := slices.Sorted(maps.Keys(model.Nodes))
 
 	nodes := make([]*corev1.Node, 0, len(hostNames))
 	seenNodeNames := make(map[string]string, len(hostNames))

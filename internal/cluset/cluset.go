@@ -16,9 +16,10 @@
 package cluset
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -58,7 +59,7 @@ func Compact(nodes []string) []string {
 			prefixes = append(prefixes, name)
 		}
 	}
-	sort.Strings(prefixes)
+	slices.Sort(prefixes)
 
 	// Format compressed ranges
 	var result []string
@@ -70,8 +71,8 @@ func Compact(nodes []string) []string {
 		if !ok {
 			continue
 		}
-		sort.Slice(numbers, func(i, j int) bool {
-			return atoi(numbers[i]) < atoi(numbers[j])
+		slices.SortFunc(numbers, func(a, b string) int {
+			return cmp.Compare(atoi(a), atoi(b))
 		})
 		compressed := compressRange(numbers)
 		result = append(result, fmt.Sprintf("%s%s", prefix, compressed))
