@@ -16,9 +16,10 @@
 package topology
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 
 	"k8s.io/klog/v2"
@@ -210,9 +211,7 @@ func mergeVertices(dst, src *Vertex) {
 	if dst == src {
 		return
 	}
-	if dst.Name == "" {
-		dst.Name = src.Name
-	}
+	dst.Name = cmp.Or(dst.Name, src.Name)
 	if dst.Vertices == nil {
 		dst.Vertices = make(map[string]*Vertex)
 	}
@@ -238,8 +237,8 @@ func (c *ClusterTopology) AttachInstances(instances map[string]Instance) {
 
 func (c *ClusterTopology) Normalize() {
 	// sort by network hierarchy
-	sort.Slice(c.Instances, func(i, j int) bool {
-		a, b := c.Instances[i].FabricTiers, c.Instances[j].FabricTiers
+	slices.SortFunc(c.Instances, func(x, y *InstanceTopology) int {
+		a, b := x.FabricTiers, y.FabricTiers
 		for level := max(len(a), len(b)) - 1; level >= 0; level-- {
 			var aID, bID string
 			if level < len(a) {
@@ -249,11 +248,11 @@ func (c *ClusterTopology) Normalize() {
 				bID = b[level].ID
 			}
 			if aID != bID {
-				return aID < bID
+				return cmp.Compare(aID, bID)
 			}
 		}
 
-		return c.Instances[i].InstanceID < c.Instances[j].InstanceID
+		return cmp.Compare(x.InstanceID, y.InstanceID)
 	})
 
 	// normalize switch names
@@ -288,9 +287,7 @@ func trimmedTiers(inst *InstanceTopology, trimTiers int) []FabricTier {
 
 func (inst *InstanceTopology) toInstance(trimTiers int) Instance {
 	instance := *inst.Instance
-	if instance.ID == "" {
-		instance.ID = inst.InstanceID
-	}
+	instance.ID = cmp.Or(instance.ID, inst.InstanceID)
 	instance.NetworkLayers = inst.networkLayers(trimTiers)
 	if instance.Labels[KeyTopologyXclrDomain] == "" && inst.XclrDomainID != "" {
 		if instance.Labels == nil {
