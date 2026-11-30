@@ -26,7 +26,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
 	"github.com/dsx-ai-factory/topograph/pkg/models"
@@ -92,11 +91,9 @@ func NodesFromModel(model *models.Model, capacity Capacity) ([]*corev1.Node, err
 		annotations[topology.KeyNodeRegion] = instance.Labels[models.LabelTopologyRegion]
 
 		nodes = append(nodes, &corev1.Node{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        nodeName,
-				Labels:      labels,
-				Annotations: annotations,
-			},
+			Name:        nodeName,
+			Labels:      labels,
+			Annotations: annotations,
 			Spec: corev1.NodeSpec{
 				ProviderID: "kwok://" + nodeName,
 			},

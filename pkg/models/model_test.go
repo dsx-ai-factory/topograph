@@ -64,14 +64,12 @@ func TestNewModelFromFileMedium(t *testing.T) {
 	}, cfg.CapacityBlocks)
 
 	require.Equal(t, &Node{
-		Instance: topology.Instance{
-			ID: "1101",
-			Labels: map[string]string{
-				LabelTopologyRegion: "us-west",
-				LabelTopologyZone:   "zone1",
-			},
-			NetLayers: []string{"sw11", "sw21", "sw3"},
+		ID: "1101",
+		Labels: map[string]string{
+			LabelTopologyRegion: "us-west",
+			LabelTopologyZone:   "zone1",
 		},
+		NetLayers:   []string{"sw11", "sw21", "sw3"},
 		Annotations: acceleratorDomainAnnotations("nvl1"),
 	}, cfg.Nodes["1101"])
 
@@ -101,14 +99,12 @@ func TestNewModelFromFileNVL72(t *testing.T) {
 	require.Len(t, cfg.Nodes, 72)
 
 	require.Equal(t, &Node{
-		Instance: topology.Instance{
-			ID: "node2215",
-			Labels: map[string]string{
-				LabelTopologyRegion: "us-east",
-				LabelTopologyZone:   "zone1",
-			},
-			NetLayers: []string{"leaf-2-2", "spine-2", "core"},
+		ID: "node2215",
+		Labels: map[string]string{
+			LabelTopologyRegion: "us-east",
+			LabelTopologyZone:   "zone1",
 		},
+		NetLayers:   []string{"leaf-2-2", "spine-2", "core"},
 		Annotations: acceleratorDomainAnnotations("nvl-2-2"),
 	}, cfg.Nodes["node2215"])
 }

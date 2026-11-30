@@ -72,7 +72,7 @@ func TestGenerateOutputParamsFilePath(t *testing.T) {
 	t.Run("success — file written and OK returned", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "topology.conf")
 		params := &Params{
-			BaseParams:     BaseParams{Plugin: topology.TopologyTree},
+			Plugin:         topology.TopologyTree,
 			TopoConfigPath: path,
 			// Reconfigure: false — reconfigure calls exec.Exec("scontrol", "reconfigure")
 			// which requires a running Slurm daemon and is not interface-injectable.
@@ -90,7 +90,7 @@ func TestGenerateOutputParamsFilePath(t *testing.T) {
 		// Use a path whose parent directory does not exist to force a write failure.
 		failPath := filepath.Join(t.TempDir(), "nonexistent-subdir", "topology.conf")
 		params := &Params{
-			BaseParams:     BaseParams{Plugin: topology.TopologyTree},
+			Plugin:         topology.TopologyTree,
 			TopoConfigPath: failPath,
 		}
 		_, httpErr := GenerateOutputParams(ctx, graph, params)
@@ -291,9 +291,7 @@ func TestGetParams(t *testing.T) {
 }
 `,
 			params: &Params{
-				BaseParams: BaseParams{
-					Plugin: "123",
-				},
+				Plugin: "123",
 				Topologies: map[string]*Topology{
 					"topo1": {
 						Plugin:     "topology/block",
