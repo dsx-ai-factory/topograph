@@ -30,7 +30,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 # shellcheck source=junit.sh
 source "${SCRIPT_DIR}/junit.sh"
 
-# Read by scripts/install-topograph.sh and scripts/uninstall-topograph.sh too.
+# Read by scripts/install-topograph.sh, uninstall-topograph.sh and reset-cluster.sh too.
 export TOPOGRAPH_NAMESPACE="${TOPOGRAPH_NAMESPACE:-topograph-qualification}"
 export TOPOGRAPH_RELEASE="${TOPOGRAPH_RELEASE:-topograph}"
 NAMESPACE="$TOPOGRAPH_NAMESPACE"
@@ -107,18 +107,23 @@ namespace_state() {
 }
 
 # scripts/uninstall-topograph.sh uninstalls first, so the engine cannot
-# re-label nodes, then sets every Topograph label and annotation to null on
-# every node, as NVSentinel's reset_dry_run_node_state does. Returns non-zero
-# when that fails, and then keeps the namespace so the release can be inspected;
-# run --cleanup-only again, or remove the labels by hand (see README.md).
+# re-label nodes, then scripts/reset-cluster.sh sets every Topograph label and
+# annotation to null on every node, as NVSentinel's reset_dry_run_node_state
+# does. Returns non-zero when either fails, and then keeps the namespace so the
+# release can be inspected; run --cleanup-only again, or remove the labels by
+# hand (see README.md).
 cleanup() {
     log "cleanup: uninstalling release $RELEASE from namespace $NAMESPACE and removing Topograph node labels"
-    local -a flags=(--remove-labels)
+    local -a flags=()
     if [[ "$KEEP_NODE_ANNOTATIONS" == "true" ]]; then
         flags+=(--keep-annotations)
     fi
-    if ! "${REPO_ROOT}/scripts/uninstall-topograph.sh" "${flags[@]}"; then
+    if ! "${REPO_ROOT}/scripts/uninstall-topograph.sh"; then
         log "ERROR: uninstall-topograph.sh failed; namespace $NAMESPACE and node labels may be left behind"
+        return 1
+    fi
+    if ! "${REPO_ROOT}/scripts/reset-cluster.sh" "${flags[@]}"; then
+        log "ERROR: reset-cluster.sh failed; node labels may be left behind"
         return 1
     fi
     local state
@@ -221,7 +226,7 @@ collect_diagnostics() {
 }
 
 main() {
-    # install-topograph.sh and uninstall-topograph.sh default to kind-topograph.
+    # install-topograph.sh, uninstall-topograph.sh and reset-cluster.sh default to kind-topograph.
     export KUBE_CONTEXT="${KUBE_CONTEXT:-$(command kubectl config current-context)}"
 
     if [[ "${1:-}" == "--cleanup-only" ]]; then

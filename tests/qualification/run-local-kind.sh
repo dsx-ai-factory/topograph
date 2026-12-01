@@ -131,7 +131,9 @@ if grep -Fxq "$cluster" <<<"$clusters"; then
         while IFS=/ read -r ns name; do
             echo "==> uninstalling existing release $ns/$name and its labels"
             KUBE_CONTEXT="$context" TOPOGRAPH_NAMESPACE="$ns" TOPOGRAPH_RELEASE="$name" \
-                "$repo_root/scripts/uninstall-topograph.sh" --remove-labels --keep-annotations
+                "$repo_root/scripts/uninstall-topograph.sh"
+            KUBE_CONTEXT="$context" TOPOGRAPH_NAMESPACE="$ns" TOPOGRAPH_RELEASE="$name" \
+                "$repo_root/scripts/reset-cluster.sh" --keep-annotations
         done <<<"$existing"
     fi
 

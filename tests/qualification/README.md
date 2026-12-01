@@ -55,23 +55,30 @@ Installation goes through `scripts/install-topograph.sh`, the same script the
 kind tests and demos use; `run-qualification-test.sh` adds the image and pull secret to
 a copy of the values file and passes the chart repo, version and credentials.
 
-Cleanup goes through `scripts/uninstall-topograph.sh --remove-labels`, before
-installing (to remove anything an earlier run left) and on exit. It uninstalls
-the release, then sets every `fabric.topograph.run/*` and
-`accelerator.topograph.run/*` label and the `topograph.run/instance` and
-`topograph.run/region` annotations to null on every node; `run-qualification-test.sh`
-then deletes the namespace, but only if it created it: the namespace carries the
-label `topograph.run/qualification-test=true`, and a namespace without it is
-refused (the checks fail) and never deleted. If Topograph is already installed in
+Cleanup goes through `scripts/uninstall-topograph.sh` and then
+`scripts/reset-cluster.sh`, before installing (to remove anything an earlier run
+left) and on exit. The first only uninstalls the release; a release that is
+already gone is fine, any other helm error fails. The second sets every
+`fabric.topograph.run/*` and `accelerator.topograph.run/*` label and the
+`topograph.run/instance` and `topograph.run/region` annotations to null on every
+node. It removes both by default; `--keep-annotations` keeps the two annotations
+(see `TOPOGRAPH_KEEP_NODE_ANNOTATIONS`). It refuses to run while the release is
+still installed, or when `helm status` fails for any reason other than "not
+found", because the engine could label the nodes again.
+
+`run-qualification-test.sh` then deletes the namespace, but only if it created it:
+the namespace is created with the label `topograph.run/qualification-test=true`,
+and a namespace without it is refused (the checks fail) and never deleted. A
+namespace lookup that fails for any reason other than "not found" also stops the
+run, rather than being read as "absent". If Topograph is already installed in
 another namespace, the script skips every check and touches nothing;
 `--cleanup-only` refuses to run then, too. `run-qualification-test.sh --cleanup-only`
-runs the cleanup alone.
+runs the cleanup alone, and refuses a namespace this test did not create.
 
 A failed cleanup, in the initial reset or on exit, makes the run exit non-zero
 and never hides an earlier failure. If `helm uninstall --wait` fails or times
 out, the node labels are not removed and the namespace is kept. Rerun
-`--cleanup-only` once the release is fully gone; it also refuses a namespace
-this test did not create. To clean up by hand, first make sure the engine
+`--cleanup-only` once the release is fully gone. To clean up by hand, first make sure the engine
 cannot label nodes again: confirm that no Topograph pods remain in the
 namespace and that nothing sends topology requests to it. A request that
 arrives while the engine is still up re-applies the labels. Then remove from
@@ -94,13 +101,26 @@ tests/qualification/run-local-kind.sh --replace-existing     # cluster already h
 tests/qualification/run-local-kind.sh --keep-cluster         # keep a cluster this run created
 ```
 
+`--model` must be the name of a file in `tests/models`: the simulator only has the
+models embedded in the image, so a path elsewhere is rejected before anything
+changes. The script rewrites `modelFileName` in a copy of
+`values.qualification-kwok.yaml`, so the simulator and the KWOK nodes load the
+same model.
+
 A cluster the run creates is deleted when it ends, pass or fail, unless
 `--keep-cluster` is given; an existing cluster is reused and left running.
+Cluster creation goes through `scripts/create-kind-kwok-cluster.sh`, which stops
+with an error when `kind get clusters` fails instead of assuming the cluster is
+absent.
 
 `run-qualification-test.sh` never touches a Topograph release it did not install, so
 on a reused cluster that has one (for example from the kind CI steps or a
 demo, in namespace `topograph`), `run-local-kind.sh` stops with an error unless
-`--replace-existing` is given.
+`--replace-existing` is given, in which case it uninstalls that release and
+resets the node labels first. It also stops if the qualification namespace
+exists without the ownership label. On a reused cluster, these checks run before
+any node is touched; only then are the KWOK nodes of an earlier model deleted
+and re-created from the requested model, so none stay selected without topology.
 
 Needs docker, kind, kubectl, helm, jq, go and make. JUnit goes to
 `localdev/qualification-kind/` (git-ignored). On KWOK nodes the `topograph.run/instance` and
@@ -122,6 +142,7 @@ mkdir -p "$ARTIFACTS" && tests/qualification/run-qualification-test.sh
 - `values.qualification-aws.yaml`: real AWS provider values.
 - `values.qualification-kwok.yaml`: kind with KWOK nodes and the simulated AWS provider; chosen for nodes whose `spec.providerID` starts with `kwok://`.
 - `run-local-kind.sh`: local run on kind (above).
-- `../../scripts/install-topograph.sh`, `../../scripts/uninstall-topograph.sh`: install and uninstall, shared with the kind tests and demos.
+- `../../scripts/create-kind-kwok-cluster.sh`: creates or reuses the kind cluster with KWOK nodes from a model; used by `run-local-kind.sh`, the demos and CI.
+- `../../scripts/install-topograph.sh`, `../../scripts/uninstall-topograph.sh`, `../../scripts/reset-cluster.sh`: install, uninstall, and removal of node labels and annotations, shared with the kind tests and demos.
 - `../../scripts/check-topograph-labels.sh`: checks, and optionally waits, that selected nodes carry a topology label; usable on any cluster.
 - `junit.sh`: copied from [NVIDIA/NVSentinel `tests/uat/junit.sh`](https://github.com/NVIDIA/NVSentinel/blob/0c8534401636af811546dbb13943a06faba84d09/tests/uat/junit.sh) (Apache-2.0); only a note naming the source was added.
