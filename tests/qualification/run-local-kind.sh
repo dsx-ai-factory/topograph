@@ -17,13 +17,20 @@
 
 # Runs run-qualification-test.sh on a local kind cluster with KWOK nodes and the
 # simulated AWS provider (values.qualification-kwok.yaml), so the qualification scripts
-# can be tried without a cloud account. Builds and loads the image the way the
-# kind CI job does (.github/workflows/k8s-test.yaml).
+# can be tried without a cloud account. By default it tests the image named in
+# image.env, the one a CI system tests, which the cluster pulls from the registry.
+# With --local-image it builds and loads the image from this checkout instead, the
+# way the kind CI job does (.github/workflows/k8s-test.yaml).
 #
-# Usage: run-local-kind.sh [--model FILE] [--skip-build] [--replace-existing] [--keep-cluster]
+# Usage: run-local-kind.sh [--model FILE] [--local-image] [--skip-build] [--replace-existing] [--keep-cluster]
 #   --model FILE         file name in tests/models for the KWOK nodes and the simulator
-#                        (default medium.yaml); paths elsewhere are rejected
-#   --skip-build         reuse the topograph:ci image and bin/kwok-nodes already built
+#                        (default medium.yaml); paths elsewhere are rejected. The
+#                        simulator reads the model embedded in the image, so the image
+#                        must contain it; use --local-image for a model newer than image.env's
+#   --local-image        build the topograph:ci image from this checkout and load it into
+#                        kind, instead of the image named in image.env
+#   --skip-build         reuse the bin/kwok-nodes (and, with --local-image, the topograph:ci
+#                        image) already built
 #   --replace-existing   uninstall a Topograph release already on the cluster (e.g.
 #                        left by the kind CI steps or a demo) and remove its labels
 #   --keep-cluster       keep the cluster when this run created it (to inspect it)
@@ -31,7 +38,7 @@
 # run-qualification-test.sh never touches a Topograph release it did not install, so on a
 # reused cluster that has one, this script stops unless --replace-existing is given.
 #
-# Needs docker, kind, kubectl, helm, jq, go and make. The cluster is named
+# Needs kind, kubectl, helm, jq, go and make, and docker (also for kind). The cluster is named
 # topograph (context kind-topograph). A cluster this run creates is deleted on
 # exit, pass or fail, unless --keep-cluster is given; a cluster that already
 # existed is reused and left running.
@@ -39,17 +46,19 @@
 set -euo pipefail
 
 usage() {
-    echo "usage: $0 [--model FILE] [--skip-build] [--replace-existing] [--keep-cluster]" >&2
+    echo "usage: $0 [--model FILE] [--local-image] [--skip-build] [--replace-existing] [--keep-cluster]" >&2
     exit 2
 }
 
 model="medium.yaml"
 build=true
+local_image=false
 replace_existing=false
 keep_cluster=false
 while (( $# > 0 )); do
     case "$1" in
         --model) model="${2:-}"; shift 2 || usage ;;
+        --local-image) local_image=true; shift ;;
         --skip-build) build=false; shift ;;
         --replace-existing) replace_existing=true; shift ;;
         --keep-cluster) keep_cluster=true; shift ;;
@@ -75,9 +84,12 @@ if [[ -z "$model" || "$model" == */* || ! -f "tests/models/$model" ]]; then
 fi
 
 if [[ "$build" == "true" ]]; then
-    echo "==> building bin/kwok-nodes and image $image"
+    echo "==> building bin/kwok-nodes"
     make build TARGETS=kwok-nodes
-    docker build --tag "$image" .
+    if [[ "$local_image" == "true" ]]; then
+        echo "==> building image $image"
+        docker build --tag "$image" .
+    fi
 fi
 
 values=""
@@ -150,8 +162,17 @@ fi
 echo "==> creating or reusing kind cluster $cluster with KWOK nodes from $model"
 ./scripts/create-kind-kwok-cluster.sh --model "$model" --cluster "$cluster"
 
-echo "==> loading $image into kind"
-kind load docker-image "$image" --name "$cluster"
+# The image under test: the local build, loaded into kind, or else the one the
+# test reads from image.env (or the environment), which the cluster pulls itself.
+if [[ "$local_image" == "true" ]]; then
+    echo "==> loading $image into kind"
+    kind load docker-image "$image" --name "$cluster"
+    # The digest in image.env belongs to another image, so the test ignores it
+    # whenever the repository or the tag is set.
+    export TOPOGRAPH_IMAGE_REPO="${image%%:*}" TOPOGRAPH_IMAGE_TAG="${image##*:}"
+else
+    echo "==> using the image from image.env (or TOPOGRAPH_IMAGE_* in the environment)"
+fi
 
 # The simulator reads the same model the KWOK nodes came from.
 values="$(mktemp)"
@@ -165,8 +186,6 @@ KUBE_CONTEXT="$context" \
     TOPOGRAPH_VALUES_FILE="$values" \
     TOPOGRAPH_GPU_SELECTOR="kwok.x-k8s.io/node=fake" \
     TOPOGRAPH_KEEP_NODE_ANNOTATIONS=true \
-    TOPOGRAPH_IMAGE_REPO="${image%%:*}" \
-    TOPOGRAPH_IMAGE_TAG="${image##*:}" \
     TOPOGRAPH_CHART_VERSION="" \
     TOPOGRAPH_LABEL_TIMEOUT="${TOPOGRAPH_LABEL_TIMEOUT:-180}" \
     "$script_dir/run-qualification-test.sh"

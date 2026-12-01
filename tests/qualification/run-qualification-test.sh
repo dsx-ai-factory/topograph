@@ -37,9 +37,20 @@ NAMESPACE="$TOPOGRAPH_NAMESPACE"
 RELEASE="$TOPOGRAPH_RELEASE"
 CHART_REPO="${TOPOGRAPH_CHART_REPO:-https://helm.ngc.nvidia.com/nvidia/topograph}"
 CHART_VERSION="${TOPOGRAPH_CHART_VERSION:-}"    # empty: chart from this checkout
-IMAGE_REPO="${TOPOGRAPH_IMAGE_REPO:-}"
-IMAGE_TAG="${TOPOGRAPH_IMAGE_TAG:-}"
-IMAGE_DIGEST="${TOPOGRAPH_IMAGE_DIGEST:-}"      # optional; checked against running pods
+# The image comes from the environment, else from image.env next to this script,
+# which names the image under test; see that file. The three values describe one
+# image, so setting TOPOGRAPH_IMAGE_REPO or TOPOGRAPH_IMAGE_TAG means the file
+# is not used at all: its digest would not match another image.
+IMAGE_ENV_FILE="${TOPOGRAPH_IMAGE_ENV_FILE:-${SCRIPT_DIR}/image.env}"
+# Prints the value of KEY=value from image.env without executing the file.
+image_env_default() {
+    [[ -f "$IMAGE_ENV_FILE" ]] || return 0
+    [[ -z "${TOPOGRAPH_IMAGE_REPO:-}${TOPOGRAPH_IMAGE_TAG:-}" ]] || return 0
+    sed -n "s/^$1=//p" "$IMAGE_ENV_FILE" | tail -n 1 | sed -e 's/[[:space:]]*#.*$//' -e 's/^["'\'']//' -e 's/["'\'']$//'
+}
+IMAGE_REPO="${TOPOGRAPH_IMAGE_REPO:-$(image_env_default TOPOGRAPH_IMAGE_REPO)}"
+IMAGE_TAG="${TOPOGRAPH_IMAGE_TAG:-$(image_env_default TOPOGRAPH_IMAGE_TAG)}"
+IMAGE_DIGEST="${TOPOGRAPH_IMAGE_DIGEST:-$(image_env_default TOPOGRAPH_IMAGE_DIGEST)}"  # optional; checked against running pods
 VALUES_FILE="${TOPOGRAPH_VALUES_FILE:-}"        # default values.qualification-<provider>.yaml
 LABEL_TIMEOUT="${TOPOGRAPH_LABEL_TIMEOUT:-600}"
 GPU_SELECTOR="${TOPOGRAPH_GPU_SELECTOR:-nvidia.com/gpu.present=true}"
@@ -157,7 +168,7 @@ record_nodes() {
 }
 
 test_install() {
-    [[ -n "$IMAGE_REPO" && -n "$IMAGE_TAG" ]] || fail "TOPOGRAPH_IMAGE_REPO and TOPOGRAPH_IMAGE_TAG must be set"
+    [[ -n "$IMAGE_REPO" && -n "$IMAGE_TAG" ]] || fail "no image to test: set TOPOGRAPH_IMAGE_REPO and TOPOGRAPH_IMAGE_TAG, or fill in $IMAGE_ENV_FILE"
 
     # install-topograph.sh takes one values file, so add the image and pull
     # secret to a copy, as demos/tas-lab/setup/topograph.sh does.
@@ -179,10 +190,13 @@ metadata:
     ${OWNER_LABEL}: "true"
 NSEOF
     if [[ -n "${NGC_API_KEY:-}" ]]; then
-        kubectl --namespace "$NAMESPACE" create secret docker-registry "$PULL_SECRET" \
-            --docker-server=nvcr.io --docker-username="\$oauthtoken" \
-            --docker-password="$NGC_API_KEY" >/dev/null
-        printf 'imagePullSecrets:\n  - name: %s\n' "$PULL_SECRET" >>"$values"
+        # A pull secret only for nvcr.io images; the ghcr.io package is public.
+        if [[ "$IMAGE_REPO" == nvcr.io/* ]]; then
+            kubectl --namespace "$NAMESPACE" create secret docker-registry "$PULL_SECRET" \
+                --docker-server=nvcr.io --docker-username="\$oauthtoken" \
+                --docker-password="$NGC_API_KEY" >/dev/null
+            printf 'imagePullSecrets:\n  - name: %s\n' "$PULL_SECRET" >>"$values"
+        fi
         # Credentials for a private chart repo such as the NGC staging org.
         export TOPOGRAPH_CHART_USERNAME="\$oauthtoken" TOPOGRAPH_CHART_PASSWORD="$NGC_API_KEY"
     fi

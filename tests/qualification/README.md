@@ -1,8 +1,8 @@
 # Topograph real-provider qualification test
 
-Installs a pinned Topograph chart and image on a real cluster, checks that it
-labels every GPU node with its network topology, and removes everything it
-created. Any CI system can run `run-qualification-test.sh`: it needs a
+Installs a pinned Topograph chart and image (the image is named in `image.env`)
+on a real cluster, checks that it labels every GPU node with its network
+topology, and removes everything it created. Any CI system can run `run-qualification-test.sh`: it needs a
 kubeconfig, writes JUnit XML to `$ARTIFACTS`, and exits non-zero when a check
 fails. Providers with a values file: AWS, and KWOK nodes on kind for local
 runs; others report every check as skipped.
@@ -11,7 +11,7 @@ runs; others report every check as skipped.
 
 | JUnit test case | Passes when |
 | --- | --- |
-| `test_install_healthy` | `helm upgrade --install --wait` and `helm test` succeed; pods run `TOPOGRAPH_IMAGE_DIGEST` when set |
+| `test_install_healthy` | `helm upgrade --install --wait` and `helm test` succeed; the running pods match the image digest, when one is set (by default the one in `image.env`) |
 | `test_labels_present` | `scripts/check-topograph-labels.sh` finds a `fabric.topograph.run/tier-0` label on every GPU node within `TOPOGRAPH_LABEL_TIMEOUT` |
 
 The checks are the same for every provider. On a real provider, a tier label
@@ -23,7 +23,10 @@ fails, the diagnostics show which step broke.
 The KWOK values (`run-local-kind.sh`) disable node-data-broker: the instance and
 region annotations come from the model, and the simulated provider answers
 from it. A passing local run checks the API server, the simulator and the
-engine, not the broker's reads.
+engine, not the broker's reads. They also set `tests.enabled: false`, so the
+chart's own `helm test` pods (`/healthz` and `/metrics` probes) do not run
+locally; `helm test` passes without running them. The AWS values leave them
+enabled.
 
 Enable the test only on streams whose instance types the provider's topology
 API covers (for AWS, `DescribeInstanceTopology`); on others `test_labels_present` fails, since no
@@ -35,10 +38,11 @@ labels can appear.
 | --- | --- | --- |
 | `KUBECONFIG` | yes | Target cluster |
 | `TOPOGRAPH_CHART_VERSION` | no | Chart version in `TOPOGRAPH_CHART_REPO`; empty installs `charts/topograph` from this checkout |
-| `TOPOGRAPH_IMAGE_REPO`, `TOPOGRAPH_IMAGE_TAG` | yes | Image to run; the chart takes a tag, not a digest |
-| `TOPOGRAPH_IMAGE_DIGEST` | no | `sha256:…` the running pods must match |
+| `TOPOGRAPH_IMAGE_REPO`, `TOPOGRAPH_IMAGE_TAG` | no | Image to run; the chart takes a tag, not a digest. Default: the values in `image.env`. Setting either one means `image.env` is not used at all |
+| `TOPOGRAPH_IMAGE_DIGEST` | no | `sha256:…` the running pods must match. Default: the value in `image.env`, only when neither of the two variables above is set |
+| `TOPOGRAPH_IMAGE_ENV_FILE` | no | Reads the image from this file instead of `image.env` |
 | `TOPOGRAPH_CHART_REPO` | no | Default `https://helm.ngc.nvidia.com/nvidia/topograph`; set to the NGC staging org's repo for a release candidate |
-| `NGC_API_KEY` | no | nvcr.io pull secret, and credentials for `TOPOGRAPH_CHART_REPO` |
+| `NGC_API_KEY` | no | nvcr.io pull secret (only created for `nvcr.io/` images; the `ghcr.io` package is public), and credentials for `TOPOGRAPH_CHART_REPO` |
 | `TOPOGRAPH_VALUES_FILE` | no | Replaces `values.qualification-<provider>.yaml`, e.g. to add credentials for the API pod; must not set `image` or `imagePullSecrets` |
 | `KUBE_CONTEXT` | no | Default: the kubeconfig's current context; every `kubectl` and `helm` call uses it |
 | `TOPOGRAPH_KEEP_NODE_ANNOTATIONS` | no | `true` keeps `topograph.run/instance` and `/region` during cleanup; set by `run-local-kind.sh` for KWOK nodes |
@@ -49,11 +53,30 @@ labels can appear.
 | `ARTIFACTS` | no | Directory where `junit.sh` writes `junit_topograph-qualification.xml`; usually set by the CI system |
 | `TOPOGRAPH_DIAG_DIR` | no | Diagnostics; default `$CI_PROJECT_DIR/artifacts/topograph` when `CI_PROJECT_DIR` is set (GitLab CI), else `./artifacts/topograph` |
 
+## The image under test
+
+`image.env` names the image the test installs: `TOPOGRAPH_IMAGE_REPO`,
+`TOPOGRAPH_IMAGE_TAG` and `TOPOGRAPH_IMAGE_DIGEST`. The three describe one
+image, so setting `TOPOGRAPH_IMAGE_REPO` or `TOPOGRAPH_IMAGE_TAG` in the
+environment makes the test ignore the file, digest included, and
+`TOPOGRAPH_IMAGE_DIGEST` is then used only if you set it too. A CI system only needs to run this branch of the
+repository: to test another image, commit a new tag and digest to `image.env`
+here; the CI configuration does not change. The chart comes from the same
+checkout unless `TOPOGRAPH_CHART_VERSION` is set.
+
+To publish an image, run the **Docker GH** workflow (`.github/workflows/docker-gh.yml`)
+on a branch. It pushes `ghcr.io/dsx-ai-factory/topograph:<short-sha>` and a branch
+tag. Put the short-SHA tag in `image.env`, and its multi-arch index digest, from
+`docker buildx imagetools inspect ghcr.io/dsx-ai-factory/topograph:<tag>`. The
+tag must exist for the cluster to pull it; the digest is what the test checks on
+the running pods, so a tag that was moved to another image fails the run.
+
 ## Install and cleanup
 
 Installation goes through `scripts/install-topograph.sh`, the same script the
-kind tests and demos use; `run-qualification-test.sh` adds the image and pull secret to
-a copy of the values file and passes the chart repo, version and credentials.
+kind tests and demos use; `run-qualification-test.sh` adds the image, and a pull
+secret when the image is on `nvcr.io` and `NGC_API_KEY` is set, to a copy of the
+values file and passes the chart repo, version and credentials.
 
 Cleanup goes through `scripts/uninstall-topograph.sh` and then
 `scripts/reset-cluster.sh`, before installing (to remove anything an earlier run
@@ -90,12 +113,16 @@ annotations, and delete the namespace.
 
 `run-local-kind.sh` runs the same test on a local kind cluster with KWOK nodes
 and the simulated AWS provider, so the scripts can be tried without a cloud
-account. It builds `bin/kwok-nodes` and the `topograph:ci` image, creates (or
-reuses) the kind cluster `topograph` with nodes from a model, loads the image,
-and runs `run-qualification-test.sh` with `values.qualification-kwok.yaml`:
+account. It builds `bin/kwok-nodes`, creates (or reuses) the kind cluster
+`topograph` with nodes from a model, and runs `run-qualification-test.sh` with
+`values.qualification-kwok.yaml`. By default it tests the image named in
+`image.env`, the same one a CI system tests, which the cluster pulls from
+`ghcr.io`, digest check included. With `--local-image` it builds `topograph:ci`
+from this checkout and loads it into kind instead, so `image.env` is not used:
 
 ```bash
-tests/qualification/run-local-kind.sh                        # model medium.yaml
+tests/qualification/run-local-kind.sh                        # image from image.env, model medium.yaml
+tests/qualification/run-local-kind.sh --local-image          # build and test the image from this checkout
 tests/qualification/run-local-kind.sh --model small-tree.yaml --skip-build
 tests/qualification/run-local-kind.sh --replace-existing     # cluster already has a Topograph release
 tests/qualification/run-local-kind.sh --keep-cluster         # keep a cluster this run created
@@ -103,7 +130,8 @@ tests/qualification/run-local-kind.sh --keep-cluster         # keep a cluster th
 
 `--model` must be the name of a file in `tests/models`: the simulator only has the
 models embedded in the image, so a path elsewhere is rejected before anything
-changes. The script rewrites `modelFileName` in a copy of
+changes. The image from `image.env` only contains the models that existed when it
+was built, so a model added since needs `--local-image`. The script rewrites `modelFileName` in a copy of
 `values.qualification-kwok.yaml`, so the simulator and the KWOK nodes load the
 same model.
 
@@ -122,7 +150,7 @@ exists without the ownership label. On a reused cluster, these checks run before
 any node is touched; only then are the KWOK nodes of an earlier model deleted
 and re-created from the requested model, so none stay selected without topology.
 
-Needs docker, kind, kubectl, helm, jq, go and make. JUnit goes to
+Needs kind, kubectl, helm, jq, go and make, and docker for kind (and for `--local-image`). JUnit goes to
 `localdev/qualification-kind/` (git-ignored). On KWOK nodes the `topograph.run/instance` and
 `topograph.run/region` annotations come from the model, so cleanup keeps them
 (`TOPOGRAPH_KEEP_NODE_ANNOTATIONS=true`) and removes only the labels.
@@ -131,13 +159,16 @@ Needs docker, kind, kubectl, helm, jq, go and make. JUnit goes to
 
 ```bash
 export KUBE_CONTEXT=<context> ARTIFACTS=/tmp/topograph-junit
-export TOPOGRAPH_CHART_VERSION=<x.y.z> TOPOGRAPH_IMAGE_REPO=nvcr.io/nvidia/topograph/topograph TOPOGRAPH_IMAGE_TAG=<tag>
-mkdir -p "$ARTIFACTS" && tests/qualification/run-qualification-test.sh
+mkdir -p "$ARTIFACTS" && tests/qualification/run-qualification-test.sh   # image from image.env
+
+# or another image, e.g. a release candidate from NGC:
+export TOPOGRAPH_CHART_VERSION=<x.y.z> TOPOGRAPH_IMAGE_REPO=nvcr.io/nvidia/topograph/topograph TOPOGRAPH_IMAGE_TAG=<tag> TOPOGRAPH_IMAGE_DIGEST=<sha256:…>
 ```
 
 ## Files
 
 - `run-qualification-test.sh`: entry point, install, wait, cleanup.
+- `image.env`: the image under test (repository, tag, digest).
 - Adding a provider: a `values.qualification-<provider>.yaml`, named after the scheme of its nodes' `spec.providerID`.
 - `values.qualification-aws.yaml`: real AWS provider values.
 - `values.qualification-kwok.yaml`: kind with KWOK nodes and the simulated AWS provider; chosen for nodes whose `spec.providerID` starts with `kwok://`.
