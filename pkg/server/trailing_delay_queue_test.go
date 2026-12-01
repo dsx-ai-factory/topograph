@@ -28,10 +28,10 @@ import (
 )
 
 func TestRepeatingPayload(t *testing.T) {
-	var counter int32
+	var counter atomic.Int32
 
 	processItem := func(item any) (any, *httperr.Error) {
-		atomic.AddInt32(&counter, 1)
+		counter.Add(1)
 		return nil, nil
 	}
 
@@ -52,7 +52,7 @@ func TestRepeatingPayload(t *testing.T) {
 		}
 
 		time.Sleep(time.Second)
-		val := int(atomic.LoadInt32(&counter))
+		val := int(counter.Load())
 		require.Equal(t, cycle, val)
 	}
 
@@ -87,8 +87,8 @@ func TestVaryingPayload(t *testing.T) {
 	}
 
 	time.Sleep(time.Second)
-	for i := 0; i < len(submissions); i++ {
-		res := queue.Get(submissions[i])
+	for i, uid := range submissions {
+		res := queue.Get(uid)
 		require.NotNil(t, res)
 		require.Equal(t, http.StatusOK, res.Status)
 		require.Equal(t, i, res.Ret.(*topology.Request).Engine.Params["a"])
@@ -135,10 +135,10 @@ func TestSubmitRunningCallbackDoesNotDeleteReplacementTimer(t *testing.T) {
 	started := make(chan struct{})
 	unblock := make(chan struct{})
 	returned := make(chan struct{})
-	var calls int32
+	var calls atomic.Int32
 
 	queue := NewTrailingDelayQueue(func(item any) (any, *httperr.Error) {
-		if atomic.AddInt32(&calls, 1) == 1 {
+		if calls.Add(1) == 1 {
 			close(started)
 			<-unblock
 			close(returned)

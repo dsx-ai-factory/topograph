@@ -17,10 +17,10 @@ package nscale
 
 import (
 	"context"
+	"maps"
 	"os"
 	"testing"
 
-	"github.com/agrea/ptr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/pkg/engines/slurm"
@@ -139,7 +139,7 @@ SwitchName=tor2 Nodes=node[21-22]
 					Instances: map[string]string{"n11": "node11", "n12": "node12", "n21": "node21", "n22": "node22", "n31": "node31"},
 				},
 			},
-			pageSize: ptr.Int(2),
+			pageSize: new(2),
 			params:   map[string]any{"plugin": "topology/block"},
 			topology: `# block001=nvl1
 BlockName=block001 Nodes=node[11-12]
@@ -168,9 +168,7 @@ BlockSizes=2,4
 					"api_error":     tt.apiErr,
 				},
 			}
-			for k, v := range tt.providerParams {
-				cfg.Params[k] = v
-			}
+			maps.Copy(cfg.Params, tt.providerParams)
 			provider, httpErr := LoaderSim(ctx, cfg)
 			if httpErr != nil {
 				if len(tt.err) == 0 {

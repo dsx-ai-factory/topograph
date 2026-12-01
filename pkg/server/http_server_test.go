@@ -531,7 +531,7 @@ func checkMetrics(t *testing.T, baseURL string, metrics []string) {
 
 func stringToLineMap(str string) map[string]struct{} {
 	m := make(map[string]struct{})
-	for _, line := range strings.Split(str, "\n") {
+	for line := range strings.SplitSeq(str, "\n") {
 		if len(line) != 0 {
 			m[line] = struct{}{}
 		}
@@ -705,11 +705,9 @@ func TestHttpServerStopIdempotent(t *testing.T) {
 	// concurrent calls must not panic
 	var wg sync.WaitGroup
 	for range 5 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			s.Stop(nil)
-		}()
+		})
 	}
 	wg.Wait()
 }
@@ -792,7 +790,7 @@ func TestReadRequestVerboseDumpCannotForgeLines(t *testing.T) {
 	// the forged text stays on its parameter's line.
 	header := regexp.MustCompile(`^[IWEF]\d{4} \d{2}:\d{2}:\d{2}\.\d{6} +\d+ [^ ]+:\d+\] `)
 	forged := 0
-	for _, line := range strings.Split(strings.TrimSuffix(logs.String(), "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSuffix(logs.String(), "\n"), "\n") {
 		require.False(t, strings.HasPrefix(line, "E1027"), "client input started a log line: %q", line)
 		if !strings.HasPrefix(line, "  ") {
 			require.Regexp(t, header, line)

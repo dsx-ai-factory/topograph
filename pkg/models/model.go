@@ -20,6 +20,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"gopkg.in/yaml.v3"
@@ -263,10 +264,8 @@ func (m *Model) completeCapacityBlocks() error {
 }
 
 func appendUnique(values []string, value string) []string {
-	for _, existing := range values {
-		if existing == value {
-			return values
-		}
+	if slices.Contains(values, value) {
+		return values
 	}
 	return append(values, value)
 }
@@ -345,9 +344,9 @@ func getNetworkLayers(sw *Switch, swmap map[string]*Switch) ([]string, map[strin
 		if !ok {
 			labels := map[string]string(nil)
 			annotations := map[string]string(nil)
-			for i := len(path) - 1; i >= 0; i-- {
-				labels = mergeMaps(labels, path[i].Labels)
-				annotations = mergeMaps(annotations, path[i].Annotations)
+			for _, p := range slices.Backward(path) {
+				labels = mergeMaps(labels, p.Labels)
+				annotations = mergeMaps(annotations, p.Annotations)
 			}
 			return layers, labels, annotations, nil
 		}

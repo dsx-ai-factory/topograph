@@ -207,8 +207,6 @@ func TestFetchIMDSMetadataNilParams(t *testing.T) {
 }
 
 func TestGenerateTopologyConfig(t *testing.T) {
-	blockID := "block-1"
-
 	tests := []struct {
 		name      string
 		client    Client
@@ -220,7 +218,7 @@ func TestGenerateTopologyConfig(t *testing.T) {
 			name: "Case 1: success",
 			client: &fakeClient{instances: []InstanceTopology{
 				{ServerID: "srv-1", NetworkPath: []string{"core-1", "spine-1", "leaf-1"}},
-				{ServerID: "srv-2", NetworkPath: []string{"core-1", "spine-1", "leaf-2"}, BlockID: &blockID},
+				{ServerID: "srv-2", NetworkPath: []string{"core-1", "spine-1", "leaf-2"}, BlockID: new("block-1")},
 			}},
 			instances: []topology.ComputeInstances{
 				{
@@ -306,8 +304,6 @@ func collectLeafVertices(v *topology.Vertex, leaves map[string]string) {
 }
 
 func TestNscaleClientTopology(t *testing.T) {
-	blockID := "block-1"
-
 	tests := []struct {
 		name     string
 		region   string
@@ -330,7 +326,7 @@ func TestNscaleClientTopology(t *testing.T) {
 			]}`,
 			expected: []InstanceTopology{
 				{ServerID: "srv-1", NetworkPath: []string{"core-1", "spine-1", "leaf-1"}},
-				{ServerID: "srv-2", NetworkPath: []string{"core-1", "spine-1", "leaf-2"}, BlockID: &blockID},
+				{ServerID: "srv-2", NetworkPath: []string{"core-1", "spine-1", "leaf-2"}, BlockID: new("block-1")},
 			},
 		},
 		{
