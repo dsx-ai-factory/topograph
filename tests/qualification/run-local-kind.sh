@@ -102,6 +102,21 @@ if ! clusters=$(kind get clusters 2>/dev/null); then
     exit 1
 fi
 if grep -Fxq "$cluster" <<<"$clusters"; then
+    # The release filter below skips the qualification namespace, so an unowned
+    # namespace there could hide a foreign release. Refuse it before any node is
+    # deleted; absent or created by the test (labelled) is fine.
+    if ! ns_out=$(kubectl --context "$context" get namespace "$qualification_namespace" \
+        -o jsonpath='{.metadata.labels.topograph\.run/qualification-test}' 2>&1); then
+        if ! grep -q 'NotFound' <<<"$ns_out"; then
+            echo "ERROR: could not look up namespace $qualification_namespace on $context: $ns_out" >&2
+            exit 1
+        fi
+    elif [[ "$ns_out" != "true" ]]; then
+        echo "ERROR: namespace $qualification_namespace exists on $context and was not created by the qualification test." >&2
+        echo "Set TOPOGRAPH_NAMESPACE to an unused name, or remove the namespace yourself." >&2
+        exit 1
+    fi
+
     # Topograph releases outside run-qualification-test.sh's own namespace, as namespace/name.
     existing=$(helm list --kube-context "$context" --all-namespaces -o json |
         jq -r --arg ns "$qualification_namespace" \

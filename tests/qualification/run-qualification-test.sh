@@ -90,14 +90,20 @@ foreign_release() {
         head -n 1
 }
 
-# True when the namespace exists and was created by this script.
-namespace_owned() {
-    [[ "$(kubectl get namespace "$NAMESPACE" -o jsonpath="{.metadata.labels.${OWNER_LABEL//./\\.}}" 2>/dev/null || true)" == "true" ]]
-}
-
-# True when the namespace exists, whoever created it.
-namespace_exists() {
-    kubectl get namespace "$NAMESPACE" >/dev/null 2>&1
+# Prints absent, owned (created by this script) or unowned. A failed lookup
+# prints nothing and returns 1: it must not be read as "absent", or an
+# unowned namespace could be cleaned up.
+namespace_state() {
+    local out
+    if out=$(kubectl get namespace "$NAMESPACE" \
+        -o jsonpath="{.metadata.labels.${OWNER_LABEL//./\\.}}" 2>&1); then
+        if [[ "$out" == "true" ]]; then echo owned; else echo unowned; fi
+    elif grep -q 'NotFound' <<<"$out"; then
+        echo absent
+    else
+        log "ERROR: could not look up namespace $NAMESPACE: $out"
+        return 1
+    fi
 }
 
 # scripts/uninstall-topograph.sh uninstalls first, so the engine cannot
@@ -115,7 +121,9 @@ cleanup() {
         log "ERROR: uninstall-topograph.sh failed; namespace $NAMESPACE and node labels may be left behind"
         return 1
     fi
-    if namespace_owned; then
+    local state
+    state=$(namespace_state) || return 1
+    if [[ "$state" == "owned" ]]; then
         kubectl delete namespace "$NAMESPACE" --ignore-not-found --wait=true --timeout=5m >/dev/null ||
             { log "ERROR: could not delete namespace $NAMESPACE"; return 1; }
     fi
@@ -220,7 +228,9 @@ main() {
         local foreign
         foreign=$(foreign_release)
         [[ -z "$foreign" ]] || fail "Topograph is installed as ${foreign}; not removing the labels it maintains"
-        if namespace_exists && ! namespace_owned; then
+        local state
+        state=$(namespace_state) || fail "cannot tell who owns namespace $NAMESPACE; not touching it"
+        if [[ "$state" == "unowned" ]]; then
             fail "namespace $NAMESPACE exists and was not created by this test; not touching it"
         fi
         cleanup
@@ -258,7 +268,13 @@ main() {
 
     # The test creates NAMESPACE and deletes it on exit, so it must not exist
     # unless an earlier run of this test left it.
-    if namespace_exists && ! namespace_owned; then
+    local ns_state
+    if ! ns_state=$(namespace_state); then
+        junit_test test_install_healthy fail "cannot tell who owns namespace $NAMESPACE; not touching it"
+        junit_finish
+        return
+    fi
+    if [[ "$ns_state" == "unowned" ]]; then
         junit_test test_install_healthy fail \
             "namespace $NAMESPACE already exists and was not created by this test; set TOPOGRAPH_NAMESPACE to an unused name"
         junit_finish
