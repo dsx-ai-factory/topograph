@@ -21,7 +21,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/agrea/ptr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/pkg/engines/slurm"
@@ -183,7 +182,7 @@ BlockSizes=2,4
 			model:     largeClusterModel,
 			region:    "region",
 			intervals: []interval{{101, 164}, {201, 264}},
-			pageSize:  ptr.Int(25),
+			pageSize:  new(25),
 			params:    map[string]any{"plugin": "topology/block"},
 			topology: `# block001=nvl1
 BlockName=block001 Nodes=node[101-164]

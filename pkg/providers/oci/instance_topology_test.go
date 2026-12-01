@@ -20,7 +20,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/agrea/ptr"
 	"github.com/oracle/oci-go-sdk/v65/core"
 	"github.com/oracle/oci-go-sdk/v65/identity"
 	"github.com/stretchr/testify/require"
@@ -36,9 +35,9 @@ type repeatingPageClient struct {
 	maxListCalls int
 }
 
-func (c *repeatingPageClient) TenantID() *string { return ptr.String("tenant") }
+func (c *repeatingPageClient) TenantID() *string { return new("tenant") }
 
-func (c *repeatingPageClient) Limit() *int { return ptr.Int(1) }
+func (c *repeatingPageClient) Limit() *int { return new(1) }
 
 func (c *repeatingPageClient) ListAvailabilityDomains(context.Context, identity.ListAvailabilityDomainsRequest) (identity.ListAvailabilityDomainsResponse, error) {
 	return identity.ListAvailabilityDomainsResponse{}, nil
@@ -54,12 +53,12 @@ func (c *repeatingPageClient) ListComputeHosts(context.Context, core.ListCompute
 		ComputeHostCollection: core.ComputeHostCollection{
 			Items: []core.ComputeHostSummary{
 				{
-					Id:         ptr.String("host"),
-					InstanceId: ptr.String("instance"),
+					Id:         new("host"),
+					InstanceId: new("instance"),
 				},
 			},
 		},
-		OpcNextPage: ptr.String("repeat"),
+		OpcNextPage: new("repeat"),
 	}, nil
 }
 
@@ -67,11 +66,11 @@ func (c *repeatingPageClient) GetComputeHost(context.Context, core.GetComputeHos
 	c.getCalls++
 	return core.GetComputeHostResponse{
 		ComputeHost: core.ComputeHost{
-			Id:             ptr.String("host"),
-			InstanceId:     ptr.String("instance"),
-			LocalBlockId:   ptr.String("local"),
-			NetworkBlockId: ptr.String("network"),
-			HpcIslandId:    ptr.String("island"),
+			Id:             new("host"),
+			InstanceId:     new("instance"),
+			LocalBlockId:   new("local"),
+			NetworkBlockId: new("network"),
+			HpcIslandId:    new("island"),
 		},
 	}, nil
 }
@@ -83,7 +82,7 @@ func TestGetComputeHostSummaryRejectsRepeatedPageTokenBeforeCallLimit(t *testing
 	err := getComputeHostSummary(
 		context.Background(),
 		client,
-		ptr.String("availability-domain"),
+		new("availability-domain"),
 		topo,
 		map[string]string{"instance": "node"},
 	)

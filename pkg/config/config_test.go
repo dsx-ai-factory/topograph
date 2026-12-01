@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agrea/ptr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/internal/k8s"
@@ -134,7 +133,7 @@ func TestConfig(t *testing.T) {
 			SSL:  true,
 		},
 		RequestAggregationDelay: 15 * time.Second,
-		PageSize:                ptr.Int(50),
+		PageSize:                new(50),
 		SSL: &SSL{
 			Cert:   cert.Name(),
 			Key:    key.Name(),
@@ -170,9 +169,9 @@ func TestValidatePageSize(t *testing.T) {
 		expected *int
 	}{
 		{name: "nil"},
-		{name: "negative", pageSize: ptr.Int(-1)},
-		{name: "zero", pageSize: ptr.Int(0)},
-		{name: "positive", pageSize: ptr.Int(50), expected: ptr.Int(50)},
+		{name: "negative", pageSize: new(-1)},
+		{name: "zero", pageSize: new(0)},
+		{name: "positive", pageSize: new(50), expected: new(50)},
 	}
 
 	for _, tc := range testCases {

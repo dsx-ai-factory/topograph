@@ -22,7 +22,6 @@ import (
 	"strconv"
 
 	"cloud.google.com/go/compute/apiv1/computepb"
-	"github.com/agrea/ptr"
 	"google.golang.org/api/iterator"
 	"k8s.io/klog/v2"
 
@@ -121,5 +120,5 @@ func castPageSize(val *int) *uint32 {
 		return nil
 	}
 
-	return ptr.Uint32(uint32(*val))
+	return new(uint32(*val))
 }

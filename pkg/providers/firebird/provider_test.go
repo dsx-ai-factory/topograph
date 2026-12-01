@@ -117,8 +117,7 @@ func TestGenerateTopologyConfigPagination(t *testing.T) {
 	}))
 	p, err := Loader(context.Background(), providers.Config{Creds: fakeCredentials(), Params: map[string]any{"apiUrl": server.URL + "/api"}})
 	require.Nil(t, err)
-	size := 2
-	graph, err := p.GenerateTopologyConfig(context.Background(), &size, []topology.ComputeInstances{{Instances: map[string]string{"n1": "host1", "n2": "host2", "missing": "host3", "no-path": "host4"}}})
+	graph, err := p.GenerateTopologyConfig(context.Background(), new(2), []topology.ComputeInstances{{Instances: map[string]string{"n1": "host1", "n2": "host2", "missing": "host3", "no-path": "host4"}}})
 	require.Nil(t, err)
 	require.Equal(t, 3, calls)
 	require.Nil(t, graph.Domains)
@@ -139,8 +138,7 @@ func TestLeafFirstPathAndTrim(t *testing.T) {
 	}))
 	p, err := Loader(context.Background(), providers.Config{Creds: fakeCredentials(), Params: map[string]any{"apiUrl": server.URL, "trimTiers": 1}})
 	require.Nil(t, err)
-	size := 0
-	graph, err := p.GenerateTopologyConfig(context.Background(), &size, []topology.ComputeInstances{{Instances: map[string]string{"n1": "host"}}})
+	graph, err := p.GenerateTopologyConfig(context.Background(), new(0), []topology.ComputeInstances{{Instances: map[string]string{"n1": "host"}}})
 	require.Nil(t, err)
 	require.Equal(t, []string{"leaf", "spine"}, graph.Instances["n1"].NetworkLayers)
 	require.Equal(t, "host", graph.Tiers.Vertices["spine"].Vertices["leaf"].Vertices["n1"].Name)
@@ -188,7 +186,7 @@ func TestRequestFailuresAndEmptyInput(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err = p.GenerateTopologyConfig(ctx, nil, requested)
-	require.Equal(t, http.StatusBadGateway, err.Code())
+	require.Equal(t, http.StatusRequestTimeout, err.Code())
 	require.Equal(t, 1, calls)
 }
 

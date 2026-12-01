@@ -20,7 +20,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/agrea/ptr"
 	"github.com/dsx-ai-factory/topograph/pkg/engines/slurm"
 	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
@@ -177,7 +176,7 @@ SwitchName=tor2 Nodes=node[21-22]
 		{
 			name:     "Case 7: valid cluster, pagination",
 			model:    clusterModel,
-			pageSize: ptr.Int(3),
+			pageSize: new(3),
 			instances: []topology.ComputeInstances{
 				{
 					Region:    "region",

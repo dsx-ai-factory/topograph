@@ -88,8 +88,7 @@ func Expand(compressed []string) []string {
 		matches := expandRegexp.FindStringSubmatch(entry)
 		if matches != nil {
 			prefix, ranges := matches[1], matches[2]
-			rangesParts := strings.Split(ranges, ",")
-			for _, part := range rangesParts {
+			for part := range strings.SplitSeq(ranges, ",") {
 				if strings.Contains(part, "-") {
 					bounds := strings.Split(part, "-")
 					width := len(bounds[0]) // Preserve leading zeros
@@ -127,8 +126,7 @@ func expandWithLimit(compressed []string, limit int) ([]string, error) {
 		matches := expandRegexp.FindStringSubmatch(entry)
 		if matches != nil {
 			prefix, ranges := matches[1], matches[2]
-			rangesParts := strings.Split(ranges, ",")
-			for _, part := range rangesParts {
+			for part := range strings.SplitSeq(ranges, ",") {
 				if strings.Contains(part, "-") {
 					bounds := strings.Split(part, "-")
 					lo, hi := atoi(bounds[0]), atoi(bounds[1])
@@ -180,7 +178,10 @@ func compressRange(numbers []string) string {
 		start, end := numbers[0], numbers[0]
 
 		for i := 1; i < len(numbers); i++ {
-			if atoi(numbers[i]) == atoi(end)+1 {
+			// a range is expanded with the width of its first number, so a
+			// number joins it only if it keeps its text at that width:
+			// [8-10] means 8,9,10 and cannot hold 09
+			if n := atoi(numbers[i]); n == atoi(end)+1 && numbers[i] == fmt.Sprintf("%0*d", len(start), n) {
 				end = numbers[i]
 			} else {
 				parts = append(parts, formatRange(start, end))
