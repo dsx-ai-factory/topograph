@@ -86,7 +86,7 @@ func copySkeleton(topologies []*TopologyUnit) []*TopologyUnit {
 
 		if tu.Block != nil {
 			replica.Block = &BlockTopo{
-				BlockSizes: append([]int(nil), tu.Block.BlockSizes...),
+				BlockSizes: slices.Clone(tu.Block.BlockSizes),
 			}
 			for _, b := range tu.Block.Blocks {
 				replica.Block.Blocks = append(replica.Block.Blocks, &Block{

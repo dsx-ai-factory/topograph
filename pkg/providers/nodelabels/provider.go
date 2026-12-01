@@ -114,7 +114,7 @@ func switchID(values []string, nodeIDs map[string]string) string {
 	prefix := strings.TrimRight(values[0][:min(len(values[0]), 23)], "-_.")
 	path := strings.Join(values, "/")
 	for salt := 0; ; salt++ {
-		digest := sha256.Sum256([]byte(fmt.Sprintf("%s#%d", path, salt)))
+		digest := sha256.Sum256(fmt.Appendf(nil, "%s#%d", path, salt))
 		id := fmt.Sprintf("switch_%s-%x", prefix, digest[:16])
 		if _, reserved := nodeIDs[id]; !reserved {
 			return id

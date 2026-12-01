@@ -18,6 +18,7 @@ package httpauth
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -85,7 +86,7 @@ func NewClientCredentialsSource(auth AuthConfig, creds Credentials, client *http
 			ClientID:     creds["clientId"],
 			ClientSecret: creds["clientSecret"],
 			TokenURL:     config.TokenURL,
-			Scopes:       append([]string(nil), config.Scopes...),
+			Scopes:       slices.Clone(config.Scopes),
 			AuthStyle:    authStyle,
 		},
 		client: tokenHTTPClient(client),

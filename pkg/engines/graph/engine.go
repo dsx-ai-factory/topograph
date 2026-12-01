@@ -15,6 +15,7 @@
 package graph
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"maps"
@@ -155,19 +156,13 @@ func deriveInstances(graph *topology.Graph, requested map[string]bool) map[strin
 			if len(child.Vertices) != 0 {
 				next := path
 				if child.ID != topology.NoTopology {
-					layer := child.Name
-					if layer == "" {
-						layer = child.ID
-					}
+					layer := cmp.Or(child.Name, child.ID)
 					next = append(slices.Clip(path), layer)
 				}
 				walk(child, next)
 				continue
 			}
-			id := child.ID
-			if id == "" {
-				id = child.Name
-			}
+			id := cmp.Or(child.ID, child.Name)
 			if id == "" {
 				continue
 			}
@@ -205,9 +200,7 @@ func deriveInstances(graph *topology.Graph, requested map[string]bool) map[strin
 					id = host.HostName
 				}
 			}
-			if id == "" {
-				id = host.HostName
-			}
+			id = cmp.Or(id, host.HostName)
 			if id == "" {
 				continue
 			}

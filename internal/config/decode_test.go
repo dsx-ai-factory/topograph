@@ -246,10 +246,9 @@ func TestDecodeErrors(t *testing.T) {
 		expectedNumErrors := 32
 		expectedPrefix := " error(s) decoding:"
 		assert.True(t, strings.HasPrefix(errMsg, fmt.Sprintf("%d%s", expectedNumErrors, expectedPrefix)), errMsg)
-		prefixIndex := strings.Index(errMsg, expectedPrefix)
-		if assert.True(t, prefixIndex != -1) {
-			errMsg = errMsg[prefixIndex+len(expectedPrefix):]
-			errMsg = strings.TrimSpace(errMsg)
+		_, rest, found := strings.Cut(errMsg, expectedPrefix)
+		if assert.True(t, found) {
+			errMsg = strings.TrimSpace(rest)
 			errors := strings.Split(errMsg, "\n")
 			errorSet := make(map[string]struct{}, len(errors))
 			for _, e := range errors {

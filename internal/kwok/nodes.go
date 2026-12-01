@@ -16,6 +16,7 @@
 package kwok
 
 import (
+	"cmp"
 	"fmt"
 	"hash/fnv"
 	"maps"
@@ -162,21 +163,11 @@ func (c Capacity) ResourceList() (corev1.ResourceList, error) {
 
 func (c Capacity) withDefaults() Capacity {
 	defaults := DefaultCapacity()
-	if c.CPU == "" {
-		c.CPU = defaults.CPU
-	}
-	if c.Memory == "" {
-		c.Memory = defaults.Memory
-	}
-	if c.Pods == "" {
-		c.Pods = defaults.Pods
-	}
-	if c.EphemeralStorage == "" {
-		c.EphemeralStorage = defaults.EphemeralStorage
-	}
-	if c.GPUResourceName == "" {
-		c.GPUResourceName = defaults.GPUResourceName
-	}
+	c.CPU = cmp.Or(c.CPU, defaults.CPU)
+	c.Memory = cmp.Or(c.Memory, defaults.Memory)
+	c.Pods = cmp.Or(c.Pods, defaults.Pods)
+	c.EphemeralStorage = cmp.Or(c.EphemeralStorage, defaults.EphemeralStorage)
+	c.GPUResourceName = cmp.Or(c.GPUResourceName, defaults.GPUResourceName)
 	return c
 }
 
@@ -201,10 +192,7 @@ func kubernetesNodeName(name string) string {
 		b.WriteByte('-')
 	}
 
-	normalized := strings.Trim(b.String(), "-.")
-	if normalized == "" {
-		normalized = "node"
-	}
+	normalized := cmp.Or(strings.Trim(b.String(), "-."), "node")
 	if len(normalized) <= 253 {
 		return normalized
 	}
