@@ -25,6 +25,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/dsx-ai-factory/topograph/internal/k8s"
+	"github.com/dsx-ai-factory/topograph/pkg/addons/nictopology"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/nodelabels"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
@@ -45,6 +46,9 @@ type Config struct {
 	Provider    topology.Provider `yaml:"provider"`
 	Engine      topology.Engine   `yaml:"engine"`
 	RetryDelay  metav1.Duration   `yaml:"retryDelay"`
+	// Addons carries the enabled state and release identity of the
+	// addons so the observer can clean up after them.
+	Addons nictopology.AddonsConfig `yaml:"addons"`
 }
 
 type Trigger struct {
@@ -90,6 +94,13 @@ func NewConfigFromFile(fname string) (*Config, error) {
 	}
 	if len(trigger.NodeSelector) == 0 && len(trigger.NodeLabels) == 0 && !trigger.NodeReadiness && trigger.PodSelector == nil && cfg.APIServer.PodSelector == nil {
 		return nil, fmt.Errorf("must specify nodeSelector, nodeLabels, nodeReadiness and/or podSelector in trigger, or apiServer.podSelector")
+	}
+
+	if plugin := cfg.Addons.NICTopology; plugin != nil {
+		// The observer only cleans up; discovery settings belong to the broker.
+		if err := plugin.ValidateIdentity(); err != nil {
+			return nil, err
+		}
 	}
 
 	if cfg.HealthzPort < 0 {

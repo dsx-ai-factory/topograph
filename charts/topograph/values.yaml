@@ -334,15 +334,15 @@ tests:
   # /healthz and /metrics endpoints via the in-cluster Service.
   enabled: true
   # By default, test pods reuse the main topograph image. Topograph's
-  # default image is Alpine-based and ships with busybox wget, which the
+  # default image is Ubuntu-based and ships with GNU wget, which the
   # test probes use -- no additional image pull is needed, including in
-  # air-gapped environments. If your mirrored image lacks busybox wget,
+  # air-gapped environments. If your mirrored image lacks wget,
   # override either field to point at an image that ships wget. Leave both empty
   # to reuse the main image.
   image:
     repository: ""
     tag: ""
-  # Resources for each test pod's container. The probes run a single busybox
+  # Resources for each test pod's container. The probes run a single
   # wget against the Service, so the small requests are enough and the limits
   # leave ample headroom. Setting both lets `helm test` pods be admitted in
   # namespaces whose ResourceQuota requires requests and limits. If a namespace
@@ -427,6 +427,41 @@ nodeObserver:
   nodeSelector: {}
   tolerations: []
   affinity: {}
+
+# Optional addons publish extra node-scoped data next to the topology the
+# provider discovers. They are independent of provider.name and need
+# nodeDataBroker.enabled=true. The NodeNICTopology CRD ships in crds/; Helm
+# installs it but never upgrades or deletes it.
+addons:
+  # Pairs each neighbor-bearing PCI NIC with the closest GPUs, reports optional
+  # LLDP switch names, and publishes one NodeNICTopology per Node for the
+  # SR-IOV DRA driver. See docs/reference/nic-topology.md.
+  nicTopology:
+    enabled: false
+    # How often each broker re-collects and, if the mapping changed, republishes.
+    refreshInterval: 10m
+    switchSource:
+      # LLDP advertises the remote switch name when available. NIC discovery
+      # selection requires an LLDP neighbor, but no interface-name pattern.
+      name: host-lldp
+      hostLLDP:
+        # Absolute path of the host lldpd control socket. Its parent directory
+        # must exist on the Node and is mounted read-only at /host/lldpd; a
+        # missing socket is logged and retried. The whole directory is visible
+        # to the broker, so run lldpd with its socket in a dedicated directory
+        # (for example /run/lldpd/lldpd.socket) rather than /var/run or /run.
+        # The broker runs as a non-root user: grant it access to the socket's
+        # group through nodeDataBroker.podSecurityContext.supplementalGroups,
+        # never group 0.
+        socket: /var/run/lldpd.socket
+    # GPUs and their PCI paths to each NIC are read from host sysfs and the
+    # NVIDIA driver's /proc/driver/nvidia entries; nvidia-smi is not used.
+    # Pairing a ConnectX-8 Data Direct function with its NIC needs PCI VPD,
+    # which the kernel exposes to root only. A short-lived init container
+    # (vpd-reader) therefore runs as UID 0, with all capabilities dropped
+    # and host sysfs read-only, and hands the VPD to the non-root broker
+    # through an emptyDir. The release namespace must admit a pod that runs
+    # as root: Pod Security "baseline" does, "restricted" does not.
 
 # Node Data Broker collects per-node topology attributes as annotations.
 nodeDataBroker:
