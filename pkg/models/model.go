@@ -250,10 +250,8 @@ func (m *Model) completeCapacityBlocks() error {
 				return fmt.Errorf("node %q belongs to more than one capacity block", name)
 			}
 			m.Nodes[name] = &Node{
-				Instance: topology.Instance{
-					ID:     name,
-					Labels: cloneStringMap(capacityBlock.Labels),
-				},
+				ID:          name,
+				Labels:      cloneStringMap(capacityBlock.Labels),
 				Annotations: cloneStringMap(capacityBlock.Annotations),
 			}
 		}

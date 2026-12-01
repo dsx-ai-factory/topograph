@@ -110,7 +110,7 @@ func TestGetParametersAcceleratorDomainSourceLabel(t *testing.T) {
 
 func TestResolveComputeInstancesCachesNodesWhenInstancesAreSupplied(t *testing.T) {
 	client := k8sfake.NewSimpleClientset(
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-a"}},
+		&corev1.Node{Name: "node-a"},
 	)
 	eng := &NfdEngine{
 		client: client,
@@ -133,14 +133,13 @@ func TestResolveComputeInstancesCachesNodesWhenInstancesAreSupplied(t *testing.T
 
 func TestGenerateOutputCreatesNodeFeaturesAndGroups(t *testing.T) {
 	client := k8sfake.NewSimpleClientset(
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-a"}},
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{
+		&corev1.Node{Name: "node-a"},
+		&corev1.Node{
 			Name: "node-b",
 			Labels: map[string]string{
 				"example.com/accelerator-domain": "cluster.0",
-			},
-		}},
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-c"}},
+			}},
+		&corev1.Node{Name: "node-c"},
 	)
 	dynamicClient := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
 		runtime.NewScheme(),
@@ -479,12 +478,11 @@ func TestBuildNFDObjectsUsesProviderAcceleratorDomainWhenSourceIsOmitted(t *test
 			topology.KeyTopologyXclrSubDomain: "provider-sub-domain-a",
 		},
 	}
-	nodes := &corev1.NodeList{Items: []corev1.Node{{ObjectMeta: metav1.ObjectMeta{
+	nodes := &corev1.NodeList{Items: []corev1.Node{{
 		Name: "node-a",
 		Labels: map[string]string{
 			"nvidia.com/gpu.clique": "legacy-clique-domain",
-		},
-	}}}}
+		}}}}
 
 	features, _, err := buildNFDObjects(
 		nodeLabels,

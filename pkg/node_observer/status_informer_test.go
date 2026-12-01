@@ -95,10 +95,8 @@ func TestNodeInformerPreservesMainBranchTriggers(t *testing.T) {
 	require.NoError(t, s.startNodeInformer())
 
 	node, err := client.CoreV1().Nodes().Create(context.Background(), &corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:   "node-1",
-			Labels: map[string]string{"role": "compute"},
-		},
+		Name:   "node-1",
+		Labels: map[string]string{"role": "compute"},
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return s.queue.Len() == 1 }, time.Second, 10*time.Millisecond)
@@ -153,10 +151,10 @@ func TestBrokerDaemonSetReady(t *testing.T) {
 }
 
 func TestBrokerDaemonSetReadyRejectsZeroDesiredReplicas(t *testing.T) {
-	daemonSet := &appsv1.DaemonSet{ObjectMeta: metav1.ObjectMeta{
+	daemonSet := &appsv1.DaemonSet{
 		Name:      "topograph-node-data-broker",
 		Namespace: "topograph",
-	}}
+	}
 
 	ready, err := brokerDaemonSetReady(daemonSet)
 	require.False(t, ready)
@@ -311,10 +309,10 @@ func TestAPIServerInformerRegistersDeleteHandler(t *testing.T) {
 }
 
 func TestBrokerInformerRegistersDeleteHandler(t *testing.T) {
-	daemonSet := &appsv1.DaemonSet{ObjectMeta: metav1.ObjectMeta{
+	daemonSet := &appsv1.DaemonSet{
 		Name:      "topograph-node-data-broker",
 		Namespace: "topograph",
-	}}
+	}
 	client := k8sfake.NewSimpleClientset(daemonSet)
 	s, err := NewStatusInformer(
 		context.Background(),
@@ -707,10 +705,8 @@ func makeWorkloadPod(ready bool, statuses ...corev1.ContainerStatus) *corev1.Pod
 		conditionStatus = corev1.ConditionTrue
 	}
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "topograph-abc",
-			Namespace: "topograph",
-		},
+		Name:      "topograph-abc",
+		Namespace: "topograph",
 		Status: corev1.PodStatus{
 			Conditions: []corev1.PodCondition{
 				{
