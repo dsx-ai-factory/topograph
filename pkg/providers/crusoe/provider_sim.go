@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"sort"
+	"slices"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/pkg/models"
@@ -78,11 +78,7 @@ func (p *simProvider) GenerateTopologyConfig(_ context.Context, _ *int, cis []to
 // nodeMetadataFromModel returns the model's nodes in a stable order so the
 // rendered topology does not churn between runs.
 func nodeMetadataFromModel(model *models.Model) []nodeMetadata {
-	names := make([]string, 0, len(model.Nodes))
-	for name := range model.Nodes {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(model.Nodes))
 
 	nodes := make([]nodeMetadata, 0, len(names))
 	for _, name := range names {
