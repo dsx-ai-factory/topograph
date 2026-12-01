@@ -404,10 +404,7 @@ func stableObjectName(prefix, value string) string {
 		part = "value"
 	}
 
-	maxPartLen := 63 - len(prefix) - len(hash) - 2
-	if maxPartLen < 1 {
-		maxPartLen = 1
-	}
+	maxPartLen := max(63-len(prefix)-len(hash)-2, 1)
 	if len(part) > maxPartLen {
 		part = strings.Trim(part[:maxPartLen], "-")
 		if part == "" {

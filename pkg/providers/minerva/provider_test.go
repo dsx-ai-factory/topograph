@@ -199,11 +199,10 @@ func TestGenerateTopologyConfig(t *testing.T) {
 	defer srv.Close()
 
 	p := newProvider(srv)
-	pageSize := 50
 	cis := []topology.ComputeInstances{
 		{Instances: map[string]string{"i-01": "srv-01", "i-02": "srv-02", "i-03": "srv-03"}},
 	}
-	graph, httpErr := p.GenerateTopologyConfig(context.Background(), &pageSize, cis)
+	graph, httpErr := p.GenerateTopologyConfig(context.Background(), new(50), cis)
 	require.Nil(t, httpErr)
 	require.NotNil(t, graph.Tiers)
 	require.Contains(t, graph.Tiers.Vertices, "super-01")

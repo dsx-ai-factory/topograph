@@ -21,7 +21,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/agrea/ptr"
 	"github.com/oracle/oci-go-sdk/v65/core"
 	"github.com/oracle/oci-go-sdk/v65/identity"
 
@@ -54,7 +53,7 @@ var httpResponce = &http.Response{
 }
 
 func (c *simClient) TenantID() *string {
-	return ptr.String("simulation")
+	return new("simulation")
 }
 
 func (c *simClient) Limit() *int { return c.pageSize }
@@ -67,7 +66,7 @@ func (c *simClient) ListAvailabilityDomains(ctx context.Context, req identity.Li
 	return identity.ListAvailabilityDomainsResponse{
 		RawResponse: httpResponce,
 		Items: []identity.AvailabilityDomain{
-			{Name: ptr.String("ad")},
+			{Name: new("ad")},
 		},
 	}, nil
 }
@@ -89,17 +88,17 @@ func (c *simClient) ListComputeHosts(ctx context.Context, req core.ListComputeHo
 	for indx = from; indx < from+*c.pageSize && indx < len(c.instanceIDs); indx++ {
 		node := c.model.Nodes[c.instanceIDs[indx]]
 		host := core.ComputeHostSummary{
-			Id:         ptr.String(node.ID),
-			InstanceId: ptr.String(node.ID),
+			Id:         new(node.ID),
+			InstanceId: new(node.ID),
 		}
 		for i := 0; i < len(node.NetLayers) && i < 3; i++ {
 			switch i {
 			case 0:
-				host.LocalBlockId = ptr.String(node.NetLayers[i])
+				host.LocalBlockId = new(node.NetLayers[i])
 			case 1:
-				host.NetworkBlockId = ptr.String(node.NetLayers[i])
+				host.NetworkBlockId = new(node.NetLayers[i])
 			case 2:
-				host.HpcIslandId = ptr.String(node.NetLayers[i])
+				host.HpcIslandId = new(node.NetLayers[i])
 			}
 		}
 		domainID := node.AcceleratorDomain()
@@ -110,7 +109,7 @@ func (c *simClient) ListComputeHosts(ctx context.Context, req core.ListComputeHo
 	}
 
 	if indx < len(c.instanceIDs) {
-		resp.OpcNextPage = ptr.String(fmt.Sprintf("%d", indx))
+		resp.OpcNextPage = new(fmt.Sprintf("%d", indx))
 	}
 
 	return resp, nil
@@ -127,21 +126,21 @@ func (c *simClient) GetComputeHost(ctx context.Context, req core.GetComputeHostR
 	}
 
 	host := core.ComputeHost{
-		Id:                 ptr.String(node.ID),
-		InstanceId:         ptr.String(node.ID),
-		AvailabilityDomain: ptr.String("ad"),
+		Id:                 new(node.ID),
+		InstanceId:         new(node.ID),
+		AvailabilityDomain: new("ad"),
 		CompartmentId:      c.TenantID(),
-		FaultDomain:        ptr.String("fd"),
-		Shape:              ptr.String("shape"),
+		FaultDomain:        new("fd"),
+		Shape:              new("shape"),
 	}
 	for i := 0; i < len(node.NetLayers) && i < 3; i++ {
 		switch i {
 		case 0:
-			host.LocalBlockId = ptr.String(node.NetLayers[i])
+			host.LocalBlockId = new(node.NetLayers[i])
 		case 1:
-			host.NetworkBlockId = ptr.String(node.NetLayers[i])
+			host.NetworkBlockId = new(node.NetLayers[i])
 		case 2:
-			host.HpcIslandId = ptr.String(node.NetLayers[i])
+			host.HpcIslandId = new(node.NetLayers[i])
 		}
 	}
 	domainID := node.AcceleratorDomain()
@@ -196,7 +195,7 @@ func LoaderSim(ctx context.Context, cfg providers.Config) (providers.Provider, *
 			return nil, providers.ErrAPIError
 		}
 		if pageSize == nil {
-			pageSize = ptr.Int(len(instanceIDs))
+			pageSize = new(len(instanceIDs))
 		}
 
 		return &simClient{

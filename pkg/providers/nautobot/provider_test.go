@@ -17,6 +17,7 @@ package nautobot
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -118,9 +119,7 @@ func TestExcludeStatusesConfiguration(t *testing.T) {
 			params := map[string]any{
 				"endpoint": "https://example.invalid", "deviceRole": []string{"GPU"}, "switchRoles": []string{"Switch"},
 			}
-			for key, value := range tc.params {
-				params[key] = value
-			}
+			maps.Copy(params, tc.params)
 			prv, err := Loader(context.Background(), providers.Config{Params: params, Creds: map[string]any{"token": "fake-test-token"}})
 			require.Nil(t, err)
 			p := prv.(*Provider)

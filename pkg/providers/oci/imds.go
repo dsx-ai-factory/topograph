@@ -70,10 +70,7 @@ func parseTopologyOutput(buff *bytes.Buffer) (map[string]*topologyData, error) {
 	topoMap := map[string]*topologyData{}
 	scanner := bufio.NewScanner(buff)
 	for scanner.Scan() {
-		str := scanner.Text()
-		indx := strings.Index(str, ": ")
-		if indx != -1 {
-			node, data := str[:indx], str[indx+2:]
+		if node, data, ok := strings.Cut(scanner.Text(), ": "); ok {
 			klog.V(4).Info("Node name: ", node, " Topology: ", data)
 			nodeTopology := &topologyData{}
 			err := json.Unmarshal([]byte(data), nodeTopology)

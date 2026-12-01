@@ -159,7 +159,7 @@ func deriveInstances(graph *topology.Graph, requested map[string]bool) map[strin
 					if layer == "" {
 						layer = child.ID
 					}
-					next = append(path[:len(path):len(path)], layer)
+					next = append(slices.Clip(path), layer)
 				}
 				walk(child, next)
 				continue
@@ -178,8 +178,8 @@ func deriveInstances(graph *topology.Graph, requested map[string]bool) map[strin
 				continue
 			}
 			layers := make([]string, 0, len(path))
-			for i := len(path) - 1; i >= 0; i-- {
-				layers = append(layers, path[i])
+			for _, p := range slices.Backward(path) {
+				layers = append(layers, p)
 			}
 			instances[id] = topology.Instance{ID: id, NetworkLayers: layers}
 			if child.Name != "" && child.Name != id {

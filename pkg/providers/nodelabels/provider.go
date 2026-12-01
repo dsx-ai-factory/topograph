@@ -19,6 +19,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -179,9 +180,7 @@ func (p *Provider) GenerateTopologyConfig(ctx context.Context, _ *int, cis []top
 	}
 	requested := make(map[string]string)
 	for _, ci := range cis {
-		for id, name := range ci.Instances {
-			requested[id] = name
-		}
+		maps.Copy(requested, ci.Instances)
 	}
 	eligible := make(map[string]string)
 	topo := topology.NewClusterTopology()

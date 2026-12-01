@@ -22,7 +22,6 @@ import (
 	"strconv"
 
 	"cloud.google.com/go/compute/apiv1/computepb"
-	"github.com/agrea/ptr"
 	gax "github.com/googleapis/gax-go/v2"
 	"google.golang.org/api/iterator"
 
@@ -150,7 +149,7 @@ func LoaderSim(_ context.Context, cfg providers.Config) (providers.Provider, *ht
 
 		limit := castPageSize(pageSize)
 		if limit == nil {
-			limit = ptr.Uint32(uint32(len(instanceIDs)))
+			limit = new(uint32(len(instanceIDs)))
 		}
 
 		return &simClient{
