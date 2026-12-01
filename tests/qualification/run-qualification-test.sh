@@ -122,7 +122,7 @@ cleanup() {
         log "ERROR: uninstall-topograph.sh failed; namespace $NAMESPACE and node labels may be left behind"
         return 1
     fi
-    if ! "${REPO_ROOT}/scripts/reset-cluster.sh" "${flags[@]}"; then
+    if ! "${REPO_ROOT}/scripts/reset-cluster.sh" ${flags[@]+"${flags[@]}"}; then
         log "ERROR: reset-cluster.sh failed; node labels may be left behind"
         return 1
     fi
