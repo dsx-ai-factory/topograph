@@ -47,6 +47,9 @@ GPU_SELECTOR="${TOPOGRAPH_GPU_SELECTOR:-nvidia.com/gpu.present=true}"
 KEEP_NODE_ANNOTATIONS="${TOPOGRAPH_KEEP_NODE_ANNOTATIONS:-false}"
 DIAG_DIR="${TOPOGRAPH_DIAG_DIR:-${CI_PROJECT_DIR:-$PWD}/artifacts/topograph}"
 PULL_SECRET="topograph-pull"
+# Label this script puts on the namespace it creates. The namespace is deleted
+# only when it carries the label, so a namespace that existed before is never removed.
+OWNER_LABEL="topograph.run/qualification-test"
 
 CHECKS=(test_install_healthy test_labels_present)
 
@@ -87,25 +90,45 @@ foreign_release() {
         head -n 1
 }
 
+# True when the namespace exists and was created by this script.
+namespace_owned() {
+    [[ "$(kubectl get namespace "$NAMESPACE" -o jsonpath="{.metadata.labels.${OWNER_LABEL//./\\.}}" 2>/dev/null || true)" == "true" ]]
+}
+
+# True when the namespace exists, whoever created it.
+namespace_exists() {
+    kubectl get namespace "$NAMESPACE" >/dev/null 2>&1
+}
+
 # scripts/uninstall-topograph.sh uninstalls first, so the engine cannot
 # re-label nodes, then sets every Topograph label and annotation to null on
-# every node, as NVSentinel's reset_dry_run_node_state does.
+# every node, as NVSentinel's reset_dry_run_node_state does. Returns non-zero
+# when that fails, and then keeps the namespace so the release can be inspected;
+# run --cleanup-only again, or remove the labels by hand (see README.md).
 cleanup() {
     log "cleanup: uninstalling release $RELEASE from namespace $NAMESPACE and removing Topograph node labels"
     local -a flags=(--remove-labels)
     if [[ "$KEEP_NODE_ANNOTATIONS" == "true" ]]; then
         flags+=(--keep-annotations)
     fi
-    "${REPO_ROOT}/scripts/uninstall-topograph.sh" "${flags[@]}" ||
-        log "WARN: uninstall-topograph.sh failed"
-    kubectl delete namespace "$NAMESPACE" --ignore-not-found --wait=true --timeout=5m >/dev/null 2>&1 || true
+    if ! "${REPO_ROOT}/scripts/uninstall-topograph.sh" "${flags[@]}"; then
+        log "ERROR: uninstall-topograph.sh failed; namespace $NAMESPACE and node labels may be left behind"
+        return 1
+    fi
+    if namespace_owned; then
+        kubectl delete namespace "$NAMESPACE" --ignore-not-found --wait=true --timeout=5m >/dev/null ||
+            { log "ERROR: could not delete namespace $NAMESPACE"; return 1; }
+    fi
 }
 
+# Cleanup failure makes the run fail, but never hides an earlier failure.
 on_exit() {
+    local rc=$?
     if [[ "$CLEANUP_ARMED" == "true" ]]; then
-        cleanup
+        cleanup || { [[ $rc -ne 0 ]] || rc=1; }
     fi
     rm -rf "$STATE_DIR"
+    exit "$rc"
 }
 
 skip_all() {
@@ -133,6 +156,7 @@ test_install() {
     printf '\nimage:\n  repository: %s\n  tag: "%s"\n' "$IMAGE_REPO" "$IMAGE_TAG" >>"$values"
 
     kubectl create namespace "$NAMESPACE" >/dev/null
+    kubectl label namespace "$NAMESPACE" "${OWNER_LABEL}=true" >/dev/null
     if [[ -n "${NGC_API_KEY:-}" ]]; then
         kubectl --namespace "$NAMESPACE" create secret docker-registry "$PULL_SECRET" \
             --docker-server=nvcr.io --docker-username="\$oauthtoken" \
@@ -185,8 +209,11 @@ main() {
     export KUBE_CONTEXT="${KUBE_CONTEXT:-$(command kubectl config current-context)}"
 
     if [[ "${1:-}" == "--cleanup-only" ]]; then
+        local foreign
+        foreign=$(foreign_release)
+        [[ -z "$foreign" ]] || fail "Topograph is installed as ${foreign}; not removing the labels it maintains"
         cleanup
-        exit 0
+        exit $?
     fi
 
     # shellcheck disable=SC2034 # read by junit.sh
@@ -218,11 +245,25 @@ main() {
         return
     fi
 
+    # The test creates NAMESPACE and deletes it on exit, so it must not exist
+    # unless an earlier run of this test left it.
+    if namespace_exists && ! namespace_owned; then
+        junit_test test_install_healthy fail \
+            "namespace $NAMESPACE already exists and was not created by this test; set TOPOGRAPH_NAMESPACE to an unused name"
+        junit_finish
+        return
+    fi
+
     # Clear what an earlier, cancelled run left, as the validator clears a
     # leftover Certification before creating its own; then always clean up.
+    # A reset that fails could leave old labels that make the checks pass.
     CLEANUP_ARMED=true
     log "removing anything an earlier run left behind"
-    cleanup
+    if ! cleanup; then
+        junit_test test_install_healthy fail "could not reset an earlier run: old Topograph labels may remain"
+        junit_finish
+        return
+    fi
 
     record_nodes
 

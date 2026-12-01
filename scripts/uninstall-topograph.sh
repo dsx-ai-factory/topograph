@@ -60,19 +60,27 @@ timeout="${TOPOGRAPH_TIMEOUT:-5m}"
 extra_keys="${TOPOGRAPH_EXTRA_LABEL_KEYS:-}"
 
 # Uninstall first, so the engine cannot label nodes again while they are cleaned.
-if helm status "$release" --kube-context "$kube_context" --namespace "$namespace" >/dev/null 2>&1; then
+# Only a confirmed missing release is skipped; any other helm error stops here,
+# before node metadata is removed while the engine may still be running.
+if status_out=$(helm status "$release" --kube-context "$kube_context" --namespace "$namespace" 2>&1); then
     helm uninstall "$release" --kube-context "$kube_context" --namespace "$namespace" \
         --wait --timeout "$timeout"
-else
+elif grep -qi 'release: not found' <<<"$status_out"; then
     echo "release $release not found in namespace $namespace; nothing to uninstall"
+else
+    echo "ERROR: could not query release $release in namespace $namespace: $status_out" >&2
+    exit 1
 fi
 
 if [[ "$remove_labels" != "true" ]]; then
     exit 0
 fi
 
+# A failed node listing must fail the script; an empty list is fine.
+nodes=$(kubectl --context "$kube_context" get nodes -o jsonpath='{.items[*].metadata.name}')
+
 # One merge patch per node with each Topograph key set to null.
-for node in $(kubectl --context "$kube_context" get nodes -o jsonpath='{.items[*].metadata.name}'); do
+for node in $nodes; do
     patch=$(kubectl --context "$kube_context" get node "$node" -o json |
         jq -c --arg extra "$extra_keys" --argjson keep "$keep_annotations" '
             ($extra | split(",") | map(select(. != ""))) as $extra

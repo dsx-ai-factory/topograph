@@ -14,14 +14,19 @@ runs; others report every check as skipped.
 | `test_install_healthy` | `helm upgrade --install --wait` and `helm test` succeed; pods run `TOPOGRAPH_IMAGE_DIGEST` when set |
 | `test_labels_present` | `scripts/check-topograph-labels.sh` finds a `fabric.topograph.run/tier-0` label on every GPU node within `TOPOGRAPH_LABEL_TIMEOUT` |
 
-The checks are the same for every provider. A tier label on every GPU node
-shows the whole chain worked: node-data-broker read the instance and region,
-the API server called the provider's topology API with its credentials, and
-the k8s engine labeled the node. When B fails, the diagnostics show which step
-broke.
+The checks are the same for every provider. On a real provider, a tier label
+on every GPU node shows the whole chain worked: node-data-broker read the
+instance and region, the API server called the provider's topology API with its
+credentials, and the k8s engine labeled the node. When `test_labels_present`
+fails, the diagnostics show which step broke.
+
+The KWOK values (`run-local-kind.sh`) disable node-data-broker: the instance and
+region annotations come from the model, and the simulated provider answers
+from it. A passing local run checks the API server, the simulator and the
+engine, not the broker's reads.
 
 Enable the test only on streams whose instance types the provider's topology
-API covers (for AWS, `DescribeInstanceTopology`); on others B fails, since no
+API covers (for AWS, `DescribeInstanceTopology`); on others `test_labels_present` fails, since no
 labels can appear.
 
 ## Inputs
@@ -55,9 +60,20 @@ installing (to remove anything an earlier run left) and on exit. It uninstalls
 the release, then sets every `fabric.topograph.run/*` and
 `accelerator.topograph.run/*` label and the `topograph.run/instance` and
 `topograph.run/region` annotations to null on every node; `run-qualification-test.sh`
-then deletes the namespace. If Topograph is
-already installed in another namespace, the script skips every check and
-touches nothing. `run-qualification-test.sh --cleanup-only` runs the cleanup alone.
+then deletes the namespace, but only if it created it: the namespace carries the
+label `topograph.run/qualification-test=true`, and a namespace without it is
+refused (the checks fail) and never deleted. If Topograph is already installed in
+another namespace, the script skips every check and touches nothing;
+`--cleanup-only` refuses to run then, too. `run-qualification-test.sh --cleanup-only`
+runs the cleanup alone.
+
+A failed cleanup, in the initial reset or on exit, makes the run exit non-zero
+and never hides an earlier failure. If `helm uninstall --wait` fails or times
+out, the node labels are not removed and the namespace is kept. Rerun
+`--cleanup-only`, or remove by hand from every node the
+`fabric.topograph.run/*` and `accelerator.topograph.run/*` labels and the
+`topograph.run/instance` and `topograph.run/region` annotations, then delete the
+namespace.
 
 ## Run locally on kind
 

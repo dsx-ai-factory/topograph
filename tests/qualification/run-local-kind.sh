@@ -21,7 +21,8 @@
 # kind CI job does (.github/workflows/k8s-test.yaml).
 #
 # Usage: run-local-kind.sh [--model FILE] [--skip-build] [--replace-existing] [--keep-cluster]
-#   --model FILE         model for the KWOK nodes and the simulator (default medium.yaml)
+#   --model FILE         file name in tests/models for the KWOK nodes and the simulator
+#                        (default medium.yaml); paths elsewhere are rejected
 #   --skip-build         reuse the topograph:ci image and bin/kwok-nodes already built
 #   --replace-existing   uninstall a Topograph release already on the cluster (e.g.
 #                        left by the kind CI steps or a demo) and remove its labels
@@ -66,6 +67,13 @@ artifacts="${ARTIFACTS:-${repo_root}/localdev/qualification-kind}"  # /localdev/
 
 cd "$repo_root"
 
+# The KWOK nodes and the simulator must load the same model, and the simulator
+# only has the models embedded in the image, so accept a tests/models file name.
+if [[ -z "$model" || "$model" == */* || ! -f "tests/models/$model" ]]; then
+    echo "ERROR: --model must be the name of a file in tests/models (e.g. medium.yaml), got '$model'" >&2
+    exit 2
+fi
+
 if [[ "$build" == "true" ]]; then
     echo "==> building bin/kwok-nodes and image $image"
     make build TARGETS=kwok-nodes
@@ -87,7 +95,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if ! kind get clusters 2>/dev/null | grep -Fxq "$cluster"; then
+# A failed query is not proof that the cluster is absent: stop rather than
+# risk deleting a cluster that already exists on exit.
+if ! clusters=$(kind get clusters 2>/dev/null); then
+    echo "ERROR: 'kind get clusters' failed; cannot tell whether cluster $cluster exists" >&2
+    exit 1
+fi
+if grep -Fxq "$cluster" <<<"$clusters"; then
+    # A reused cluster may hold KWOK nodes from another model; they would stay
+    # selected but get no topology from the simulator.
+    echo "==> removing KWOK nodes left from an earlier model"
+    kubectl --context "$context" delete nodes -l kwok.x-k8s.io/node=fake --ignore-not-found --wait=true
+else
     # Set before creating, so a creation that fails halfway is cleaned up too.
     created_cluster=true
 fi
@@ -118,7 +137,7 @@ fi
 
 # The simulator reads the same model the KWOK nodes came from.
 values="$(mktemp)"
-sed "s/^\(    modelFileName: \).*/\1$(basename "$model")/" "$script_dir/values.qualification-kwok.yaml" >"$values"
+sed "s/^\(    modelFileName: \).*/\1${model}/" "$script_dir/values.qualification-kwok.yaml" >"$values"
 
 echo "==> running run-qualification-test.sh; JUnit in $artifacts"
 mkdir -p "$artifacts"
