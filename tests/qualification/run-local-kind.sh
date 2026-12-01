@@ -102,8 +102,27 @@ if ! clusters=$(kind get clusters 2>/dev/null); then
     exit 1
 fi
 if grep -Fxq "$cluster" <<<"$clusters"; then
-    # A reused cluster may hold KWOK nodes from another model; they would stay
-    # selected but get no topology from the simulator.
+    # Topograph releases outside run-qualification-test.sh's own namespace, as namespace/name.
+    existing=$(helm list --kube-context "$context" --all-namespaces -o json |
+        jq -r --arg ns "$qualification_namespace" \
+            '.[] | select((.chart | startswith("topograph-")) and .namespace != $ns) | "\(.namespace)/\(.name)"')
+    if [[ -n "$existing" ]]; then
+        if [[ "$replace_existing" != "true" ]]; then
+            echo "ERROR: Topograph is already installed on $context as: $(tr '\n' ' ' <<<"$existing")" >&2
+            echo "run-qualification-test.sh would skip every check. Rerun with --replace-existing to uninstall" >&2
+            echo "it first, or delete the cluster: kind delete cluster --name $cluster" >&2
+            exit 1
+        fi
+        while IFS=/ read -r ns name; do
+            echo "==> uninstalling existing release $ns/$name and its labels"
+            KUBE_CONTEXT="$context" TOPOGRAPH_NAMESPACE="$ns" TOPOGRAPH_RELEASE="$name" \
+                "$repo_root/scripts/uninstall-topograph.sh" --remove-labels --keep-annotations
+        done <<<"$existing"
+    fi
+
+    # Only now that the run is allowed to proceed: a reused cluster may hold
+    # KWOK nodes from another model; they would stay selected but get no
+    # topology from the simulator.
     echo "==> removing KWOK nodes left from an earlier model"
     kubectl --context "$context" delete nodes -l kwok.x-k8s.io/node=fake --ignore-not-found --wait=true
 else
@@ -116,24 +135,6 @@ echo "==> creating or reusing kind cluster $cluster with KWOK nodes from $model"
 
 echo "==> loading $image into kind"
 kind load docker-image "$image" --name "$cluster"
-
-# Topograph releases outside run-qualification-test.sh's own namespace, as namespace/name.
-existing=$(helm list --kube-context "$context" --all-namespaces -o json |
-    jq -r --arg ns "$qualification_namespace" \
-        '.[] | select((.chart | startswith("topograph-")) and .namespace != $ns) | "\(.namespace)/\(.name)"')
-if [[ -n "$existing" ]]; then
-    if [[ "$replace_existing" != "true" ]]; then
-        echo "ERROR: Topograph is already installed on $context as: $(tr '\n' ' ' <<<"$existing")" >&2
-        echo "run-qualification-test.sh would skip every check. Rerun with --replace-existing to uninstall" >&2
-        echo "it first, or delete the cluster: kind delete cluster --name $cluster" >&2
-        exit 1
-    fi
-    while IFS=/ read -r ns name; do
-        echo "==> uninstalling existing release $ns/$name and its labels"
-        KUBE_CONTEXT="$context" TOPOGRAPH_NAMESPACE="$ns" TOPOGRAPH_RELEASE="$name" \
-            "$repo_root/scripts/uninstall-topograph.sh" --remove-labels --keep-annotations
-    done <<<"$existing"
-fi
 
 # The simulator reads the same model the KWOK nodes came from.
 values="$(mktemp)"

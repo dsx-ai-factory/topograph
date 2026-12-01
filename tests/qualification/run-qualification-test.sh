@@ -155,8 +155,16 @@ test_install() {
     cp "$VALUES_FILE" "$values"
     printf '\nimage:\n  repository: %s\n  tag: "%s"\n' "$IMAGE_REPO" "$IMAGE_TAG" >>"$values"
 
-    kubectl create namespace "$NAMESPACE" >/dev/null
-    kubectl label namespace "$NAMESPACE" "${OWNER_LABEL}=true" >/dev/null
+    # Created with the ownership label in one request, so a failure in between
+    # cannot leave a namespace that cleanup does not recognise as ours.
+    kubectl create -f - >/dev/null <<NSEOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${NAMESPACE}
+  labels:
+    ${OWNER_LABEL}: "true"
+NSEOF
     if [[ -n "${NGC_API_KEY:-}" ]]; then
         kubectl --namespace "$NAMESPACE" create secret docker-registry "$PULL_SECRET" \
             --docker-server=nvcr.io --docker-username="\$oauthtoken" \
@@ -212,6 +220,9 @@ main() {
         local foreign
         foreign=$(foreign_release)
         [[ -z "$foreign" ]] || fail "Topograph is installed as ${foreign}; not removing the labels it maintains"
+        if namespace_exists && ! namespace_owned; then
+            fail "namespace $NAMESPACE exists and was not created by this test; not touching it"
+        fi
         cleanup
         exit $?
     fi

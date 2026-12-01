@@ -70,10 +70,14 @@ runs the cleanup alone.
 A failed cleanup, in the initial reset or on exit, makes the run exit non-zero
 and never hides an earlier failure. If `helm uninstall --wait` fails or times
 out, the node labels are not removed and the namespace is kept. Rerun
-`--cleanup-only`, or remove by hand from every node the
-`fabric.topograph.run/*` and `accelerator.topograph.run/*` labels and the
-`topograph.run/instance` and `topograph.run/region` annotations, then delete the
-namespace.
+`--cleanup-only` once the release is fully gone; it also refuses a namespace
+this test did not create. To clean up by hand, first make sure the engine
+cannot label nodes again: confirm that no Topograph pods remain in the
+namespace and that nothing sends topology requests to it. A request that
+arrives while the engine is still up re-applies the labels. Then remove from
+every node the `fabric.topograph.run/*` and `accelerator.topograph.run/*`
+labels and the `topograph.run/instance` and `topograph.run/region`
+annotations, and delete the namespace.
 
 ## Run locally on kind
 
