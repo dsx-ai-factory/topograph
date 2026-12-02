@@ -37,6 +37,7 @@ type captureEC2Client struct {
 	failOnCall     int
 	failErr        error
 	responsePage   int
+	emptyNextToken bool
 	injectNilID    bool
 	onCall         func(callNum int)
 	regionTopology map[string]types.InstanceTopology
@@ -78,6 +79,8 @@ func (c *captureEC2Client) DescribeInstanceTopology(ctx context.Context, params 
 		end = start + c.responsePage
 		tok := strconv.Itoa(end)
 		nextToken = &tok
+	} else if c.emptyNextToken {
+		nextToken = aws.String("")
 	}
 
 	out := &ec2.DescribeInstanceTopologyOutput{NextToken: nextToken}
@@ -246,6 +249,58 @@ func TestGenerateRegionInstanceTopologyPaginatesWithinBatch(t *testing.T) {
 			require.Len(t, req.InstanceIds, 5, "batch 2 must request remaining 5 InstanceIds")
 		}
 	}
+}
+
+func TestGenerateRegionInstanceTopologyPaginationErrorStopsMidBatch(t *testing.T) {
+	instances, regionTopo := makeRegionTopology(105)
+	ec2Client := &captureEC2Client{
+		regionTopology: regionTopo,
+		responsePage:   DEFAULT_MAX_RESULTS,
+		failOnCall:     2,
+		failErr:        errors.New("RequestLimitExceeded"),
+	}
+	provider := New(func(_ string, pageSize *int) (*Client, error) {
+		return &Client{
+			ec2:      ec2Client,
+			pageSize: setPageSize(pageSize),
+		}, nil
+	}, 0)
+
+	_, httpErr := provider.generateInstanceTopology(context.Background(), nil, []topology.ComputeInstances{
+		{
+			Region:    "us-west-2",
+			Instances: instances,
+		},
+	})
+	require.NotNil(t, httpErr)
+	require.Equal(t, http.StatusBadGateway, httpErr.Code())
+	require.ErrorContains(t, httpErr, "failed to describe instance topology: RequestLimitExceeded")
+	require.Len(t, ec2Client.requests, 2, "must stop immediately when a follow-up page fails")
+	require.Equal(t, aws.String("20"), ec2Client.requests[1].NextToken)
+}
+
+func TestGenerateRegionInstanceTopologyEmptyNextTokenTerminates(t *testing.T) {
+	instances, regionTopo := makeRegionTopology(5)
+	ec2Client := &captureEC2Client{
+		regionTopology: regionTopo,
+		emptyNextToken: true,
+	}
+	provider := New(func(_ string, pageSize *int) (*Client, error) {
+		return &Client{
+			ec2:      ec2Client,
+			pageSize: setPageSize(pageSize),
+		}, nil
+	}, 0)
+
+	topo, httpErr := provider.generateInstanceTopology(context.Background(), nil, []topology.ComputeInstances{
+		{
+			Region:    "us-west-2",
+			Instances: instances,
+		},
+	})
+	require.Nil(t, httpErr)
+	require.Equal(t, 5, topo.Len())
+	require.Len(t, ec2Client.requests, 1, "empty-string NextToken must terminate the batch loop without looping")
 }
 
 func TestGenerateRegionInstanceTopologyBatchErrorStopsEarly(t *testing.T) {
