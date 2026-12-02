@@ -35,7 +35,11 @@ RUN if [ -n "${GIT_REF}" ] && [ "${GIT_REF}" != unknown ]; then \
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
-RUN apk add --no-cache rdma-core
+# CVE-2026-88823 (code scanning alert 345): the pinned alpine:3.24 digest ships
+# libssl3 and libcrypto3 3.5.9-r0. Upgrade them to the fixed 3.5.10-r0 until the
+# alpine:3.24 base image is rebuilt with it; then bump the digest above and
+# drop the upgrade.
+RUN apk add --no-cache rdma-core && apk upgrade --no-cache libssl3 libcrypto3
 
 COPY --from=builder /go/src/github.com/dsx-ai-factory/topograph/bin/* /usr/local/bin/
 
