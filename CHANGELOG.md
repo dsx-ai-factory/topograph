@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Firebird and NetQ login now use the shared bearer helper. Login errors carry the upstream HTTP status with a redacted message prefixed with `authentication failed:` instead of the upstream error body or Firebird error envelope. A canceled Firebird login returns HTTP 408 instead of 502, and a timeout returns 504. Firebird no longer checks the login response's `tokenType` or `expiresIn`. NetQ login and OpID responses are limited to 1 MiB, and an empty login response returns HTTP 502 instead of 401. Login redirects are no longer followed and return HTTP 502.
+- The container image runtime stage is now `ubuntu:24.04` instead of Alpine. It installs `rdma-core`, `ibverbs-utils` and `infiniband-diags` (for `ibnetdiscover`), plus GNU `wget` for the `helm test` probes and `ca-certificates`. Mirrored or custom test images must provide `wget`; busybox `wget` is no longer assumed.
 
 ### Fixed
 
