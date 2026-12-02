@@ -293,14 +293,6 @@ func TestSimClientDescribeInstanceTopologyContract(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	t.Run("rejects combining InstanceIds with NextToken", func(t *testing.T) {
-		_, err := sim.DescribeInstanceTopology(ctx, &ec2.DescribeInstanceTopologyInput{
-			InstanceIds: []string{"n100"},
-			NextToken:   aws.String("20"),
-		})
-		require.Error(t, err)
-	})
-
 	t.Run("rejects more than 100 InstanceIds", func(t *testing.T) {
 		ids := make([]string, 101)
 		for i := range ids {
@@ -312,36 +304,73 @@ func TestSimClientDescribeInstanceTopologyContract(t *testing.T) {
 		require.Error(t, err)
 	})
 
-	t.Run("returns all 100 requested InstanceIds in one unpaginated response", func(t *testing.T) {
+	t.Run("paginates 100 requested InstanceIds via NextToken at default page size", func(t *testing.T) {
 		ids := make([]string, 100)
+		expected := make(map[string]struct{}, 100)
 		for i := range ids {
 			ids[i] = fmt.Sprintf("n%d", 100+i)
+			expected[ids[i]] = struct{}{}
 		}
-		out, err := sim.DescribeInstanceTopology(ctx, &ec2.DescribeInstanceTopologyInput{
-			InstanceIds: ids,
-		})
-		require.NoError(t, err)
-		require.Nil(t, out.NextToken)
-		require.Len(t, out.Instances, 100)
+
+		seen := make(map[string]struct{}, 100)
+		var pageSizes []int
+		var token *string
+		const maxPages = 10
+		for range maxPages {
+			out, err := sim.DescribeInstanceTopology(ctx, &ec2.DescribeInstanceTopologyInput{
+				InstanceIds: ids,
+				NextToken:   token,
+			})
+			require.NoError(t, err)
+			pageSizes = append(pageSizes, len(out.Instances))
+			for _, inst := range out.Instances {
+				require.NotNil(t, inst.InstanceId)
+				_, dup := seen[*inst.InstanceId]
+				require.False(t, dup, "duplicate instance ID %q across pages", *inst.InstanceId)
+				seen[*inst.InstanceId] = struct{}{}
+			}
+			if out.NextToken == nil {
+				token = nil
+				break
+			}
+			token = out.NextToken
+		}
+		require.Nil(t, token, "pagination exceeded %d-page bound", maxPages)
+		require.Equal(t, []int{20, 20, 20, 20, 20}, pageSizes)
+		require.Equal(t, expected, seen)
 	})
 
 	t.Run("paginates full scan when InstanceIds is omitted", func(t *testing.T) {
-		var got, pages int
+		expected := make(map[string]struct{}, len(model.Nodes))
+		for id := range model.Nodes {
+			expected[id] = struct{}{}
+		}
+
+		seen := make(map[string]struct{}, len(model.Nodes))
+		var pageSizes []int
 		var token *string
-		for {
-			pages++
+		const maxPages = 10
+		for range maxPages {
 			out, err := sim.DescribeInstanceTopology(ctx, &ec2.DescribeInstanceTopologyInput{
 				MaxResults: aws.Int32(50),
 				NextToken:  token,
 			})
 			require.NoError(t, err)
-			got += len(out.Instances)
+			pageSizes = append(pageSizes, len(out.Instances))
+			for _, inst := range out.Instances {
+				require.NotNil(t, inst.InstanceId)
+				_, dup := seen[*inst.InstanceId]
+				require.False(t, dup, "duplicate instance ID %q across pages", *inst.InstanceId)
+				seen[*inst.InstanceId] = struct{}{}
+			}
 			if out.NextToken == nil {
+				token = nil
 				break
 			}
 			token = out.NextToken
 		}
-		require.Equal(t, 4, pages)
-		require.Equal(t, len(model.Nodes), got)
+		require.Nil(t, token, "pagination exceeded %d-page bound", maxPages)
+		require.Equal(t, []int{50, 50, 50, 50}, pageSizes)
+		require.Equal(t, expected, seen)
 	})
 }

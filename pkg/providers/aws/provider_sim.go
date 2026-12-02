@@ -90,17 +90,13 @@ func (client *simClient) DescribeInstanceTopology(ctx context.Context, params *e
 	if len(params.InstanceIds) > maxInstanceIDsPerRequest {
 		return nil, fmt.Errorf("cannot specify more than %d instance IDs (got %d)", maxInstanceIDsPerRequest, len(params.InstanceIds))
 	}
-	if len(params.InstanceIds) > 0 && (params.MaxResults != nil || params.NextToken != nil) {
-		return nil, fmt.Errorf("cannot combine InstanceIds with MaxResults or NextToken")
+	if len(params.InstanceIds) > 0 && params.MaxResults != nil {
+		return nil, fmt.Errorf("cannot combine InstanceIds with MaxResults")
 	}
 
-	// AWS returns all explicitly requested InstanceIds in a single response without pagination.
+	instanceIds := client.instanceIds
 	if len(params.InstanceIds) > 0 {
-		instances, err := client.buildInstanceTopologies(params.InstanceIds)
-		if err != nil {
-			return nil, err
-		}
-		return &ec2.DescribeInstanceTopologyOutput{Instances: instances}, nil
+		instanceIds = params.InstanceIds
 	}
 
 	givenToken := params.NextToken
@@ -118,9 +114,9 @@ func (client *simClient) DescribeInstanceTopology(ctx context.Context, params *e
 		// Creates the list of instances whose topology is requested
 		var firstToken string
 		var instanceIdx int
-		for instanceIdx < len(client.instanceIds) {
-			end := min(instanceIdx+maxResults, len(client.instanceIds))
-			instances, err := client.buildInstanceTopologies(client.instanceIds[instanceIdx:end])
+		for instanceIdx < len(instanceIds) {
+			end := min(instanceIdx+maxResults, len(instanceIds))
+			instances, err := client.buildInstanceTopologies(instanceIds[instanceIdx:end])
 			if err != nil {
 				return nil, err
 			}
@@ -131,7 +127,7 @@ func (client *simClient) DescribeInstanceTopology(ctx context.Context, params *e
 			}
 			client.outputs[token] = instances
 			instanceIdx = end
-			if instanceIdx < len(client.instanceIds) {
+			if instanceIdx < len(instanceIds) {
 				client.nextTokens[token] = strconv.Itoa(instanceIdx)
 			}
 		}

@@ -32,7 +32,8 @@ import (
 )
 
 // AWS DescribeInstanceTopology accepts at most 100 explicit InstanceIds per call
-// and does not allow combining InstanceIds with MaxResults or NextToken.
+// and does not allow combining InstanceIds with MaxResults. Explicit-ID responses
+// may still be paginated via NextToken (EC2 defaults to 20 items per page).
 const maxInstanceIDsPerRequest = 100
 
 var defaultPageSize int32 = maxInstanceIDsPerRequest
@@ -82,27 +83,36 @@ func (p *baseProvider) generateRegionInstanceTopology(ctx context.Context, pageS
 	var batchNum, total int
 	for batch := range slices.Chunk(instanceIDs, batchSize) {
 		batchNum++
-		klog.V(4).Infof("Starting batch %d (%d instances)", batchNum, len(batch))
 		input := &ec2.DescribeInstanceTopologyInput{
 			InstanceIds: batch,
 		}
-		start := time.Now()
-		output, err := client.ec2.DescribeInstanceTopology(ctx, input)
-		duration := time.Since(start).Seconds()
-		if err != nil {
-			apiLatency.WithLabelValues(ci.Region, "Error").Observe(duration)
-			return httperr.NewError(http.StatusBadGateway,
-				fmt.Sprintf("failed to describe instance topology: %v", err))
-		}
-		apiLatency.WithLabelValues(ci.Region, "Success").Observe(duration)
-		total += len(output.Instances)
-		for _, elem := range output.Instances {
-			if elem.InstanceId == nil {
-				continue
+		var page int
+		for {
+			page++
+			klog.V(4).Infof("Starting batch %d page %d (%d instances)", batchNum, page, len(batch))
+			start := time.Now()
+			output, err := client.ec2.DescribeInstanceTopology(ctx, input)
+			duration := time.Since(start).Seconds()
+			if err != nil {
+				apiLatency.WithLabelValues(ci.Region, "Error").Observe(duration)
+				return httperr.NewError(http.StatusBadGateway,
+					fmt.Sprintf("failed to describe instance topology: %v", err))
 			}
-			topo.Append(convert(&elem))
+			apiLatency.WithLabelValues(ci.Region, "Success").Observe(duration)
+			total += len(output.Instances)
+			for _, elem := range output.Instances {
+				if elem.InstanceId == nil {
+					continue
+				}
+				topo.Append(convert(&elem))
+			}
+			klog.V(4).Infof("Received instance topology for %d nodes; processed %d; selected %d", len(output.Instances), total, topo.Len())
+
+			if output.NextToken == nil || *output.NextToken == "" {
+				break
+			}
+			input.NextToken = output.NextToken
 		}
-		klog.V(4).Infof("Received instance topology for %d nodes; processed %d; selected %d", len(output.Instances), total, topo.Len())
 	}
 
 	return nil
