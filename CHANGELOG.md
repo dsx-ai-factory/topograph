@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The `aws`, `gcp`, and `oci` providers skip a node whose metadata (IMDS) request fails during a Slurm topology request, and log a warning that names the skipped nodes. The other nodes still get topology. If the request fails on every node, the topology request fails and the existing topology is kept. Before, the node was recorded with an empty instance ID and region, and the AWS provider rejected the request with HTTP 400 `must specify region`. An HTTP error body from the metadata service is no longer used as an instance ID or region. See [#718](https://github.com/dsx-ai-factory/topograph/issues/718).
 - `make image-build` and `make docker-buildx` pass `GIT_REF` to the Dockerfile as a build argument, so the binaries in the image report the version resolved on the host. Before, `GIT_REF=...` changed only the image tag, and builds from a git worktree stamped no usable version. See [#606](https://github.com/dsx-ai-factory/topograph/issues/606).
 
 ## [v1.2.0] - 2026-11-23

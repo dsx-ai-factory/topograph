@@ -47,6 +47,121 @@ node4: instance4
 	require.Equal(t, expected, output)
 }
 
+func TestParsePdshOutputSkipsEmptyValues(t *testing.T) {
+	// A node whose metadata request failed prints only its pdsh prefix.
+	input := "node1: instance1\nnode2: \nnode3:   \nnode4: instance4\n"
+
+	output, err := ParseInstanceOutput(bytes.NewBufferString(input))
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"instance1": "node1", "instance4": "node4"}, output)
+
+	output, err = ParsePdshOutput(bytes.NewBufferString(input), true)
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"node1": "instance1", "node4": "instance4"}, output)
+}
+
+func TestGroupRequestedByRegion(t *testing.T) {
+	testCases := []struct {
+		name   string
+		nodes  []string
+		i2n    map[string]string
+		region map[string]string
+		cis    []topology.ComputeInstances
+		err    string
+	}{
+		{
+			name:   "Case 1: all nodes found",
+			nodes:  []string{"n1", "n2"},
+			i2n:    map[string]string{"i1": "n1", "i2": "n2"},
+			region: map[string]string{"n1": "r1", "n2": "r1"},
+			cis:    []topology.ComputeInstances{{Region: "r1", Instances: map[string]string{"i1": "n1", "i2": "n2"}}},
+		},
+		{
+			name:   "Case 2: one node without instance ID is skipped",
+			nodes:  []string{"n1", "n2", "n3"},
+			i2n:    map[string]string{"i1": "n1", "i3": "n3"},
+			region: map[string]string{"n1": "r1", "n2": "r1", "n3": "r1"},
+			cis:    []topology.ComputeInstances{{Region: "r1", Instances: map[string]string{"i1": "n1", "i3": "n3"}}},
+		},
+		{
+			name:   "Case 3: one node without region is skipped",
+			nodes:  []string{"n1", "n2", "n3"},
+			i2n:    map[string]string{"i1": "n1", "i2": "n2", "i3": "n3"},
+			region: map[string]string{"n1": "r1", "n2": "r1"},
+			cis:    []topology.ComputeInstances{{Region: "r1", Instances: map[string]string{"i1": "n1", "i2": "n2"}}},
+		},
+		{
+			name:   "Case 4: no node found",
+			nodes:  []string{"n1", "n2", "n3"},
+			i2n:    map[string]string{},
+			region: map[string]string{},
+			err:    "failed to read instance ID or region for 3 of 3 nodes: n[1-3]",
+		},
+		{
+			name: "Case 5: no requested nodes",
+			cis:  []topology.ComputeInstances{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cis, err := GroupRequestedByRegion(tc.nodes, tc.i2n, tc.region)
+			if len(tc.err) != 0 {
+				require.EqualError(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.cis, cis)
+		})
+	}
+}
+
+func TestGetNodeInstancesByRegionSkipsFailedNode(t *testing.T) {
+	// The lookup must skip n2, instead of mapping it to an empty instance ID
+	// and region, and keep n1 and n3.
+	parse := func(out string, direct bool) NodeLookup {
+		return func(context.Context, []string) (map[string]string, error) {
+			return ParsePdshOutput(bytes.NewBufferString(out), direct)
+		}
+	}
+
+	testCases := []struct {
+		name    string
+		i2n     string
+		regions string
+	}{
+		{
+			name:    "Case 1: empty line for both lookups",
+			i2n:     "n1: i1\nn2: \nn3: i3\n",
+			regions: "n1: r1\nn2: \nn3: r1\n",
+		},
+		{
+			name:    "Case 2: no line for both lookups",
+			i2n:     "n1: i1\nn3: i3\n",
+			regions: "n1: r1\nn3: r1\n",
+		},
+		{
+			name:    "Case 3: no instance ID line",
+			i2n:     "n1: i1\nn3: i3\n",
+			regions: "n1: r1\nn2: r1\nn3: r1\n",
+		},
+		{
+			name:    "Case 4: no region line",
+			i2n:     "n1: i1\nn2: i2\nn3: i3\n",
+			regions: "n1: r1\nn3: r1\n",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cis, err := GetNodeInstancesByRegion(context.TODO(), []string{"n1", "n2", "n3"},
+				parse(tc.i2n, false), parse(tc.regions, true))
+			require.NoError(t, err)
+			require.Equal(t, []topology.ComputeInstances{{Region: "r1", Instances: map[string]string{"i1": "n1", "i3": "n3"}}}, cis)
+		})
+	}
+}
+
 func TestHttpReqRetries(t *testing.T) {
 	attempts := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -63,7 +63,7 @@ func getRegions(ctx context.Context, nodes []string) (map[string]string, error) 
 }
 
 func pdshCmd(url string) string {
-	return fmt.Sprintf("echo $(curl -s -H %q %s)", IMDSHeader, url)
+	return fmt.Sprintf("v=$(curl -fsS -H %q %s) && echo $v", IMDSHeader, url)
 }
 
 func convertRegion(region string) string {

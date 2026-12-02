@@ -19,6 +19,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -26,6 +27,7 @@ import (
 
 	"k8s.io/klog/v2"
 
+	"github.com/dsx-ai-factory/topograph/internal/cluset"
 	"github.com/dsx-ai-factory/topograph/internal/component"
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/internal/httpreq"
@@ -115,6 +117,37 @@ func GetNodeInstancesByRegion(ctx context.Context, nodes []string,
 		return nil, err
 	}
 
+	return GroupRequestedByRegion(nodes, i2n, nodeRegions)
+}
+
+// GroupRequestedByRegion groups the instances of the requested nodes by region,
+// like GroupByRegion. It skips every requested node without an instance ID or a
+// region, and logs one warning that names them: a node that is down or powered
+// off is expected at fleet scale and must not block the topology of the rest.
+// It returns an error only when no requested node has both, so that the caller
+// fails the request and keeps its existing topology instead of writing an
+// empty one.
+func GroupRequestedByRegion(nodes []string, i2n, nodeRegions map[string]string) ([]topology.ComputeInstances, error) {
+	found := make(map[string]bool, len(i2n))
+	for _, node := range i2n {
+		found[node] = true
+	}
+
+	var missing []string
+	for _, node := range nodes {
+		if _, ok := nodeRegions[node]; !ok || !found[node] {
+			missing = append(missing, node)
+		}
+	}
+	if len(missing) != 0 {
+		msg := fmt.Sprintf("failed to read instance ID or region for %d of %d nodes: %s",
+			len(missing), len(nodes), strings.Join(cluset.Compact(missing), ","))
+		if len(missing) == len(nodes) {
+			return nil, errors.New(msg)
+		}
+		klog.Warningf("Skipping nodes: %s", msg)
+	}
+
 	return GroupByRegion(i2n, nodeRegions), nil
 }
 
@@ -143,6 +176,12 @@ func ParsePdshOutput(buff *bytes.Buffer, direct bool) (map[string]string, error)
 		if len(arr) == 2 {
 			node, attr := arr[0], arr[1]
 			klog.V(4).Infof("Node name: %q Attribute: %q", node, attr)
+			if strings.TrimSpace(attr) == "" {
+				// The remote command printed nothing, for example because the metadata
+				// request failed. Do not map the node to an empty value.
+				klog.Warningf("Node %q returned an empty value", node)
+				continue
+			}
 			if direct {
 				res[node] = attr
 			} else {

@@ -99,7 +99,7 @@ func getRegions(ctx context.Context, nodes []string) (map[string]string, error) 
 }
 
 func pdshCmd(url string) string {
-	return fmt.Sprintf("echo $(curl -s -H %q -L %s)", IMDSHeader, url)
+	return fmt.Sprintf("v=$(curl -fsS -H %q -L %s) && echo $v", IMDSHeader, url)
 }
 
 func GetNodeAnnotations(ctx context.Context) (map[string]string, error) {
