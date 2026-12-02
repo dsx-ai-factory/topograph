@@ -47,6 +47,36 @@ node4: instance4
 	require.Equal(t, expected, output)
 }
 
+func TestParsePdshOutputSkipsEmptyValues(t *testing.T) {
+	// A node whose metadata request failed prints only its pdsh prefix.
+	input := "node1: instance1\nnode2: \nnode3:   \nnode4: instance4\n"
+
+	output, err := ParseInstanceOutput(bytes.NewBufferString(input))
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"instance1": "node1", "instance4": "node4"}, output)
+
+	output, err = ParsePdshOutput(bytes.NewBufferString(input), true)
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"node1": "instance1", "node4": "instance4"}, output)
+}
+
+func TestGetNodeInstancesByRegionSkipsFailedNode(t *testing.T) {
+	// n2 failed both metadata requests. It must not produce an instance with an
+	// empty ID or a group with an empty region.
+	parse := func(out string, direct bool) NodeLookup {
+		return func(context.Context, []string) (map[string]string, error) {
+			return ParsePdshOutput(bytes.NewBufferString(out), direct)
+		}
+	}
+	i2n := parse("n1: i1\nn2: \nn3: i3\n", false)
+	regions := parse("n1: r1\nn2: \nn3: r1\n", true)
+
+	cis, err := GetNodeInstancesByRegion(context.TODO(), []string{"n1", "n2", "n3"}, i2n, regions)
+	require.NoError(t, err)
+	require.Equal(t,
+		[]topology.ComputeInstances{{Region: "r1", Instances: map[string]string{"i1": "n1", "i3": "n3"}}}, cis)
+}
+
 func TestHttpReqRetries(t *testing.T) {
 	attempts := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -143,6 +143,12 @@ func ParsePdshOutput(buff *bytes.Buffer, direct bool) (map[string]string, error)
 		if len(arr) == 2 {
 			node, attr := arr[0], arr[1]
 			klog.V(4).Infof("Node name: %q Attribute: %q", node, attr)
+			if strings.TrimSpace(attr) == "" {
+				// The remote command printed nothing, for example because the metadata
+				// request failed. Skip the node instead of mapping it to an empty value.
+				klog.Warningf("Node %q returned an empty value; skipping it", node)
+				continue
+			}
 			if direct {
 				res[node] = attr
 			} else {
