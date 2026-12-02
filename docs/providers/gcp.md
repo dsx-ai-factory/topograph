@@ -207,3 +207,7 @@ You can override the project ID by setting `project_id` provider parameter in th
   }
 }
 ```
+
+## Slurm node discovery
+
+With the Slurm engine, Topograph runs `curl` on each node through `pdsh` to read the node's instance ID and region from the instance metadata service (IMDS). If the request fails on a node, Topograph logs a warning and leaves that node out of the topology. If it fails on every node, the topology request fails and the existing topology is kept.

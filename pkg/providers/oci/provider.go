@@ -36,5 +36,5 @@ func groupInstances(ctx context.Context, i2n map[string]string, nodes []string) 
 		return nil, err
 	}
 
-	return providers.GroupByRegion(i2n, nodeRegions), nil
+	return providers.GroupRequestedByRegion(nodes, i2n, nodeRegions)
 }

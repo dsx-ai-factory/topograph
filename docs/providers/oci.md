@@ -7,6 +7,8 @@ This variant can only run in SLURM clusters. Topograph collects topology informa
 
 No additional OCI authorization is required; access to the IMDS is local to the node. The only prerequisite is the ability to SSH into the worker nodes.
 
+If the IMDS request fails on a node, Topograph logs a warning and leaves that node out of the topology. If it fails on every node, the topology request fails and the existing topology is kept. This also applies to the instance ID and region lookup of the API-based variant in Slurm clusters.
+
 ## API-based topology provider.
 This is the default OCI topology provider. It uses the [ComputeClient.ListComputeHosts()](https://docs.oracle.com/en-us/iaas/tools/go/65.100.1/core/index.html#ComputeClient.ListComputeHosts) method from the OCI Core Services SDK, which calls the `ListDedicatedVmHosts` API.
 

@@ -115,7 +115,31 @@ func GetNodeInstancesByRegion(ctx context.Context, nodes []string,
 		return nil, err
 	}
 
-	return GroupByRegion(i2n, nodeRegions), nil
+	return GroupRequestedByRegion(nodes, i2n, nodeRegions)
+}
+
+// GroupRequestedByRegion groups the instances of the requested nodes by region,
+// like GroupByRegion. It logs a warning for each requested node without an
+// instance ID. It returns an error when no requested node has both an instance
+// ID and a region, so that the caller keeps its existing topology instead of
+// replacing it with an empty one.
+func GroupRequestedByRegion(nodes []string, i2n, nodeRegions map[string]string) ([]topology.ComputeInstances, error) {
+	found := make(map[string]bool, len(i2n))
+	for _, node := range i2n {
+		found[node] = true
+	}
+	for _, node := range nodes {
+		if !found[node] {
+			klog.Warningf("Failed to find instance ID for node %s", node)
+		}
+	}
+
+	cis := GroupByRegion(i2n, nodeRegions)
+	if len(nodes) != 0 && len(cis) == 0 {
+		return nil, fmt.Errorf("failed to find instance ID and region for any of the %d requested nodes", len(nodes))
+	}
+
+	return cis, nil
 }
 
 // SelfNamedInstances returns a single region holding the given nodes, where each

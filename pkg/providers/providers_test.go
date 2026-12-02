@@ -77,6 +77,73 @@ func TestGetNodeInstancesByRegionSkipsFailedNode(t *testing.T) {
 		[]topology.ComputeInstances{{Region: "r1", Instances: map[string]string{"i1": "n1", "i3": "n3"}}}, cis)
 }
 
+func TestGroupRequestedByRegion(t *testing.T) {
+	testCases := []struct {
+		name   string
+		nodes  []string
+		i2n    map[string]string
+		region map[string]string
+		cis    []topology.ComputeInstances
+		err    string
+	}{
+		{
+			name:   "Case 1: all nodes found",
+			nodes:  []string{"n1", "n2"},
+			i2n:    map[string]string{"i1": "n1", "i2": "n2"},
+			region: map[string]string{"n1": "r1", "n2": "r1"},
+			cis:    []topology.ComputeInstances{{Region: "r1", Instances: map[string]string{"i1": "n1", "i2": "n2"}}},
+		},
+		{
+			name:   "Case 2: one node without instance ID",
+			nodes:  []string{"n1", "n2"},
+			i2n:    map[string]string{"i1": "n1"},
+			region: map[string]string{"n1": "r1", "n2": "r1"},
+			cis:    []topology.ComputeInstances{{Region: "r1", Instances: map[string]string{"i1": "n1"}}},
+		},
+		{
+			name:   "Case 3: no node with instance ID",
+			nodes:  []string{"n1", "n2"},
+			i2n:    map[string]string{},
+			region: map[string]string{"n1": "r1", "n2": "r1"},
+			err:    "failed to find instance ID and region for any of the 2 requested nodes",
+		},
+		{
+			name:   "Case 4: no node with region",
+			nodes:  []string{"n1", "n2"},
+			i2n:    map[string]string{"i1": "n1", "i2": "n2"},
+			region: map[string]string{},
+			err:    "failed to find instance ID and region for any of the 2 requested nodes",
+		},
+		{
+			name: "Case 5: no requested nodes",
+			cis:  []topology.ComputeInstances{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cis, err := GroupRequestedByRegion(tc.nodes, tc.i2n, tc.region)
+			if len(tc.err) != 0 {
+				require.EqualError(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.cis, cis)
+		})
+	}
+}
+
+func TestGetNodeInstancesByRegionAllNodesFailed(t *testing.T) {
+	// Every node failed both metadata requests, so pdsh printed nothing. The
+	// lookup must fail instead of returning an empty topology.
+	empty := func(context.Context, []string) (map[string]string, error) {
+		return ParsePdshOutput(bytes.NewBufferString(""), false)
+	}
+
+	_, err := GetNodeInstancesByRegion(context.TODO(), []string{"n1", "n2"}, empty, empty)
+	require.EqualError(t, err, "failed to find instance ID and region for any of the 2 requested nodes")
+}
+
 func TestHttpReqRetries(t *testing.T) {
 	attempts := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
