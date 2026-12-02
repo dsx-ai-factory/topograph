@@ -113,3 +113,10 @@ limitations under the License.
    RBAC rendering is disabled; make sure the ServiceAccount already has the required permissions.
 {{- end }}
 {{- end }}
+
+{{- if eq (include "addons.nicTopology.enabled" .) "true" }}
+
+  NOTE: GPU/NIC locality discovery is enabled. Each PCI-backed NIC with an LLDP
+        neighbor includes an optional switchName.
+        Configure host LLDP through addons.nicTopology.switchSource.
+{{- end }}
