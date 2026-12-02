@@ -28,7 +28,7 @@ import (
 	"github.com/dsx-ai-factory/topograph/internal/cluset"
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	"k8s.io/klog/v2"
 )
 
