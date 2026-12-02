@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -30,7 +31,11 @@ import (
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
-var defaultPageSize int32 = 100
+// AWS DescribeInstanceTopology accepts at most 100 explicit InstanceIds per call
+// and does not allow combining InstanceIds with MaxResults or NextToken.
+const maxInstanceIDsPerRequest = 100
+
+var defaultPageSize int32 = maxInstanceIDsPerRequest
 
 func (p *baseProvider) generateInstanceTopology(ctx context.Context, pageSize *int, cis []topology.ComputeInstances) (*topology.ClusterTopology, *httperr.Error) {
 	topo := topology.NewClusterTopology()
@@ -48,6 +53,9 @@ func (p *baseProvider) generateRegionInstanceTopology(ctx context.Context, pageS
 	if len(ci.Region) == 0 {
 		return httperr.NewError(http.StatusBadRequest, "must specify region")
 	}
+	if len(ci.Instances) == 0 {
+		return nil
+	}
 	klog.Infof("Getting instance topology for %s region", ci.Region)
 
 	client, err := p.clientFactory(ci.Region, pageSize)
@@ -61,25 +69,23 @@ func (p *baseProvider) generateRegionInstanceTopology(ctx context.Context, pageS
 				fmt.Sprintf("failed to retrieve AWS credentials: %v", err))
 		}
 	}
-	input := &ec2.DescribeInstanceTopologyInput{}
 
-	// AWS allows up to 100 explicitly specified instance IDs
-	if n := len(ci.Instances); n <= 100 {
-		klog.Infof("Getting instance topology for %d instances", n)
-		input.InstanceIds = make([]string, 0, n)
-		for instanceID := range ci.Instances {
-			input.InstanceIds = append(input.InstanceIds, instanceID)
-		}
-	} else {
-		pageSz := client.PageSize()
-		klog.Infof("Getting instance topology with page size %d", aws.ToInt32(pageSz))
-		input.MaxResults = pageSz
+	instanceIDs := make([]string, 0, len(ci.Instances))
+	for instanceID := range ci.Instances {
+		instanceIDs = append(instanceIDs, instanceID)
 	}
+	slices.Sort(instanceIDs)
 
-	var cycle, total int
-	for {
-		cycle++
-		klog.V(4).Infof("Starting cycle %d", cycle)
+	batchSize := instanceBatchSize(client.PageSize())
+	klog.Infof("Getting instance topology for %d instances in batches of up to %d", len(instanceIDs), batchSize)
+
+	var batchNum, total int
+	for batch := range slices.Chunk(instanceIDs, batchSize) {
+		batchNum++
+		klog.V(4).Infof("Starting batch %d (%d instances)", batchNum, len(batch))
+		input := &ec2.DescribeInstanceTopologyInput{
+			InstanceIds: batch,
+		}
 		start := time.Now()
 		output, err := client.ec2.DescribeInstanceTopology(ctx, input)
 		duration := time.Since(start).Seconds()
@@ -91,20 +97,23 @@ func (p *baseProvider) generateRegionInstanceTopology(ctx context.Context, pageS
 		apiLatency.WithLabelValues(ci.Region, "Success").Observe(duration)
 		total += len(output.Instances)
 		for _, elem := range output.Instances {
-			if _, ok := ci.Instances[*elem.InstanceId]; ok {
-				topo.Append(convert(&elem))
+			if elem.InstanceId == nil {
+				continue
 			}
+			topo.Append(convert(&elem))
 		}
 		klog.V(4).Infof("Received instance topology for %d nodes; processed %d; selected %d", len(output.Instances), total, topo.Len())
-
-		if output.NextToken == nil {
-			break
-		} else {
-			input.NextToken = output.NextToken
-		}
 	}
 
 	return nil
+}
+
+func instanceBatchSize(pageSize *int32) int {
+	size := int(aws.ToInt32(pageSize))
+	if size <= 0 || size > maxInstanceIDsPerRequest {
+		return maxInstanceIDsPerRequest
+	}
+	return size
 }
 
 func convert(inst *types.InstanceTopology) *topology.InstanceTopology {

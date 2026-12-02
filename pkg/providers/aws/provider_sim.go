@@ -51,16 +51,56 @@ type simClient struct {
 	apiErr      int
 }
 
+func (client *simClient) buildInstanceTopologies(instanceIDs []string) ([]types.InstanceTopology, error) {
+	instances := make([]types.InstanceTopology, 0, len(instanceIDs))
+	for _, instanceId := range instanceIDs {
+		node, ok := client.model.Nodes[instanceId]
+		if !ok {
+			continue
+		}
+		var az string
+		if len(node.Labels) != 0 {
+			az = node.Labels[AvailabilityZoneKey]
+		}
+		if len(az) == 0 {
+			return nil, fmt.Errorf("availability zone not found for instance %q in AWS simulation", instanceId)
+		}
+
+		var netLayers []string
+		for _, v := range slices.Backward(node.NetLayers) {
+			netLayers = append(netLayers, v)
+		}
+		domainID := node.AcceleratorDomain()
+		idCopy := instanceId
+		instances = append(instances, types.InstanceTopology{
+			InstanceId:       &idCopy,
+			AvailabilityZone: &az,
+			ZoneId:           &az,
+			CapacityBlockId:  &domainID,
+			NetworkNodes:     netLayers,
+		})
+	}
+	return instances, nil
+}
+
 func (client *simClient) DescribeInstanceTopology(ctx context.Context, params *ec2.DescribeInstanceTopologyInput, optFns ...func(*ec2.Options)) (*ec2.DescribeInstanceTopologyOutput, error) {
 	if client.apiErr == errDescribeInstanceTopology {
 		return nil, providers.ErrAPIError
 	}
-	// If we need to calculate new results (a previous token was not given)
-	var instanceIds []string
-	if len(params.InstanceIds) != 0 {
-		instanceIds = params.InstanceIds
-	} else {
-		instanceIds = client.instanceIds
+	if len(params.InstanceIds) > maxInstanceIDsPerRequest {
+		return nil, fmt.Errorf("cannot specify more than %d instance IDs (got %d)", maxInstanceIDsPerRequest, len(params.InstanceIds))
+	}
+	if len(params.InstanceIds) > 0 && (params.MaxResults != nil || params.NextToken != nil) {
+		return nil, fmt.Errorf("cannot combine InstanceIds with MaxResults or NextToken")
+	}
+
+	// AWS returns all explicitly requested InstanceIds in a single response without pagination.
+	if len(params.InstanceIds) > 0 {
+		instances, err := client.buildInstanceTopologies(params.InstanceIds)
+		if err != nil {
+			return nil, err
+		}
+		return &ec2.DescribeInstanceTopologyOutput{Instances: instances}, nil
 	}
 
 	givenToken := params.NextToken
@@ -78,41 +118,11 @@ func (client *simClient) DescribeInstanceTopology(ctx context.Context, params *e
 		// Creates the list of instances whose topology is requested
 		var firstToken string
 		var instanceIdx int
-		for instanceIdx < len(instanceIds) {
-			// Only collect a list up to params.MaxResults
-			var instances []types.InstanceTopology
-			var i int
-			for i = 0; i < maxResults && i+instanceIdx < len(instanceIds); i++ {
-				// Gets the instance ID
-				instanceId := instanceIds[instanceIdx+i]
-
-				// Gets the availability zone of the instance
-				node, ok := client.model.Nodes[instanceId]
-				if !ok {
-					continue
-				}
-				var az string
-				if len(node.Labels) != 0 {
-					az = node.Labels[AvailabilityZoneKey]
-				}
-				if len(az) == 0 {
-					return nil, fmt.Errorf("availability zone not found for instance %q in AWS simulation", instanceId)
-				}
-
-				// Sets up the structure for the instance
-				var netLayers []string
-				for _, v := range slices.Backward(node.NetLayers) {
-					netLayers = append(netLayers, v)
-				}
-				domainID := node.AcceleratorDomain()
-				instTopo := types.InstanceTopology{
-					InstanceId:       &instanceId,
-					AvailabilityZone: &az,
-					ZoneId:           &az,
-					CapacityBlockId:  &domainID,
-					NetworkNodes:     netLayers,
-				}
-				instances = append(instances, instTopo)
+		for instanceIdx < len(client.instanceIds) {
+			end := min(instanceIdx+maxResults, len(client.instanceIds))
+			instances, err := client.buildInstanceTopologies(client.instanceIds[instanceIdx:end])
+			if err != nil {
+				return nil, err
 			}
 
 			token := strconv.Itoa(instanceIdx)
@@ -120,8 +130,8 @@ func (client *simClient) DescribeInstanceTopology(ctx context.Context, params *e
 				firstToken = token
 			}
 			client.outputs[token] = instances
-			instanceIdx += i
-			if instanceIdx < len(instanceIds) {
+			instanceIdx = end
+			if instanceIdx < len(client.instanceIds) {
 				client.nextTokens[token] = strconv.Itoa(instanceIdx)
 			}
 		}

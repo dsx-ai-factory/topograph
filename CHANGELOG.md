@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- AWS topology provider batches `DescribeInstanceTopology` requests by `InstanceIds` in chunks of up to `min(pageSize, 100)` instead of dropping `InstanceIds` and scanning the entire region when more than 100 instances are requested. See [#711](https://github.com/dsx-ai-factory/topograph/issues/711).
 - `make image-build` and `make docker-buildx` pass `GIT_REF` to the Dockerfile as a build argument, so the binaries in the image report the version resolved on the host. Before, `GIT_REF=...` changed only the image tag, and builds from a git worktree stamped no usable version. See [#606](https://github.com/dsx-ai-factory/topograph/issues/606).
 
 ## [v1.2.0] - 2026-11-23

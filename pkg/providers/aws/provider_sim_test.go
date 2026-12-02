@@ -21,9 +21,12 @@ import (
 	"os"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/pkg/engines/slurm"
+	"github.com/dsx-ai-factory/topograph/pkg/models"
 	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
@@ -191,6 +194,19 @@ BlockName=block002 Nodes=node[201-264]
 BlockSizes=64,128
 `,
 		},
+		{
+			name:      "Case 9: valid large cluster with default page size (>100 instances)",
+			model:     largeClusterModel,
+			region:    "region",
+			intervals: []interval{{101, 164}, {201, 264}},
+			params:    map[string]any{"plugin": "topology/block"},
+			topology: `# block001=nvl1
+BlockName=block001 Nodes=node[101-164]
+# block002=nvl2
+BlockName=block002 Nodes=node[201-264]
+BlockSizes=64,128
+`,
+		},
 	}
 
 	for _, tc := range testCases {
@@ -246,4 +262,86 @@ BlockSizes=64,128
 			}
 		})
 	}
+}
+
+func TestSimClientDescribeInstanceTopologyContract(t *testing.T) {
+	f, err := os.CreateTemp("", "test-sim-contract-*")
+	require.NoError(t, err)
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.WriteString(largeClusterModel)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+
+	model, err := models.NewModelFromFile(f.Name())
+	require.NoError(t, err)
+
+	sim := &simClient{
+		model:       model,
+		instanceIds: make([]string, 0, len(model.Nodes)),
+	}
+	for _, node := range model.Nodes {
+		sim.instanceIds = append(sim.instanceIds, node.ID)
+	}
+
+	ctx := context.Background()
+
+	t.Run("rejects combining InstanceIds with MaxResults", func(t *testing.T) {
+		_, err := sim.DescribeInstanceTopology(ctx, &ec2.DescribeInstanceTopologyInput{
+			InstanceIds: []string{"n100"},
+			MaxResults:  aws.Int32(10),
+		})
+		require.Error(t, err)
+	})
+
+	t.Run("rejects combining InstanceIds with NextToken", func(t *testing.T) {
+		_, err := sim.DescribeInstanceTopology(ctx, &ec2.DescribeInstanceTopologyInput{
+			InstanceIds: []string{"n100"},
+			NextToken:   aws.String("20"),
+		})
+		require.Error(t, err)
+	})
+
+	t.Run("rejects more than 100 InstanceIds", func(t *testing.T) {
+		ids := make([]string, 101)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("n%d", 100+i)
+		}
+		_, err := sim.DescribeInstanceTopology(ctx, &ec2.DescribeInstanceTopologyInput{
+			InstanceIds: ids,
+		})
+		require.Error(t, err)
+	})
+
+	t.Run("returns all 100 requested InstanceIds in one unpaginated response", func(t *testing.T) {
+		ids := make([]string, 100)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("n%d", 100+i)
+		}
+		out, err := sim.DescribeInstanceTopology(ctx, &ec2.DescribeInstanceTopologyInput{
+			InstanceIds: ids,
+		})
+		require.NoError(t, err)
+		require.Nil(t, out.NextToken)
+		require.Len(t, out.Instances, 100)
+	})
+
+	t.Run("paginates full scan when InstanceIds is omitted", func(t *testing.T) {
+		var got, pages int
+		var token *string
+		for {
+			pages++
+			out, err := sim.DescribeInstanceTopology(ctx, &ec2.DescribeInstanceTopologyInput{
+				MaxResults: aws.Int32(50),
+				NextToken:  token,
+			})
+			require.NoError(t, err)
+			got += len(out.Instances)
+			if out.NextToken == nil {
+				break
+			}
+			token = out.NextToken
+		}
+		require.Equal(t, 4, pages)
+		require.Equal(t, len(model.Nodes), got)
+	})
 }
