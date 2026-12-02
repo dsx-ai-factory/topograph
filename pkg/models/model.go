@@ -22,7 +22,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/dsx-ai-factory/topograph/internal/cluset"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
