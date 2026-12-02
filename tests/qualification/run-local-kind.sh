@@ -129,8 +129,11 @@ if grep -Fxq "$cluster" <<<"$clusters"; then
         exit 1
     fi
 
-    # Topograph releases outside run-qualification-test.sh's own namespace, as namespace/name.
-    existing=$(helm list --kube-context "$context" --all-namespaces -o json |
+    # Topograph releases outside run-qualification-test.sh's own namespace, as
+    # namespace/name. The status filters are explicit because Helm 3 lists only
+    # deployed and failed releases by default, hiding pending ones.
+    existing=$(helm list --kube-context "$context" --all-namespaces \
+        --deployed --failed --pending --uninstalling -o json |
         jq -r --arg ns "$qualification_namespace" \
             '.[] | select((.chart | startswith("topograph-")) and .namespace != $ns) | "\(.namespace)/\(.name)"')
     if [[ -n "$existing" ]]; then

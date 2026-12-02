@@ -93,9 +93,12 @@ detect_provider() {
 }
 
 # A Topograph release outside our namespace belongs to someone else: we must
-# not uninstall it or strip the labels it maintains.
+# not uninstall it or strip the labels it maintains. The status filters are
+# explicit because Helm 3 lists only deployed and failed releases by default,
+# which hides a pending-install/upgrade/rollback release whose old pods may
+# still be running and maintaining the labels.
 foreign_release() {
-    helm list --all-namespaces -o json 2>/dev/null |
+    helm list --all-namespaces --deployed --failed --pending --uninstalling -o json 2>/dev/null |
         jq -r --arg ns "$NAMESPACE" \
             '.[] | select((.chart | startswith("topograph-")) and .namespace != $ns) | "\(.namespace)/\(.name)"' |
         head -n 1
