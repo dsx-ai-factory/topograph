@@ -22,7 +22,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kubernetesfake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 
@@ -222,23 +221,21 @@ func TestKubernetesDiscoverer(t *testing.T) {
 
 func TestDiscoverKubernetesDomainsUsesCanonicalIdentity(t *testing.T) {
 	nodes := &corev1.NodeList{Items: []corev1.Node{
-		{ObjectMeta: metav1.ObjectMeta{
+		{
 			Name:   "kubernetes-node-1",
 			Labels: map[string]string{testKubernetesLabel: "domain-1"},
 			Annotations: map[string]string{
 				topology.KeyNodeInstance: "instance-1",
 				topology.KeyNodeRegion:   "region-1",
-			},
-		}},
-		{ObjectMeta: metav1.ObjectMeta{Name: "missing-annotations"}},
-		{ObjectMeta: metav1.ObjectMeta{
+			}},
+		{Name: "missing-annotations"},
+		{
 			Name:   "unrequested-node",
 			Labels: map[string]string{testKubernetesLabel: "domain-2"},
 			Annotations: map[string]string{
 				topology.KeyNodeInstance: "instance-2",
 				topology.KeyNodeRegion:   "region-2",
-			},
-		}},
+			}},
 	}}
 	instances := []topology.ComputeInstances{{
 		Region:    "region-1",

@@ -18,6 +18,7 @@ package nscale
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -144,9 +145,7 @@ func GetNodeAnnotations(ctx context.Context, params map[string]any) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	if len(imdsURL) == 0 {
-		imdsURL = IMDSURL
-	}
+	imdsURL = cmp.Or(imdsURL, IMDSURL)
 
 	data, err := providers.HttpReq(ctx, http.MethodGet, imdsURL, nil)
 	if err != nil {

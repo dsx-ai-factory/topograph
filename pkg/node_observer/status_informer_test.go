@@ -95,10 +95,8 @@ func TestNodeInformerPreservesMainBranchTriggers(t *testing.T) {
 	require.NoError(t, s.startNodeInformer())
 
 	node, err := client.CoreV1().Nodes().Create(context.Background(), &corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:   "node-1",
-			Labels: map[string]string{"role": "compute"},
-		},
+		Name:   "node-1",
+		Labels: map[string]string{"role": "compute"},
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return s.queue.Len() == 1 }, time.Second, 10*time.Millisecond)
@@ -153,10 +151,10 @@ func TestBrokerDaemonSetReady(t *testing.T) {
 }
 
 func TestBrokerDaemonSetReadyRejectsZeroDesiredReplicas(t *testing.T) {
-	daemonSet := &appsv1.DaemonSet{ObjectMeta: metav1.ObjectMeta{
+	daemonSet := &appsv1.DaemonSet{
 		Name:      "topograph-node-data-broker",
 		Namespace: "topograph",
-	}}
+	}
 
 	ready, err := brokerDaemonSetReady(daemonSet)
 	require.False(t, ready)
@@ -311,10 +309,10 @@ func TestAPIServerInformerRegistersDeleteHandler(t *testing.T) {
 }
 
 func TestBrokerInformerRegistersDeleteHandler(t *testing.T) {
-	daemonSet := &appsv1.DaemonSet{ObjectMeta: metav1.ObjectMeta{
+	daemonSet := &appsv1.DaemonSet{
 		Name:      "topograph-node-data-broker",
 		Namespace: "topograph",
-	}}
+	}
 	client := k8sfake.NewSimpleClientset(daemonSet)
 	s, err := NewStatusInformer(
 		context.Background(),
@@ -398,11 +396,11 @@ func newTestStatusInformer(t *testing.T, retryDelay time.Duration, reqFunc httpr
 }
 
 func TestSendRequestAndRetry(t *testing.T) {
-	var calls int32
+	var calls atomic.Int32
 
 	// first two calls fails, third succeeds
 	reqFunc := func() (*http.Request, *httperr.Error) {
-		switch atomic.AddInt32(&calls, 1) {
+		switch calls.Add(1) {
 		case 1, 2:
 			return nil, httperr.NewError(http.StatusInternalServerError, "")
 		default:
@@ -420,7 +418,7 @@ func TestSendRequestAndRetry(t *testing.T) {
 
 	// wait enough time for: fail + delay + fail + delay + success
 	require.Eventually(t, func() bool {
-		return atomic.LoadInt32(&calls) == 3
+		return calls.Load() == 3
 	}, time.Second, 10*time.Millisecond)
 	require.Eventually(t, func() bool {
 		return s.queue.NumRequeues(topologyQueueKey) == 0
@@ -428,7 +426,7 @@ func TestSendRequestAndRetry(t *testing.T) {
 }
 
 func TestReconcileRequeuesWhileBrokerCacheIsNotReady(t *testing.T) {
-	var calls int32
+	var calls atomic.Int32
 	s, err := NewStatusInformer(
 		context.Background(),
 		k8sfake.NewSimpleClientset(),
@@ -438,7 +436,7 @@ func TestReconcileRequeuesWhileBrokerCacheIsNotReady(t *testing.T) {
 		"topograph",
 		time.Second,
 		func() (*http.Request, *httperr.Error) {
-			atomic.AddInt32(&calls, 1)
+			calls.Add(1)
 			return nil, nil
 		},
 	)
@@ -448,14 +446,14 @@ func TestReconcileRequeuesWhileBrokerCacheIsNotReady(t *testing.T) {
 	requeueAfter, reconcileErr := s.reconcile()
 	require.NoError(t, reconcileErr)
 	require.Equal(t, defaultBrokerRetryDelay, requeueAfter)
-	require.Zero(t, atomic.LoadInt32(&calls))
+	require.Zero(t, calls.Load())
 }
 
 func TestDeduplicatesRequests(t *testing.T) {
-	var calls int32
+	var calls atomic.Int32
 
 	reqFunc := func() (*http.Request, *httperr.Error) {
-		atomic.AddInt32(&calls, 1)
+		calls.Add(1)
 		return nil, nil
 	}
 
@@ -469,7 +467,7 @@ func TestDeduplicatesRequests(t *testing.T) {
 	go s.run()
 
 	require.Eventually(t, func() bool {
-		return atomic.LoadInt32(&calls) == 1
+		return calls.Load() == 1
 	}, time.Second, 10*time.Millisecond)
 }
 
@@ -604,11 +602,11 @@ func TestStopCancelsRequestRetry(t *testing.T) {
 }
 
 func TestNewRequestRunsBeforeRateLimitedRetry(t *testing.T) {
-	var calls int32
+	var calls atomic.Int32
 
 	// always fail
 	reqFunc := func() (*http.Request, *httperr.Error) {
-		atomic.AddInt32(&calls, 1)
+		calls.Add(1)
 		return nil, httperr.NewError(http.StatusInternalServerError, "")
 	}
 
@@ -619,7 +617,7 @@ func TestNewRequestRunsBeforeRateLimitedRetry(t *testing.T) {
 	s.sendRequest()
 
 	require.Eventually(t, func() bool {
-		return atomic.LoadInt32(&calls) == 1
+		return calls.Load() == 1
 	}, time.Second, 10*time.Millisecond)
 
 	// send another request before retry fires
@@ -629,17 +627,17 @@ func TestNewRequestRunsBeforeRateLimitedRetry(t *testing.T) {
 	// - initial
 	// - immediate second (not waiting full retryDelay)
 	require.Eventually(t, func() bool {
-		return atomic.LoadInt32(&calls) == 2
+		return calls.Load() == 2
 	}, 500*time.Millisecond, 10*time.Millisecond)
 }
 
 func TestSuccessfulEventSupersedesPendingRetry(t *testing.T) {
 	const retryDelay = 100 * time.Millisecond
-	var calls int32
+	var calls atomic.Int32
 	thirdCall := make(chan struct{}, 1)
 
 	reqFunc := func() (*http.Request, *httperr.Error) {
-		call := atomic.AddInt32(&calls, 1)
+		call := calls.Add(1)
 		if call == 1 {
 			return nil, httperr.NewError(http.StatusInternalServerError, "retry")
 		}
@@ -658,13 +656,13 @@ func TestSuccessfulEventSupersedesPendingRetry(t *testing.T) {
 	// The first request fails and schedules a delayed retry.
 	s.sendRequest()
 	require.Eventually(t, func() bool {
-		return atomic.LoadInt32(&calls) == 1
+		return calls.Load() == 1
 	}, time.Second, 10*time.Millisecond)
 
 	// A new event reconciles successfully before the delayed retry fires.
 	s.sendRequest()
 	require.Eventually(t, func() bool {
-		return atomic.LoadInt32(&calls) == 2
+		return calls.Load() == 2
 	}, time.Second, 10*time.Millisecond)
 
 	// The obsolete delayed item may still enter the queue, but it must not
@@ -674,31 +672,31 @@ func TestSuccessfulEventSupersedesPendingRetry(t *testing.T) {
 		t.Fatal("obsolete delayed retry issued a third request")
 	case <-time.After(3 * retryDelay):
 	}
-	require.Equal(t, int32(2), atomic.LoadInt32(&calls))
+	require.Equal(t, int32(2), calls.Load())
 }
 
 func TestNewFailedEventResetsPendingRetry(t *testing.T) {
-	var calls int32
+	var calls atomic.Int32
 	s := newTestStatusInformer(t, time.Second, func() (*http.Request, *httperr.Error) {
-		atomic.AddInt32(&calls, 1)
+		calls.Add(1)
 		return nil, httperr.NewError(http.StatusInternalServerError, "retry")
 	})
 
 	// The initial event fails and schedules a retry.
 	s.sendRequest()
 	require.True(t, s.processNextWorkItem())
-	require.Equal(t, int32(1), atomic.LoadInt32(&calls))
+	require.Equal(t, int32(1), calls.Load())
 
 	// A newer event runs immediately, fails, and resets the retry deadline.
 	s.sendRequest()
 	require.True(t, s.processNextWorkItem())
-	require.Equal(t, int32(2), atomic.LoadInt32(&calls))
+	require.Equal(t, int32(2), calls.Load())
 
 	// Simulate the older delayed entry reaching the queue before the reset
 	// deadline. It must be postponed without issuing another request.
 	s.queue.Add(topologyQueueKey)
 	require.True(t, s.processNextWorkItem())
-	require.Equal(t, int32(2), atomic.LoadInt32(&calls))
+	require.Equal(t, int32(2), calls.Load())
 }
 
 func makeWorkloadPod(ready bool, statuses ...corev1.ContainerStatus) *corev1.Pod {
@@ -707,10 +705,8 @@ func makeWorkloadPod(ready bool, statuses ...corev1.ContainerStatus) *corev1.Pod
 		conditionStatus = corev1.ConditionTrue
 	}
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "topograph-abc",
-			Namespace: "topograph",
-		},
+		Name:      "topograph-abc",
+		Namespace: "topograph",
 		Status: corev1.PodStatus{
 			Conditions: []corev1.PodCondition{
 				{

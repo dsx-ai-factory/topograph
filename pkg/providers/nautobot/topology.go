@@ -18,7 +18,6 @@ package nautobot
 import (
 	"fmt"
 	"slices"
-	"sort"
 
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
@@ -118,7 +117,7 @@ func (inv *inventory) switchDepths() (map[string]int, [][]string) {
 		}
 	}
 	for _, layer := range layers {
-		sort.Strings(layer)
+		slices.Sort(layer)
 	}
 	return depth, layers
 }

@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
@@ -100,8 +101,8 @@ func (client *simClient) DescribeInstanceTopology(ctx context.Context, params *e
 
 				// Sets up the structure for the instance
 				var netLayers []string
-				for j := len(node.NetLayers) - 1; j >= 0; j-- {
-					netLayers = append(netLayers, node.NetLayers[j])
+				for _, v := range slices.Backward(node.NetLayers) {
+					netLayers = append(netLayers, v)
 				}
 				domainID := node.AcceleratorDomain()
 				instTopo := types.InstanceTopology{
@@ -185,9 +186,7 @@ type simProvider struct {
 
 func NewSim(clientFactory ClientFactory, trimTiers int, model *models.Model) *simProvider {
 	return &simProvider{
-		baseProvider: baseProvider{
-			clientFactory: clientFactory,
-		},
+		clientFactory:   clientFactory,
 		BaseSimProvider: providers.NewBaseSimProvider(model, trimTiers),
 	}
 }

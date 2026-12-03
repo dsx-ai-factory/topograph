@@ -31,7 +31,7 @@ import (
 
 func node(name string, labels map[string]string) *corev1.Node {
 	return &corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels},
+		Name: name, Labels: labels,
 	}
 }
 

@@ -16,12 +16,13 @@
 package lambdai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -267,10 +268,7 @@ func Loader(ctx context.Context, config providers.Config) (providers.Provider, *
 	if wiMode {
 		// The webhook also injects the token path; fall back to its documented
 		// default mount point when the env var is absent.
-		tokenPath := os.Getenv(envTokenFile)
-		if tokenPath == "" {
-			tokenPath = defaultSATokenPath
-		}
+		tokenPath := cmp.Or(os.Getenv(envTokenFile), defaultSATokenPath)
 		tp = sharedCredential(params.BaseURL, identityLRN, tokenPath)
 	} else {
 		tp = staticToken(creds.Token)
@@ -320,7 +318,7 @@ func requireUnambiguousKeys(m map[string]any, kind string, keys ...string) error
 			}
 		}
 		if len(spellings) > 1 {
-			sort.Strings(spellings) // map order is random; keep the message stable
+			slices.Sort(spellings) // map order is random; keep the message stable
 			return fmt.Errorf("ambiguous '%s' %s: %s", key, kind, strings.Join(spellings, ", "))
 		}
 	}
@@ -414,9 +412,7 @@ type Provider struct {
 
 func New(clientFactory ClientFactory, trimTiers int) *Provider {
 	return &Provider{
-		baseProvider: baseProvider{
-			clientFactory: clientFactory,
-			trimTiers:     trimTiers,
-		},
+		clientFactory: clientFactory,
+		trimTiers:     trimTiers,
 	}
 }

@@ -110,7 +110,7 @@ func TestGetParametersAcceleratorDomainSourceLabel(t *testing.T) {
 
 func TestResolveComputeInstancesCachesNodesWhenInstancesAreSupplied(t *testing.T) {
 	client := k8sfake.NewSimpleClientset(
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-a"}},
+		&corev1.Node{Name: "node-a"},
 	)
 	eng := &NfdEngine{
 		client: client,
@@ -133,14 +133,13 @@ func TestResolveComputeInstancesCachesNodesWhenInstancesAreSupplied(t *testing.T
 
 func TestGenerateOutputCreatesNodeFeaturesAndGroups(t *testing.T) {
 	client := k8sfake.NewSimpleClientset(
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-a"}},
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{
+		&corev1.Node{Name: "node-a"},
+		&corev1.Node{
 			Name: "node-b",
 			Labels: map[string]string{
 				"example.com/accelerator-domain": "cluster.0",
-			},
-		}},
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-c"}},
+			}},
+		&corev1.Node{Name: "node-c"},
 	)
 	dynamicClient := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
 		runtime.NewScheme(),
@@ -191,13 +190,13 @@ func TestGenerateOutputCreatesNodeFeaturesAndGroups(t *testing.T) {
 	require.Equal(t, testNFDNamespace, groups.Items[0].GetNamespace())
 
 	leafGroup := findGroup(t, groups.Items, topologyTypeFabric+"0", "leaf-1")
-	require.Equal(t, []interface{}{"leaf-1"}, groupRuleValues(t, leafGroup, topologyTypeFabric+"0"))
+	require.Equal(t, []any{"leaf-1"}, groupRuleValues(t, leafGroup, topologyTypeFabric+"0"))
 	cliqueGroup := findGroup(t, groups.Items, topologyTypeAcceleratorDomain, "cluster.0")
 	require.Equal(t, "example.com/accelerator-domain", cliqueGroup.GetAnnotations()[annotationTopologyLabelKey])
-	require.Equal(t, []interface{}{"cluster.0"}, groupRuleValues(t, cliqueGroup, topologyTypeAcceleratorDomain))
+	require.Equal(t, []any{"cluster.0"}, groupRuleValues(t, cliqueGroup, topologyTypeAcceleratorDomain))
 	subDomainGroup := findGroup(t, groups.Items, topologyTypeAcceleratorSubDomain, "nvl-a.rack-1")
 	require.Equal(t, topology.KeyTopologyXclrSubDomain, subDomainGroup.GetAnnotations()[annotationTopologyLabelKey])
-	require.Equal(t, []interface{}{"nvl-a.rack-1"}, groupRuleValues(t, subDomainGroup, topologyTypeAcceleratorSubDomain))
+	require.Equal(t, []any{"nvl-a.rack-1"}, groupRuleValues(t, subDomainGroup, topologyTypeAcceleratorSubDomain))
 }
 
 func TestGenerateOutputCleansStaleObjects(t *testing.T) {
@@ -479,12 +478,11 @@ func TestBuildNFDObjectsUsesProviderAcceleratorDomainWhenSourceIsOmitted(t *test
 			topology.KeyTopologyXclrSubDomain: "provider-sub-domain-a",
 		},
 	}
-	nodes := &corev1.NodeList{Items: []corev1.Node{{ObjectMeta: metav1.ObjectMeta{
+	nodes := &corev1.NodeList{Items: []corev1.Node{{
 		Name: "node-a",
 		Labels: map[string]string{
 			"nvidia.com/gpu.clique": "legacy-clique-domain",
-		},
-	}}}}
+		}}}}
 
 	features, _, err := buildNFDObjects(
 		nodeLabels,
@@ -605,25 +603,25 @@ func attributeElements(t *testing.T, item unstructured.Unstructured, feature str
 	return elements
 }
 
-func groupRuleValues(t *testing.T, item unstructured.Unstructured, kind string) []interface{} {
+func groupRuleValues(t *testing.T, item unstructured.Unstructured, kind string) []any {
 	t.Helper()
-	spec, ok := item.Object["spec"].(map[string]interface{})
+	spec, ok := item.Object["spec"].(map[string]any)
 	require.True(t, ok)
-	rules, ok := spec["featureGroupRules"].([]interface{})
+	rules, ok := spec["featureGroupRules"].([]any)
 	require.True(t, ok)
 	require.NotEmpty(t, rules)
-	rule, ok := rules[0].(map[string]interface{})
+	rule, ok := rules[0].(map[string]any)
 	require.True(t, ok)
-	matchFeatures, ok := rule["matchFeatures"].([]interface{})
+	matchFeatures, ok := rule["matchFeatures"].([]any)
 	require.True(t, ok)
 	require.NotEmpty(t, matchFeatures)
-	matcher, ok := matchFeatures[0].(map[string]interface{})
+	matcher, ok := matchFeatures[0].(map[string]any)
 	require.True(t, ok)
-	matchExpressions, ok := matcher["matchExpressions"].(map[string]interface{})
+	matchExpressions, ok := matcher["matchExpressions"].(map[string]any)
 	require.True(t, ok)
-	expression, ok := matchExpressions[kind].(map[string]interface{})
+	expression, ok := matchExpressions[kind].(map[string]any)
 	require.True(t, ok)
-	values, ok := expression["value"].([]interface{})
+	values, ok := expression["value"].([]any)
 	require.True(t, ok)
 	return values
 }

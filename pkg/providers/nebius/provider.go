@@ -220,10 +220,8 @@ type Provider struct {
 
 func New(clientFactory ClientFactory, trimTiers int) *Provider {
 	return &Provider{
-		baseProvider: baseProvider{
-			clientFactory: clientFactory,
-			trimTiers:     trimTiers,
-		},
+		clientFactory: clientFactory,
+		trimTiers:     trimTiers,
 	}
 }
 

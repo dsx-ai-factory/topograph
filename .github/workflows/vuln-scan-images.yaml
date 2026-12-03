@@ -19,7 +19,7 @@
 # used, so the scan works before any image tag has been published.
 #
 # Both platforms are scanned because the runtime stage installs rdma-core with
-# apk, and the resolved package set can differ between architectures. Each
+# apt, and the resolved package set can differ between architectures. Each
 # platform builds natively on its own GitHub-hosted runner, so arm64 is not
 # emulated: under QEMU the Go compile alone took over 20 minutes.
 #
@@ -313,7 +313,7 @@ jobs:
 
       - name: Scan image
         id: scan
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           image: docker-archive:${{ runner.temp }}/topograph-${{ matrix.arch }}.tar
           # Pinned so results only change when the vulnerability database
@@ -331,7 +331,7 @@ jobs:
       # One category per platform: code scanning keys an analysis on its
       # category, so two uploads sharing one would replace each other.
       - name: Upload results to code scanning
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: ${{ steps.scan.outputs.sarif }}
           category: grype-linux-${{ matrix.arch }}

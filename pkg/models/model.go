@@ -20,9 +20,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/dsx-ai-factory/topograph/internal/cluset"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
@@ -250,10 +250,8 @@ func (m *Model) completeCapacityBlocks() error {
 				return fmt.Errorf("node %q belongs to more than one capacity block", name)
 			}
 			m.Nodes[name] = &Node{
-				Instance: topology.Instance{
-					ID:     name,
-					Labels: cloneStringMap(capacityBlock.Labels),
-				},
+				ID:          name,
+				Labels:      cloneStringMap(capacityBlock.Labels),
 				Annotations: cloneStringMap(capacityBlock.Annotations),
 			}
 		}
@@ -263,10 +261,8 @@ func (m *Model) completeCapacityBlocks() error {
 }
 
 func appendUnique(values []string, value string) []string {
-	for _, existing := range values {
-		if existing == value {
-			return values
-		}
+	if slices.Contains(values, value) {
+		return values
 	}
 	return append(values, value)
 }
@@ -312,11 +308,7 @@ func addInstanceRegion(regions map[string]map[string]string, labels map[string]s
 }
 
 func (m *Model) setInstances(regions map[string]map[string]string) {
-	regionNames := make([]string, 0, len(regions))
-	for region := range regions {
-		regionNames = append(regionNames, region)
-	}
-	sort.Strings(regionNames)
+	regionNames := slices.Sorted(maps.Keys(regions))
 
 	m.Instances = make([]topology.ComputeInstances, 0, len(regions))
 	for _, region := range regionNames {
@@ -345,9 +337,9 @@ func getNetworkLayers(sw *Switch, swmap map[string]*Switch) ([]string, map[strin
 		if !ok {
 			labels := map[string]string(nil)
 			annotations := map[string]string(nil)
-			for i := len(path) - 1; i >= 0; i-- {
-				labels = mergeMaps(labels, path[i].Labels)
-				annotations = mergeMaps(annotations, path[i].Annotations)
+			for _, p := range slices.Backward(path) {
+				labels = mergeMaps(labels, p.Labels)
+				annotations = mergeMaps(annotations, p.Annotations)
 			}
 			return layers, labels, annotations, nil
 		}

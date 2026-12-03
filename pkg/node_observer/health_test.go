@@ -70,10 +70,10 @@ func TestHealthCheckURL(t *testing.T) {
 }
 
 func TestWaitForTopographReady(t *testing.T) {
-	var hits int32
+	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Fail the first probe, then succeed, to exercise the retry loop.
-		if atomic.AddInt32(&hits, 1) < 2 {
+		if hits.Add(1) < 2 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -83,7 +83,7 @@ func TestWaitForTopographReady(t *testing.T) {
 
 	err := waitForTopograph(context.Background(), srv.URL+"/healthz", time.Millisecond, time.Minute)
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, atomic.LoadInt32(&hits), int32(2))
+	require.GreaterOrEqual(t, hits.Load(), int32(2))
 }
 
 func TestWaitForTopographTimeout(t *testing.T) {

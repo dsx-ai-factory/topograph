@@ -71,15 +71,14 @@ func TestGetNodesMetadataSources(t *testing.T) {
 		{"canonical sources can cross", &NodeMetadata{InstanceID: &MetadataSource{"annotation", topology.KeyNodeRegion}, Region: &MetadataSource{"annotation", topology.KeyNodeInstance}}, "default-region", "default-id"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{
+			node := &corev1.Node{
 				Name:   "worker",
 				Labels: map[string]string{"example.com/id": "label-id", "example.com/region": "label-region"},
 				Annotations: map[string]string{
 					topology.KeyNodeInstance: "default-id", topology.KeyNodeRegion: "default-region",
 					"example.com/id": " annotation-id ", "example.com/region": "annotation-region",
 					"example.com/empty": "", "example.com/whitespace": " \t ",
-				},
-			}}
+				}}
 			client := fake.NewClientset(node)
 			ctx := WithNodeMetadata(context.Background(), tc.metadata)
 			nodes, err := GetNodes(ctx, client, nil)
@@ -104,9 +103,9 @@ func TestGetNodesMetadataSources(t *testing.T) {
 }
 
 func TestGetNodesMetadataWithoutBroker(t *testing.T) {
-	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker", Labels: map[string]string{
+	node := &corev1.Node{Name: "worker", Labels: map[string]string{
 		"example.com/id": "id", "topology.kubernetes.io/region": "region",
-	}}}
+	}}
 	client := fake.NewClientset(node)
 	ctx := WithNodeMetadata(context.Background(), &NodeMetadata{
 		InstanceID: &MetadataSource{"label", "example.com/id"},
