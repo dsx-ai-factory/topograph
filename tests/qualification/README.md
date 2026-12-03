@@ -42,8 +42,7 @@ labels can appear.
 | `TOPOGRAPH_IMAGE_DIGEST` | no | `sha256:…` the running pods must match. Default: the value in `image.env`, only when neither of the two variables above is set |
 | `TOPOGRAPH_IMAGE_ENV_FILE` | no | Reads the image from this file instead of `image.env` |
 | `TOPOGRAPH_CHART_REPO` | no | Default `https://helm.ngc.nvidia.com/nvidia/topograph`. Must be a public repo: no credentials are passed to Helm |
-| `NGC_API_KEY` | no | nvcr.io image pull secret, created only for `nvcr.io/` images; the default `ghcr.io` image is public and needs none |
-| `TOPOGRAPH_VALUES_FILE` | no | Replaces `values.qualification-<provider>.yaml`, e.g. to add credentials for the API pod; must not set `image` or `imagePullSecrets` |
+| `TOPOGRAPH_VALUES_FILE` | no | Replaces `values.qualification-<provider>.yaml`, e.g. to add credentials for the API pod; must not set `image` |
 | `KUBE_CONTEXT` | no | Default: the kubeconfig's current context; every `kubectl` and `helm` call uses it |
 | `TOPOGRAPH_KEEP_NODE_ANNOTATIONS` | no | `true` keeps `topograph.run/instance` and `/region` during cleanup; set by `run-local-kind.sh` for KWOK nodes |
 | `CLOUD_PROVIDER` | no | Overrides detection from `spec.providerID` |
@@ -74,9 +73,10 @@ the running pods, so a tag that was moved to another image fails the run.
 ## Install and cleanup
 
 Installation goes through `scripts/install-topograph.sh`, the same script the
-kind tests and demos use; `run-qualification-test.sh` adds the image, and a pull
-secret when the image is on `nvcr.io` and `NGC_API_KEY` is set, to a copy of the
-values file and passes the chart repo and version.
+kind tests and demos use; `run-qualification-test.sh` adds the image to a copy of
+the values file and passes the chart repo and version. The image must be
+pullable without credentials, as the `ghcr.io` package is; the test creates no
+pull secret.
 
 Cleanup goes through `scripts/uninstall-topograph.sh` and then
 `scripts/reset-cluster.sh`, before installing (to remove anything an earlier run
@@ -161,8 +161,8 @@ Needs kind, kubectl, helm, jq, go and make, and docker for kind (and for `--loca
 export KUBE_CONTEXT=<context> ARTIFACTS=/tmp/topograph-junit
 mkdir -p "$ARTIFACTS" && tests/qualification/run-qualification-test.sh   # image from image.env
 
-# or another image, e.g. a release candidate from NGC (set NGC_API_KEY for the image pull secret):
-export TOPOGRAPH_CHART_VERSION=<x.y.z> TOPOGRAPH_IMAGE_REPO=nvcr.io/nvidia/topograph/topograph TOPOGRAPH_IMAGE_TAG=<tag> TOPOGRAPH_IMAGE_DIGEST=<sha256:…>
+# or another publicly pullable image:
+export TOPOGRAPH_CHART_VERSION=<x.y.z> TOPOGRAPH_IMAGE_REPO=<registry/repo> TOPOGRAPH_IMAGE_TAG=<tag> TOPOGRAPH_IMAGE_DIGEST=<sha256:…>
 ```
 
 ## Files

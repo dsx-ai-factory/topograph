@@ -14,7 +14,7 @@
 # limitations under the License.
 
 # Real-provider qualification on AWS. run-qualification-test.sh adds
-# image.repository, image.tag and imagePullSecrets. To give the API server its
+# image.repository and image.tag. To give the API server its
 # AWS identity (for example a ServiceAccount annotation), pass a copy of this
 # file with that added through TOPOGRAPH_VALUES_FILE.
 

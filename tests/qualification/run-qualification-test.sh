@@ -57,7 +57,6 @@ GPU_SELECTOR="${TOPOGRAPH_GPU_SELECTOR:-nvidia.com/gpu.present=true}"
 # true where topograph.run/instance and /region are inputs, not Topograph output (KWOK).
 KEEP_NODE_ANNOTATIONS="${TOPOGRAPH_KEEP_NODE_ANNOTATIONS:-false}"
 DIAG_DIR="${TOPOGRAPH_DIAG_DIR:-${CI_PROJECT_DIR:-$PWD}/artifacts/topograph}"
-PULL_SECRET="topograph-pull"
 # Label this script puts on the namespace it creates. The namespace is deleted
 # only when it carries the label, so a namespace that existed before is never removed.
 OWNER_LABEL="topograph.run/qualification-test"
@@ -173,11 +172,11 @@ record_nodes() {
 test_install() {
     [[ -n "$IMAGE_REPO" && -n "$IMAGE_TAG" ]] || fail "no image to test: set TOPOGRAPH_IMAGE_REPO and TOPOGRAPH_IMAGE_TAG, or fill in $IMAGE_ENV_FILE"
 
-    # install-topograph.sh takes one values file, so add the image and pull
-    # secret to a copy, as demos/tas-lab/setup/topograph.sh does.
+    # install-topograph.sh takes one values file, so add the image to a copy,
+    # as demos/tas-lab/setup/topograph.sh does.
     local values="$STATE_DIR/values.yaml"
-    if grep -Eq '^(image|imagePullSecrets):' "$VALUES_FILE"; then
-        fail "$VALUES_FILE must not set image or imagePullSecrets; run-qualification-test.sh adds them"
+    if grep -Eq '^image:' "$VALUES_FILE"; then
+        fail "$VALUES_FILE must not set image; run-qualification-test.sh adds it"
     fi
     cp "$VALUES_FILE" "$values"
     printf '\nimage:\n  repository: %s\n  tag: "%s"\n' "$IMAGE_REPO" "$IMAGE_TAG" >>"$values"
@@ -192,15 +191,6 @@ metadata:
   labels:
     ${OWNER_LABEL}: "true"
 NSEOF
-    if [[ -n "${NGC_API_KEY:-}" ]]; then
-        # A pull secret only for nvcr.io images; the ghcr.io package is public.
-        if [[ "$IMAGE_REPO" == nvcr.io/* ]]; then
-            kubectl --namespace "$NAMESPACE" create secret docker-registry "$PULL_SECRET" \
-                --docker-server=nvcr.io --docker-username="\$oauthtoken" \
-                --docker-password="$NGC_API_KEY" >/dev/null
-            printf 'imagePullSecrets:\n  - name: %s\n' "$PULL_SECRET" >>"$values"
-        fi
-    fi
 
     log "installing chart ${CHART_VERSION:-from this checkout} with image ${IMAGE_REPO}:${IMAGE_TAG}"
     TOPOGRAPH_TIMEOUT=10m TOPOGRAPH_CHART_REPO="$CHART_REPO" \
