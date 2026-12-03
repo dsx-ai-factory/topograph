@@ -78,6 +78,48 @@ func TestTreeYamlTopology(t *testing.T) {
 	require.Equal(t, expectedSkeleton, buf.String())
 }
 
+// TestTreeYamlTopologyNodesAndSwitchesOnOneSwitch verifies that a switch with
+// both compute nodes and child switches lists only switches in the
+// per-partition YAML. Slurm ignores the children of a switch that also lists
+// nodes, which leaves the switches below it unreachable.
+func TestTreeYamlTopologyNodesAndSwitchesOnOneSwitch(t *testing.T) {
+	expected := `- topology: topo1
+  cluster_default: true
+  tree:
+    switches:
+        - switch: nn-1
+          children: nn-2
+        - switch: nn-2
+          children: nn-3
+        - switch: nn-3
+          children: nn-4,nn-3-nodes
+        - switch: nn-3-nodes
+          nodes: n[1-2]
+        - switch: nn-4
+          nodes: n[3-4]
+`
+	cfg := &Config{
+		Topologies: map[string]*TopologySpec{
+			"topo1": {
+				Plugin:         topology.TopologyTree,
+				Nodes:          []string{"n[1-4]"},
+				ClusterDefault: true,
+			},
+		},
+	}
+	nt, err := NewNetworkTopology(mixedDepthGraph(false), cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, expected, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("n1", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "topo1:nn-1:nn-2:nn-3:nn-3-nodes", spec)
+}
+
 func TestBlockYamlTopology(t *testing.T) {
 	expected := `- topology: topo1
   cluster_default: true
