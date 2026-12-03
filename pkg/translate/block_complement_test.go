@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -179,7 +180,7 @@ func TestComplementKeepsSeparateAccelerators(t *testing.T) {
 func TestComplementExcessHostsPerAccelerator(t *testing.T) {
 	domains := topology.NewDomainMap()
 	nodes := make([]string, 0, 12)
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		name := fmt.Sprintf("Node%03d", 100+i)
 		nodes = append(nodes, name)
 		domains.AddHostInfo(&topology.HostInfo{
@@ -298,10 +299,10 @@ func TestDomainsForBlocksFilteredToPartitionNodes(t *testing.T) {
 func TestComplementMultiGroupRootExpansion6x16(t *testing.T) {
 	domains := topology.NewDomainMap()
 	blocks := make([]*blockInfo, 0, 6)
-	for d := 0; d < 6; d++ {
+	for d := range 6 {
 		domain := fmt.Sprintf("D%d", d)
 		var ns []string
-		for h := 0; h < 16; h++ {
+		for h := range 16 {
 			name := fmt.Sprintf("%s-n%02d", domain, h)
 			ns = append(ns, name)
 			domains.AddHostInfo(&topology.HostInfo{Domain: domain, HostName: name, InstanceID: name})
@@ -362,10 +363,10 @@ func TestComplementMultiGroupRootExpansion6x16(t *testing.T) {
 func TestComplementMultiGroupRootExpansion3x72(t *testing.T) {
 	domains := topology.NewDomainMap()
 	blocks := make([]*blockInfo, 0, 3)
-	for d := 0; d < 3; d++ {
+	for d := range 3 {
 		domain := fmt.Sprintf("D%d", d)
 		var ns []string
-		for h := 0; h < 72; h++ {
+		for h := range 72 {
 			name := fmt.Sprintf("%s-n%02d", domain, h)
 			ns = append(ns, name)
 			domains.AddHostInfo(&topology.HostInfo{Domain: domain, HostName: name, InstanceID: name})
@@ -438,12 +439,12 @@ func TestComplementMultiGroupRootExpansion3x72(t *testing.T) {
 func TestComplementMixedDomainSizesLCMPadding(t *testing.T) {
 	domains := topology.NewDomainMap()
 	var aNodes, bNodes []string
-	for i := 0; i < 64; i++ {
+	for i := range 64 {
 		name := fmt.Sprintf("a-n%02d", i)
 		aNodes = append(aNodes, name)
 		domains.AddHostInfo(&topology.HostInfo{Domain: "a", SubDomain: "a-rack", HostName: name, InstanceID: name})
 	}
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		name := fmt.Sprintf("b-n%02d", i)
 		bNodes = append(bNodes, name)
 		domains.AddHostInfo(&topology.HostInfo{Domain: "b", SubDomain: "b-rack", HostName: name, InstanceID: name})
@@ -500,12 +501,12 @@ func TestComplementMixedDomainSizesLCMPadding(t *testing.T) {
 func TestComplementSingleLevelMixedOversizedDomainsPreservesUniformSlots(t *testing.T) {
 	domains := topology.NewDomainMap()
 	var aNodes, bNodes []string
-	for i := 0; i < 64; i++ {
+	for i := range 64 {
 		name := fmt.Sprintf("a-n%02d", i)
 		aNodes = append(aNodes, name)
 		domains.AddHostInfo(&topology.HostInfo{Domain: "a", HostName: name, InstanceID: name})
 	}
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		name := fmt.Sprintf("b-n%02d", i)
 		bNodes = append(bNodes, name)
 		domains.AddHostInfo(&topology.HostInfo{Domain: "b", HostName: name, InstanceID: name})
@@ -564,12 +565,12 @@ func TestComplementSingleLevelMixedOversizedDomainsPreservesUniformSlots(t *test
 func TestComplementMixedLevelDomainsUseDualLevelSizing(t *testing.T) {
 	domains := topology.NewDomainMap()
 	var aNodes, bNodes []string
-	for i := 0; i < 64; i++ {
+	for i := range 64 {
 		name := fmt.Sprintf("a-n%02d", i)
 		aNodes = append(aNodes, name)
 		domains.AddHostInfo(&topology.HostInfo{Domain: "a", HostName: name, InstanceID: name})
 	}
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		name := fmt.Sprintf("b-n%02d", i)
 		bNodes = append(bNodes, name)
 		domains.AddHostInfo(&topology.HostInfo{Domain: "b", SubDomain: "b-rack", HostName: name, InstanceID: name})
@@ -790,12 +791,12 @@ func TestGetBlockTopologyUnitSingleBlockSize(t *testing.T) {
 // block007-016 empty root padding.
 func TestComplementUnequalDomainSubDomainCounts(t *testing.T) {
 	domains := topology.NewDomainMap()
-	for sd := 0; sd < 4; sd++ {
-		for h := 0; h < 9; h++ {
+	for sd := range 4 {
+		for h := range 9 {
 			domains.AddHostInfo(&topology.HostInfo{Domain: "a", SubDomain: fmt.Sprintf("a.sd%d", sd), HostName: fmt.Sprintf("a-sd%d-h%d", sd, h)})
 		}
 	}
-	for h := 0; h < 36; h++ {
+	for h := range 36 {
 		// Zero-padded so alphabetical sort matches numeric order (b-h00 < b-h09 < b-h10).
 		domains.AddHostInfo(&topology.HostInfo{Domain: "b", SubDomain: "b.sd0", HostName: fmt.Sprintf("b-h%02d", h)})
 	}
@@ -926,8 +927,8 @@ func TestComplementOverflowRoundedToAggregateBoundary(t *testing.T) {
 //   - Root: 4 blocks × 8 = 32 nodes = rootDesired → no padding
 func TestComplementSmallSubDomainsRecursePerChild(t *testing.T) {
 	domains := topology.NewDomainMap()
-	for sd := 0; sd < 4; sd++ {
-		for h := 0; h < 3; h++ {
+	for sd := range 4 {
+		for h := range 3 {
 			domains.AddHostInfo(&topology.HostInfo{
 				Domain:    "d",
 				SubDomain: fmt.Sprintf("d.sd%d", sd),
@@ -1019,7 +1020,7 @@ func TestComplementOddSubDomainCount(t *testing.T) {
 func TestComplementFormatterProducesPerSubDomainBlocks(t *testing.T) {
 	domains := topology.NewDomainMap()
 	for _, rack := range []string{"r1", "r2", "r3", "r4"} {
-		for h := 0; h < 2; h++ {
+		for h := range 2 {
 			name := fmt.Sprintf("%s-h%d", rack, h)
 			domains.AddHostInfo(&topology.HostInfo{
 				Domain:     "d",
@@ -1067,7 +1068,7 @@ func TestComplementFormatterProducesPerSubDomainBlocks(t *testing.T) {
 // (lastBlockSize=2 < maxSiblingNodes=5) → 3 blocks.
 func TestComplementSingleLevelOversizedDomain(t *testing.T) {
 	domains := topology.NewDomainMap()
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		domains.AddHostInfo(&topology.HostInfo{
 			Domain:   "d",
 			HostName: fmt.Sprintf("h%d", i),
@@ -1258,7 +1259,7 @@ func TestComplementSubDomainGranularityWithoutBlockSizes(t *testing.T) {
 		domains.AddHostInfo(&topology.HostInfo{Domain: domain, SubDomain: subB, HostName: name, InstanceID: name})
 	}
 
-	allNodes := append(append([]string(nil), nodesA...), nodesB...)
+	allNodes := slices.Concat(nodesA, nodesB)
 	nt := &NetworkTopology{
 		config:  &Config{}, // BlockSizes intentionally unset — must be inferred from sub-domain structure
 		domains: domains,

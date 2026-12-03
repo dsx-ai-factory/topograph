@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -84,7 +85,7 @@ func NewStatusInformer(ctx context.Context, client kubernetes.Interface, trigger
 	}
 
 	if trigger != nil && (len(trigger.NodeSelector) != 0 || len(trigger.NodeLabels) != 0 || trigger.NodeReadiness) {
-		statusInformer.nodeLabels = append([]string(nil), trigger.NodeLabels...)
+		statusInformer.nodeLabels = slices.Clone(trigger.NodeLabels)
 		statusInformer.nodeReadiness = trigger.NodeReadiness
 		listOptionsFunc := func(options *metav1.ListOptions) {
 			options.LabelSelector = labels.Set(trigger.NodeSelector).AsSelector().String()

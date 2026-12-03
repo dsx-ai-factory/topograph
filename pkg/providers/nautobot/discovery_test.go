@@ -109,8 +109,7 @@ func TestDiscoverConnectedSwitches(t *testing.T) {
 	})
 	defer server.Close()
 	p := loadProvider(t, server.URL)
-	pageSize := 2
-	devices, err := p.discover(context.Background(), &pageSize)
+	devices, err := p.discover(context.Background(), new(2))
 	require.Nil(t, err)
 	ids := []string{}
 	for _, d := range devices {
@@ -133,8 +132,7 @@ func TestPaginationPartialFinalPage(t *testing.T) {
 		require.Nil(t, ids, "collect every initial page before expanding switch peers")
 	})
 	defer server.Close()
-	pageSize := 4
-	graph, err := loadProvider(t, server.URL).GenerateTopologyConfig(context.Background(), &pageSize, requestedNodes("node-a", "node-c"))
+	graph, err := loadProvider(t, server.URL).GenerateTopologyConfig(context.Background(), new(4), requestedNodes("node-a", "node-c"))
 	require.Nil(t, err)
 	require.Equal(t, []string{"leaf-a", "spine-a", "core"}, graph.Instances["node-a"].NetworkLayers)
 	require.Equal(t, []string{"leaf-b", "spine-a", "core"}, graph.Instances["node-c"].NetworkLayers)
@@ -190,8 +188,7 @@ func TestPaginationRejectsIncompleteInventory(t *testing.T) {
 				_, _ = w.Write([]byte(tc.body))
 			}))
 			defer server.Close()
-			pageSize := 2
-			graph, err := loadProvider(t, server.URL).GenerateTopologyConfig(context.Background(), &pageSize, nil)
+			graph, err := loadProvider(t, server.URL).GenerateTopologyConfig(context.Background(), new(2), nil)
 			require.Nil(t, graph)
 			require.NotNil(t, err)
 			require.Equal(t, http.StatusBadGateway, err.Code())
@@ -221,8 +218,7 @@ func TestPaginationSkipsInvalidIdentities(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	pageSize := 2
-	devices, err := loadProvider(t, server.URL).discover(context.Background(), &pageSize)
+	devices, err := loadProvider(t, server.URL).discover(context.Background(), new(2))
 	require.Nil(t, err)
 	ids := make([]string, 0, len(devices))
 	for _, d := range devices {
@@ -250,8 +246,7 @@ func TestPaginationContinuesAfterOversizedPage(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"devices":[{"id":"d","name":"d","role":{"name":"Switch"}}]}}`))
 	}))
 	defer server.Close()
-	pageSize := 2
-	devices, err := loadProvider(t, server.URL).discover(context.Background(), &pageSize)
+	devices, err := loadProvider(t, server.URL).discover(context.Background(), new(2))
 	require.Nil(t, err)
 	ids := make([]string, 0, len(devices))
 	for _, d := range devices {
@@ -403,8 +398,7 @@ func TestSwitchFirstExpansionBatches(t *testing.T) {
 	})
 	require.Nil(t, loadErr)
 	p := prv.(*Provider)
-	pageSize := 1
-	graph, err := p.GenerateTopologyConfig(context.Background(), &pageSize, requestedNodes("serial-a"))
+	graph, err := p.GenerateTopologyConfig(context.Background(), new(1), requestedNodes("serial-a"))
 	require.Nil(t, err)
 	require.Equal(t, []string{"leaf-a", "spine-a", "core"}, graph.Instances["serial-a"].NetworkLayers)
 	mu.Lock()

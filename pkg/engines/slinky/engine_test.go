@@ -153,13 +153,11 @@ func TestGetParameters(t *testing.T) {
 				topology.KeyTopoConfigmapName: "name",
 			},
 			ret: &Params{
-				BaseParams: slurm.BaseParams{
-					Plugin:     topology.TopologyBlock,
-					BlockSizes: []int{16},
-					BlockName: &translate.BlockNameConfig{
-						NodeNameRegexp: `^([^-]+)-`,
-						Format:         `${1}`,
-					},
+				Plugin:     topology.TopologyBlock,
+				BlockSizes: []int{16},
+				BlockName: &translate.BlockNameConfig{
+					NodeNameRegexp: `^([^-]+)-`,
+					Format:         `${1}`,
 				},
 				Namespace:     "namespace",
 				PodSelector:   labelSelector,
@@ -268,12 +266,12 @@ func TestGetParameters(t *testing.T) {
 }
 
 func TestGetComputeInstances(t *testing.T) {
-	nodeErr1 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "err1"}}
-	nodeErr2 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "err2", Annotations: map[string]string{topology.KeyNodeInstance: "instance"}}}
-	node1 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "host1", Annotations: map[string]string{topology.KeyNodeInstance: "i1", topology.KeyNodeRegion: "r1"}}}
-	node2 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "host2", Annotations: map[string]string{topology.KeyNodeInstance: "i2", topology.KeyNodeRegion: "r1"}}}
-	node3 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "host3", Annotations: map[string]string{topology.KeyNodeInstance: "i3", topology.KeyNodeRegion: "r2"}}}
-	nodeNone := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "none"}}
+	nodeErr1 := corev1.Node{Name: "err1"}
+	nodeErr2 := corev1.Node{Name: "err2", Annotations: map[string]string{topology.KeyNodeInstance: "instance"}}
+	node1 := corev1.Node{Name: "host1", Annotations: map[string]string{topology.KeyNodeInstance: "i1", topology.KeyNodeRegion: "r1"}}
+	node2 := corev1.Node{Name: "host2", Annotations: map[string]string{topology.KeyNodeInstance: "i2", topology.KeyNodeRegion: "r1"}}
+	node3 := corev1.Node{Name: "host3", Annotations: map[string]string{topology.KeyNodeInstance: "i3", topology.KeyNodeRegion: "r2"}}
+	nodeNone := corev1.Node{Name: "none"}
 	nodeMap := map[string]string{"host1": "node1", "host2": "node2", "host3": "node3", "err1": "node1", "err2": "node2"}
 
 	testCases := []struct {
@@ -333,16 +331,12 @@ func TestGetComputeInstances(t *testing.T) {
 
 func TestResolveComputeInstancesCachesClusterNodesWhenOutputNeedsThem(t *testing.T) {
 	const namespace = "slurm"
-	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{
-		Name: "k8s-node",
-	}}
+	node := &corev1.Node{Name: "k8s-node"}
 	pod := &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "slurmd",
-			Namespace: namespace,
-			Labels:    map[string]string{topology.KeySlurmNodeName: "slurm-node"},
-		},
-		Spec: corev1.PodSpec{NodeName: node.Name},
+		Name:      "slurmd",
+		Namespace: namespace,
+		Labels:    map[string]string{topology.KeySlurmNodeName: "slurm-node"},
+		Spec:      corev1.PodSpec{NodeName: node.Name},
 		Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{
 			Type:   corev1.PodReady,
 			Status: corev1.ConditionTrue,
@@ -408,32 +402,24 @@ func TestWithLabelBackedDomains(t *testing.T) {
 
 	nodes := []*corev1.Node{
 		{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        "k8s-node-0",
-				Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-a"},
-				Annotations: map[string]string{topology.KeyNodeInstance: "instance-0"},
-			},
+			Name:        "k8s-node-0",
+			Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-a"},
+			Annotations: map[string]string{topology.KeyNodeInstance: "instance-0"},
 		},
 		{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        "k8s-node-1",
-				Labels:      map[string]string{testAcceleratorDomainSourceLabel: " clique-b "},
-				Annotations: map[string]string{topology.KeyNodeInstance: "instance-1"},
-			},
+			Name:        "k8s-node-1",
+			Labels:      map[string]string{testAcceleratorDomainSourceLabel: " clique-b "},
+			Annotations: map[string]string{topology.KeyNodeInstance: "instance-1"},
 		},
 		{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        "k8s-node-no-instance",
-				Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-c"},
-				Annotations: map[string]string{},
-			},
+			Name:        "k8s-node-no-instance",
+			Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-c"},
+			Annotations: map[string]string{},
 		},
 		{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        "k8s-node-no-pod",
-				Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-d"},
-				Annotations: map[string]string{topology.KeyNodeInstance: "instance-3"},
-			},
+			Name:        "k8s-node-no-pod",
+			Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-d"},
+			Annotations: map[string]string{topology.KeyNodeInstance: "instance-3"},
 		},
 	}
 	for _, node := range nodes {
@@ -483,10 +469,8 @@ func TestWithLabelBackedDomainsNoMatchingNodes(t *testing.T) {
 	client := fake.NewSimpleClientset()
 
 	_, err := client.CoreV1().Nodes().Create(ctx, &corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        "k8s-node-0",
-			Annotations: map[string]string{topology.KeyNodeInstance: "instance-0"},
-		},
+		Name:        "k8s-node-0",
+		Annotations: map[string]string{topology.KeyNodeInstance: "instance-0"},
 	}, metav1.CreateOptions{})
 	require.NoError(t, err)
 
@@ -538,11 +522,9 @@ func TestWithLabelBackedDomainsMissingBrokerAnnotation(t *testing.T) {
 	} {
 		nodeName := fmt.Sprintf("k8s-node-%d", index)
 		_, err := client.CoreV1().Nodes().Create(ctx, &corev1.Node{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        nodeName,
-				Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-a"},
-				Annotations: annotations,
-			},
+			Name:        nodeName,
+			Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-a"},
+			Annotations: annotations,
 		}, metav1.CreateOptions{})
 		require.NoError(t, err)
 
@@ -574,18 +556,14 @@ func TestGenerateOutputUsesConfiguredAcceleratorDomainSource(t *testing.T) {
 
 	for _, node := range []*corev1.Node{
 		{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        "k8s-node-0",
-				Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-a"},
-				Annotations: map[string]string{topology.KeyNodeInstance: "instance-0"},
-			},
+			Name:        "k8s-node-0",
+			Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-a"},
+			Annotations: map[string]string{topology.KeyNodeInstance: "instance-0"},
 		},
 		{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        "k8s-node-1",
-				Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-b"},
-				Annotations: map[string]string{topology.KeyNodeInstance: "instance-1"},
-			},
+			Name:        "k8s-node-1",
+			Labels:      map[string]string{testAcceleratorDomainSourceLabel: "clique-b"},
+			Annotations: map[string]string{topology.KeyNodeInstance: "instance-1"},
 		},
 	} {
 		_, err := client.CoreV1().Nodes().Create(ctx, node, metav1.CreateOptions{})
@@ -617,10 +595,8 @@ func TestGenerateOutputUsesConfiguredAcceleratorDomainSource(t *testing.T) {
 	eng := &SlinkyEngine{
 		client: client,
 		params: &Params{
-			BaseParams: slurm.BaseParams{
-				Plugin:     topology.TopologyBlock,
-				BlockSizes: []int{1},
-			},
+			Plugin:                       topology.TopologyBlock,
+			BlockSizes:                   []int{1},
 			Namespace:                    "test-ns",
 			ConfigMapName:                "slurm-config",
 			ConfigPath:                   "topology.conf",
@@ -658,10 +634,8 @@ func TestGenerateOutputUsesProviderDomainsWhenSourceIsOmitted(t *testing.T) {
 	eng := &SlinkyEngine{
 		client: client,
 		params: &Params{
-			BaseParams: slurm.BaseParams{
-				Plugin:     topology.TopologyBlock,
-				BlockSizes: []int{1},
-			},
+			Plugin:        topology.TopologyBlock,
+			BlockSizes:    []int{1},
 			Namespace:     "test-ns",
 			ConfigMapName: "slurm-config",
 			ConfigPath:    "topology.conf",
@@ -761,13 +735,11 @@ func TestUsesBlockTopology(t *testing.T) {
 
 func makeReadySlurmdPod(name, nodeName, slurmName string) *corev1.Pod {
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "test-ns",
-			Labels: map[string]string{
-				"app":                     "slinky",
-				topology.KeySlurmNodeName: slurmName,
-			},
+		Name:      name,
+		Namespace: "test-ns",
+		Labels: map[string]string{
+			"app":                     "slinky",
+			topology.KeySlurmNodeName: slurmName,
 		},
 		Spec: corev1.PodSpec{
 			NodeName: nodeName,
@@ -796,16 +768,16 @@ func TestResolveSlurmNodeName(t *testing.T) {
 		{
 			name: "label takes precedence over hostname",
 			pod: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{topology.KeySlurmNodeName: "slurm-node-1"}},
-				Spec:       corev1.PodSpec{Hostname: "host-1"},
+				Labels: map[string]string{topology.KeySlurmNodeName: "slurm-node-1"},
+				Spec:   corev1.PodSpec{Hostname: "host-1"},
 			},
 			want: "slurm-node-1",
 		},
 		{
 			name: "present but empty label yields empty, no hostname fallback",
 			pod: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{topology.KeySlurmNodeName: ""}},
-				Spec:       corev1.PodSpec{Hostname: "host-1"},
+				Labels: map[string]string{topology.KeySlurmNodeName: ""},
+				Spec:   corev1.PodSpec{Hostname: "host-1"},
 			},
 			want: "",
 		},
@@ -845,9 +817,9 @@ func TestGetClusterNodes(t *testing.T) {
 			status.Conditions = readyCond
 		}
 		return &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Labels: labels},
-			Spec:       corev1.PodSpec{NodeName: nodeName, Hostname: hostname},
-			Status:     status,
+			Name: name, Namespace: namespace, Labels: labels,
+			Spec:   corev1.PodSpec{NodeName: nodeName, Hostname: hostname},
+			Status: status,
 		}
 	}
 
@@ -908,9 +880,7 @@ func TestConfigMapAnnotationsAndMetadata(t *testing.T) {
 		{
 			name: "with plugin only",
 			params: &Params{Namespace: "test-namespace",
-				BaseParams: slurm.BaseParams{
-					Plugin: topology.TopologyBlock,
-				},
+				Plugin:        topology.TopologyBlock,
 				PodSelector:   labelSelector,
 				ConfigPath:    "topology.conf",
 				ConfigMapName: "slurm-topology",
@@ -920,9 +890,7 @@ func TestConfigMapAnnotationsAndMetadata(t *testing.T) {
 		{
 			name: "with block sizes only",
 			params: &Params{
-				BaseParams: slurm.BaseParams{
-					BlockSizes: []int{8, 16, 32},
-				},
+				BlockSizes:    []int{8, 16, 32},
 				Namespace:     "test-namespace",
 				PodSelector:   labelSelector,
 				ConfigPath:    "topology.conf",
@@ -933,10 +901,8 @@ func TestConfigMapAnnotationsAndMetadata(t *testing.T) {
 		{
 			name: "with plugin and block sizes",
 			params: &Params{
-				BaseParams: slurm.BaseParams{
-					Plugin:     topology.TopologyBlock,
-					BlockSizes: []int{8, 16, 32},
-				},
+				Plugin:        topology.TopologyBlock,
+				BlockSizes:    []int{8, 16, 32},
 				Namespace:     "test-namespace",
 				PodSelector:   labelSelector,
 				ConfigPath:    "topology.conf",
@@ -1082,10 +1048,8 @@ func slurmTopologiesForDynamicTest(plugins []string) map[string]*Topology {
 	for i, plugin := range plugins {
 		key := fmt.Sprintf("topo-%d", i)
 		out[key] = &Topology{
-			Topology: slurm.Topology{
-				Plugin:    plugin,
-				Partition: key,
-			},
+			Plugin:      plugin,
+			Partition:   key,
 			PodSelector: metav1.LabelSelector{MatchLabels: map[string]string{"app": "slinky"}},
 		}
 	}
@@ -1099,12 +1063,10 @@ func TestGetPartitionNodes(t *testing.T) {
 	// ExecInPod and exercises the no-running-pods path deterministically.
 	pendingControllerClient := func() *fake.Clientset {
 		return fake.NewSimpleClientset(&corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "slurm-controller-0",
-				Namespace: namespace,
-				Labels:    map[string]string{slurmComponentLabelKey: slurmComponentController},
-			},
-			Status: corev1.PodStatus{Phase: corev1.PodPending},
+			Name:      "slurm-controller-0",
+			Namespace: namespace,
+			Labels:    map[string]string{slurmComponentLabelKey: slurmComponentController},
+			Status:    corev1.PodStatus{Phase: corev1.PodPending},
 		})
 	}
 
@@ -1165,12 +1127,10 @@ func TestGetPartitionNodes(t *testing.T) {
 // runningComponentPod builds a Running pod labeled for the given Slurm component.
 func runningComponentPod(name, namespace, component string) *corev1.Pod {
 	return &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: namespace,
-			Labels:    map[string]string{slurmComponentLabelKey: component},
-		},
-		Status: corev1.PodStatus{Phase: corev1.PodRunning},
+		Name:      name,
+		Namespace: namespace,
+		Labels:    map[string]string{slurmComponentLabelKey: component},
+		Status:    corev1.PodStatus{Phase: corev1.PodRunning},
 	}
 }
 
@@ -1266,9 +1226,7 @@ func TestGenerateDynamicNodesOutput(t *testing.T) {
 		for i, slurmName := range slurmNames {
 			// Add nodes
 			node1 := &corev1.Node{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: fmt.Sprintf("k8s-node-%d", i),
-				},
+				Name:   fmt.Sprintf("k8s-node-%d", i),
 				Spec:   corev1.NodeSpec{},
 				Status: corev1.NodeStatus{},
 			}
@@ -1277,13 +1235,11 @@ func TestGenerateDynamicNodesOutput(t *testing.T) {
 
 			// Add pods
 			pod1 := &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      fmt.Sprintf("k8s-pod-%d", i),
-					Namespace: "test-ns",
-					Labels: map[string]string{
-						"app":             "slinky",
-						"slurm.node.name": slurmName,
-					},
+				Name:      fmt.Sprintf("k8s-pod-%d", i),
+				Namespace: "test-ns",
+				Labels: map[string]string{
+					"app":             "slinky",
+					"slurm.node.name": slurmName,
 				},
 				Spec: corev1.PodSpec{
 					NodeName: fmt.Sprintf("k8s-node-%d", i),
@@ -1308,10 +1264,8 @@ func TestGenerateDynamicNodesOutput(t *testing.T) {
 		// Add config map
 		if createConfigMap {
 			cm := &corev1.ConfigMap{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "slurm-config",
-					Namespace: "test-ns",
-				},
+				Name:      "slurm-config",
+				Namespace: "test-ns",
 				Data: map[string]string{
 					"topology.yaml": "existing: topology",
 				},
@@ -1564,15 +1518,13 @@ func TestGenerateDynamicNodesOutputSkeletonOnlyComposesWithTrimTiers(t *testing.
 	}}, 1, false)
 
 	client := fake.NewSimpleClientset(
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "k8s-node-0"}},
+		&corev1.Node{Name: "k8s-node-0"},
 		&corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "k8s-pod-0",
-				Namespace: "test-ns",
-				Labels: map[string]string{
-					"app":                     "slinky",
-					topology.KeySlurmNodeName: "node0",
-				},
+			Name:      "k8s-pod-0",
+			Namespace: "test-ns",
+			Labels: map[string]string{
+				"app":                     "slinky",
+				topology.KeySlurmNodeName: "node0",
 			},
 			Spec: corev1.PodSpec{
 				NodeName:   "k8s-node-0",
@@ -1583,7 +1535,7 @@ func TestGenerateDynamicNodesOutputSkeletonOnlyComposesWithTrimTiers(t *testing.
 				Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}},
 			},
 		},
-		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "slurm-config", Namespace: "test-ns"}},
+		&corev1.ConfigMap{Name: "slurm-config", Namespace: "test-ns"},
 	)
 
 	slinkyPodSel := metav1.LabelSelector{MatchLabels: map[string]string{"app": "slinky"}}
@@ -1633,13 +1585,11 @@ func TestResolveTopologies(t *testing.T) {
 			status = corev1.ConditionFalse
 		}
 		return &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      name,
-				Namespace: "test-ns",
-				Labels: map[string]string{
-					"partition":               partition,
-					topology.KeySlurmNodeName: slurmName,
-				},
+			Name:      name,
+			Namespace: "test-ns",
+			Labels: map[string]string{
+				"partition":               partition,
+				topology.KeySlurmNodeName: slurmName,
 			},
 			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "c", Image: "i"}}},
 			Status: corev1.PodStatus{

@@ -183,7 +183,14 @@ fi
   --gpus "${GPUS}" \
   --gpu-resource-name "${GPU_RESOURCE_NAME}"
 
-if "${KIND}" get clusters 2>/dev/null | grep -Fxq "${CLUSTER}"; then
+# A failed query is not proof that the cluster is absent: stop rather than try
+# to create a cluster that may already exist.
+if ! EXISTING_CLUSTERS="$("${KIND}" get clusters 2>/dev/null)"; then
+  echo "'${KIND} get clusters' failed; cannot tell whether kind cluster ${CLUSTER} exists" >&2
+  exit 1
+fi
+
+if grep -Fxq "${CLUSTER}" <<<"${EXISTING_CLUSTERS}"; then
   echo "Reusing kind cluster ${CLUSTER}"
 else
   create_args=(create cluster --name "${CLUSTER}" --wait "${WAIT}")

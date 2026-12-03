@@ -175,7 +175,7 @@ func decodeCredentials(creds map[string]any) (*credentialsConfig, error) {
 
 func NewAPI(clientFactory ClientFactory, trimTiers int) *apiProvider {
 	return &apiProvider{
-		baseProvider:  baseProvider{trimTiers: trimTiers},
+		trimTiers:     trimTiers,
 		clientFactory: clientFactory,
 	}
 }

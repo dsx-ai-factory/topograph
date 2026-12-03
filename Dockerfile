@@ -15,19 +15,37 @@
 
 # Base images are pinned by digest; Dependabot's docker ecosystem
 # (.github/dependabot.yml) keeps the tag and digest pairs current.
-FROM golang:1.27.4@sha256:5e8afd493a7124a8586e134d9b532731161d4b9becf9dee5a5956b107426f93d AS builder
+FROM golang:1.27.4@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS builder
 
 WORKDIR /go/src/github.com/dsx-ai-factory/topograph
 COPY . .
 
 ARG TARGETOS
 ARG TARGETARCH
+# Version to stamp into the binaries, resolved on the host by make image-build
+# and make docker-buildx. When it is empty or unknown, make resolves the version
+# from the git metadata in the build context instead.
+ARG GIT_REF
 
-RUN make build-${TARGETOS}-${TARGETARCH}
+RUN if [ -n "${GIT_REF}" ] && [ "${GIT_REF}" != unknown ]; then \
+      make GIT_REF="${GIT_REF}" build-${TARGETOS}-${TARGETARCH}; \
+    else \
+      unset GIT_REF; make build-${TARGETOS}-${TARGETARCH}; \
+    fi
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
 
-RUN apk add --no-cache rdma-core
+# wget serves the helm test probes. Ubuntu splits the InfiniBand utilities out
+# of rdma-core.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates \
+        wget \
+        rdma-core \
+        ibverbs-utils \
+        infiniband-diags \
+    && command -v ibnetdiscover \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /go/src/github.com/dsx-ai-factory/topograph/bin/* /usr/local/bin/
 

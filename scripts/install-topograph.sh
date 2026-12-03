@@ -15,6 +15,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# Installs or upgrades Topograph with one values file. With a version, the
+# chart comes from TOPOGRAPH_CHART_REPO (default: the public NGC repo); without
+# one, from charts/topograph in this checkout.
+#
+# Environment: KUBE_CONTEXT, TOPOGRAPH_RELEASE, TOPOGRAPH_NAMESPACE,
+# TOPOGRAPH_TIMEOUT, TOPOGRAPH_CHART_REPO. The chart repo must be public: the
+# script passes no credentials.
+
 set -euo pipefail
 
 if (( $# < 1 || $# > 2 )); then
@@ -40,11 +48,11 @@ kube_context="${KUBE_CONTEXT:-kind-topograph}"
 release="${TOPOGRAPH_RELEASE:-topograph}"
 namespace="${TOPOGRAPH_NAMESPACE:-topograph}"
 timeout="${TOPOGRAPH_TIMEOUT:-5m}"
+chart_repo="${TOPOGRAPH_CHART_REPO:-https://helm.ngc.nvidia.com/nvidia/topograph}"
 
 helm_command=(helm upgrade --install "$release")
 if [[ -n "$version" ]]; then
-    helm_command+=(topograph
-        --repo https://helm.ngc.nvidia.com/nvidia/topograph --version "$version")
+    helm_command+=(topograph --repo "$chart_repo" --version "$version")
 else
     helm_command+=("$repo_root/charts/topograph")
 fi

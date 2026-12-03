@@ -63,8 +63,8 @@ func TestSimulation(t *testing.T) {
 		cis, err := sim.GetComputeInstances(context.Background())
 		require.Nil(t, err)
 		require.Len(t, topology.GetNodeNameList(cis), 5)
-		size := 2 // Five records produce a partial final page.
-		graph, err := p.GenerateTopologyConfig(context.Background(), &size, cis)
+		// A page size of two leaves the five records with a partial final page.
+		graph, err := p.GenerateTopologyConfig(context.Background(), new(2), cis)
 		require.Nil(t, err)
 		require.Len(t, graph.Instances, 5)
 		require.Nil(t, graph.Domains) // Firebird has no accelerator discovery.

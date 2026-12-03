@@ -20,7 +20,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/agrea/ptr"
 	"github.com/oracle/oci-go-sdk/v65/core"
 	"github.com/stretchr/testify/require"
 
@@ -165,7 +164,7 @@ SwitchName=switch.1.2 Nodes=node[21-22]
 					Instances: map[string]string{"n11": "node11", "n12": "node12", "n21": "node21", "n22": "node22", "n31": "node31"},
 				},
 			},
-			pageSize: ptr.Int(3),
+			pageSize: new(3),
 			params:   map[string]any{"plugin": "topology/block"},
 			topology: `# block001=nvl1
 BlockName=block001 Nodes=node[11-12]
@@ -242,7 +241,7 @@ func TestSimClientGetComputeHostRackAdditionalData(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.rack, func(t *testing.T) {
 			resp, err := client.GetComputeHost(context.Background(), core.GetComputeHostRequest{
-				ComputeHostId: ptr.String(tc.instanceID),
+				ComputeHostId: new(tc.instanceID),
 			})
 			require.NoError(t, err)
 			require.Equal(t, map[string]any{
@@ -261,11 +260,11 @@ func TestSimClientGetComputeHostRackAdditionalData(t *testing.T) {
 
 func TestConvertComputeHostNoRack(t *testing.T) {
 	host := core.ComputeHost{
-		InstanceId:        ptr.String("srv-norack"),
-		LocalBlockId:      ptr.String("local-1"),
-		NetworkBlockId:    ptr.String("net-1"),
-		HpcIslandId:       ptr.String("island-1"),
-		GpuMemoryFabricId: ptr.String("nvl-1"),
+		InstanceId:        new("srv-norack"),
+		LocalBlockId:      new("local-1"),
+		NetworkBlockId:    new("net-1"),
+		HpcIslandId:       new("island-1"),
+		GpuMemoryFabricId: new("nvl-1"),
 		// AdditionalData intentionally omitted — no rack metadata
 	}
 	instanceTopology, err := convertComputeHost(&host)

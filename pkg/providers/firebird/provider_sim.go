@@ -18,9 +18,9 @@ package firebird
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
-	"sort"
 	"strconv"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
@@ -62,11 +62,7 @@ func LoaderSim(_ context.Context, cfg providers.Config) (providers.Provider, *ht
 	if err != nil {
 		return nil, httperr.NewError(http.StatusBadRequest, fmt.Sprintf("failed to load model file: %v", err))
 	}
-	names := make([]string, 0, len(model.Nodes))
-	for name := range model.Nodes {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(model.Nodes))
 	nodes := make([]Node, 0, len(names))
 	for _, name := range names {
 		node := model.Nodes[name]
