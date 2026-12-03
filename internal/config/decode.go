@@ -29,10 +29,10 @@ import (
 var validate = validator.New()
 
 var (
-	typeDuration      = reflect.TypeOf(time.Duration(5))             // nolint: gochecknoglobals
-	typeTime          = reflect.TypeOf(time.Time{})                  // nolint: gochecknoglobals
-	typeStringDecoder = reflect.TypeOf((*StringDecoder)(nil)).Elem() // nolint: gochecknoglobals
-	typeFromStringer  = reflect.TypeOf((*FromStringer)(nil)).Elem()  // nolint: gochecknoglobals
+	typeDuration      = reflect.TypeFor[time.Duration]() // nolint: gochecknoglobals
+	typeTime          = reflect.TypeFor[time.Time]()     // nolint: gochecknoglobals
+	typeStringDecoder = reflect.TypeFor[StringDecoder]() // nolint: gochecknoglobals
+	typeFromStringer  = reflect.TypeFor[FromStringer]()  // nolint: gochecknoglobals
 )
 
 // StringDecoder is used as a way for custom types (or alias types) to

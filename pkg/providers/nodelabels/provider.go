@@ -19,6 +19,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -113,7 +114,7 @@ func switchID(values []string, nodeIDs map[string]string) string {
 	prefix := strings.TrimRight(values[0][:min(len(values[0]), 23)], "-_.")
 	path := strings.Join(values, "/")
 	for salt := 0; ; salt++ {
-		digest := sha256.Sum256([]byte(fmt.Sprintf("%s#%d", path, salt)))
+		digest := sha256.Sum256(fmt.Appendf(nil, "%s#%d", path, salt))
 		id := fmt.Sprintf("switch_%s-%x", prefix, digest[:16])
 		if _, reserved := nodeIDs[id]; !reserved {
 			return id
@@ -179,9 +180,7 @@ func (p *Provider) GenerateTopologyConfig(ctx context.Context, _ *int, cis []top
 	}
 	requested := make(map[string]string)
 	for _, ci := range cis {
-		for id, name := range ci.Instances {
-			requested[id] = name
-		}
+		maps.Copy(requested, ci.Instances)
 	}
 	eligible := make(map[string]string)
 	topo := topology.NewClusterTopology()

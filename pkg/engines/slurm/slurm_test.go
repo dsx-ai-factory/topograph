@@ -72,7 +72,7 @@ func TestGenerateOutputParamsFilePath(t *testing.T) {
 	t.Run("success — file written and OK returned", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "topology.conf")
 		params := &Params{
-			BaseParams:     BaseParams{Plugin: topology.TopologyTree},
+			Plugin:         topology.TopologyTree,
 			TopoConfigPath: path,
 			// Reconfigure: false — reconfigure calls exec.Exec("scontrol", "reconfigure")
 			// which requires a running Slurm daemon and is not interface-injectable.
@@ -90,7 +90,7 @@ func TestGenerateOutputParamsFilePath(t *testing.T) {
 		// Use a path whose parent directory does not exist to force a write failure.
 		failPath := filepath.Join(t.TempDir(), "nonexistent-subdir", "topology.conf")
 		params := &Params{
-			BaseParams:     BaseParams{Plugin: topology.TopologyTree},
+			Plugin:         topology.TopologyTree,
 			TopoConfigPath: failPath,
 		}
 		_, httpErr := GenerateOutputParams(ctx, graph, params)
@@ -233,6 +233,14 @@ func TestParsePartitionNodes(t *testing.T) {
 `,
 			out: []string{"dgx[0001-0010,0021-0030]"},
 		},
+		{
+			name: "Case 3: node numbers with different zero padding",
+			in: `PartitionName=my_partition
+   Nodes=node8,node[09-10]
+   State=UP TotalCPUs=384 TotalNodes=3 SelectTypeParameters=NONE
+`,
+			out: []string{"node[8,09-10]"},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -283,9 +291,7 @@ func TestGetParams(t *testing.T) {
 }
 `,
 			params: &Params{
-				BaseParams: BaseParams{
-					Plugin: "123",
-				},
+				Plugin: "123",
 				Topologies: map[string]*Topology{
 					"topo1": {
 						Plugin:     "topology/block",

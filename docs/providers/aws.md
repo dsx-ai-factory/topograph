@@ -6,6 +6,8 @@ These IDs describe a path through the three-tier network, from the leaf up to th
 physical switches that share similar characteristics and connectivity patterns. Additionally, a record might include a
 `CapacityBlockId`, which corresponds to the node’s NVLink domain.
 
+Requests are batched by `InstanceIds` using `min(pageSize, 100)` IDs per call (default `100`, matching EC2's `InstanceIds` cap), so Topograph only queries the requested instances rather than scanning the entire region.
+
 Access to this API requires the following IAM permission:
 
 ```json

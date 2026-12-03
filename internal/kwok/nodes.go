@@ -16,16 +16,16 @@
 package kwok
 
 import (
+	"cmp"
 	"fmt"
 	"hash/fnv"
 	"maps"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/yaml"
 
 	"github.com/dsx-ai-factory/topograph/pkg/models"
@@ -68,11 +68,7 @@ func NodesFromModel(model *models.Model, capacity Capacity) ([]*corev1.Node, err
 		return nil, err
 	}
 
-	hostNames := make([]string, 0, len(model.Nodes))
-	for hostName := range model.Nodes {
-		hostNames = append(hostNames, hostName)
-	}
-	sort.Strings(hostNames)
+	hostNames := slices.Sorted(maps.Keys(model.Nodes))
 
 	nodes := make([]*corev1.Node, 0, len(hostNames))
 	seenNodeNames := make(map[string]string, len(hostNames))
@@ -95,11 +91,9 @@ func NodesFromModel(model *models.Model, capacity Capacity) ([]*corev1.Node, err
 		annotations[topology.KeyNodeRegion] = instance.Labels[models.LabelTopologyRegion]
 
 		nodes = append(nodes, &corev1.Node{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        nodeName,
-				Labels:      labels,
-				Annotations: annotations,
-			},
+			Name:        nodeName,
+			Labels:      labels,
+			Annotations: annotations,
 			Spec: corev1.NodeSpec{
 				ProviderID: "kwok://" + nodeName,
 			},
@@ -166,21 +160,11 @@ func (c Capacity) ResourceList() (corev1.ResourceList, error) {
 
 func (c Capacity) withDefaults() Capacity {
 	defaults := DefaultCapacity()
-	if c.CPU == "" {
-		c.CPU = defaults.CPU
-	}
-	if c.Memory == "" {
-		c.Memory = defaults.Memory
-	}
-	if c.Pods == "" {
-		c.Pods = defaults.Pods
-	}
-	if c.EphemeralStorage == "" {
-		c.EphemeralStorage = defaults.EphemeralStorage
-	}
-	if c.GPUResourceName == "" {
-		c.GPUResourceName = defaults.GPUResourceName
-	}
+	c.CPU = cmp.Or(c.CPU, defaults.CPU)
+	c.Memory = cmp.Or(c.Memory, defaults.Memory)
+	c.Pods = cmp.Or(c.Pods, defaults.Pods)
+	c.EphemeralStorage = cmp.Or(c.EphemeralStorage, defaults.EphemeralStorage)
+	c.GPUResourceName = cmp.Or(c.GPUResourceName, defaults.GPUResourceName)
 	return c
 }
 
@@ -205,10 +189,7 @@ func kubernetesNodeName(name string) string {
 		b.WriteByte('-')
 	}
 
-	normalized := strings.Trim(b.String(), "-.")
-	if normalized == "" {
-		normalized = "node"
-	}
+	normalized := cmp.Or(strings.Trim(b.String(), "-."), "node")
 	if len(normalized) <= 253 {
 		return normalized
 	}

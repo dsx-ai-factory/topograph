@@ -24,7 +24,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agrea/ptr"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/dsx-ai-factory/topograph/internal/config"
@@ -100,37 +99,37 @@ func TestDecode(t *testing.T) {
 	tests := map[string]any{
 		"primitive values": map[string]any{
 			"int":         -9999,
-			"intPtr":      ptr.Int(-9999),
+			"intPtr":      new(-9999),
 			"int64":       -1234,
-			"int64Ptr":    ptr.Int64(-12345),
+			"int64Ptr":    new(int64(-12345)),
 			"int32":       -5678,
-			"int32Ptr":    ptr.Int64(-5678),
+			"int32Ptr":    new(int64(-5678)),
 			"int16":       -9012,
-			"int16Ptr":    ptr.Int32(-9012),
+			"int16Ptr":    new(int32(-9012)),
 			"int8":        -128,
-			"int8Ptr":     ptr.Int8(-128),
+			"int8Ptr":     new(int8(-128)),
 			"uint":        9999,
-			"uintPtr":     ptr.Uint(9999),
+			"uintPtr":     new(uint(9999)),
 			"uint64":      1234,
-			"uint64Ptr":   ptr.Uint64(1234),
+			"uint64Ptr":   new(uint64(1234)),
 			"uint32":      5678,
-			"uint32Ptr":   ptr.Uint64(5678),
+			"uint32Ptr":   new(uint64(5678)),
 			"uint16":      9012,
-			"uint16Ptr":   ptr.Uint64(9012),
+			"uint16Ptr":   new(uint64(9012)),
 			"byte":        255,
-			"bytePtr":     ptr.Byte(255),
+			"bytePtr":     new(byte(255)),
 			"float64":     1234.5,
-			"float64Ptr":  ptr.Float64(1234.5),
+			"float64Ptr":  new(1234.5),
 			"float32":     6789.5,
-			"float32Ptr":  ptr.Float64(6789.5),
+			"float32Ptr":  new(6789.5),
 			"bool":        true,
-			"boolPtr":     ptr.Bool(true),
+			"boolPtr":     new(true),
 			"duration":    5 * time.Second,
-			"durationPtr": durationPtr(5 * time.Second),
+			"durationPtr": new(5 * time.Second),
 			"time":        timeVal,
-			"timePtr":     timePtr(timeVal),
+			"timePtr":     new(timeVal),
 			"string":      1234,
-			"stringPtr":   ptr.String("1234"),
+			"stringPtr":   new("1234"),
 			"decoded":     "unlimited",
 			"decodedPtr":  "unlimited",
 			"nested": map[string]any{
@@ -247,10 +246,9 @@ func TestDecodeErrors(t *testing.T) {
 		expectedNumErrors := 32
 		expectedPrefix := " error(s) decoding:"
 		assert.True(t, strings.HasPrefix(errMsg, fmt.Sprintf("%d%s", expectedNumErrors, expectedPrefix)), errMsg)
-		prefixIndex := strings.Index(errMsg, expectedPrefix)
-		if assert.True(t, prefixIndex != -1) {
-			errMsg = errMsg[prefixIndex+len(expectedPrefix):]
-			errMsg = strings.TrimSpace(errMsg)
+		_, rest, found := strings.Cut(errMsg, expectedPrefix)
+		if assert.True(t, found) {
+			errMsg = strings.TrimSpace(rest)
 			errors := strings.Split(errMsg, "\n")
 			errorSet := make(map[string]struct{}, len(errors))
 			for _, e := range errors {
@@ -299,18 +297,6 @@ func TestDecodeErrors(t *testing.T) {
 	}
 }
 
-func durationPtr(value time.Duration) *time.Duration {
-	return &value
-}
-
-func timePtr(value time.Time) *time.Time {
-	return &value
-}
-
-func decodedPtr(value Decoded) *Decoded {
-	return &value
-}
-
 func getTimeVal() time.Time {
 	timeVal, _ := time.Parse(time.RFC3339, "2021-01-02T15:04:05-07:00")
 
@@ -323,39 +309,39 @@ func getExpected() testConfig {
 
 	return testConfig{
 		Int:         -9999,
-		IntPtr:      ptr.Int(-9999),
+		IntPtr:      new(-9999),
 		Int64:       -1234,
-		Int64Ptr:    ptr.Int64(-12345),
+		Int64Ptr:    new(int64(-12345)),
 		Int32:       -5678,
-		Int32Ptr:    ptr.Int32(-5678),
+		Int32Ptr:    new(int32(-5678)),
 		Int16:       -9012,
-		Int16Ptr:    ptr.Int16(-9012),
+		Int16Ptr:    new(int16(-9012)),
 		Int8:        -128,
-		Int8Ptr:     ptr.Int8(-128),
+		Int8Ptr:     new(int8(-128)),
 		Uint:        9999,
-		UintPtr:     ptr.Uint(9999),
+		UintPtr:     new(uint(9999)),
 		Uint64:      1234,
-		Uint64Ptr:   ptr.Uint64(1234),
+		Uint64Ptr:   new(uint64(1234)),
 		Uint32:      5678,
-		Uint32Ptr:   ptr.Uint32(5678),
+		Uint32Ptr:   new(uint32(5678)),
 		Uint16:      9012,
-		Uint16Ptr:   ptr.Uint16(9012),
+		Uint16Ptr:   new(uint16(9012)),
 		Byte:        255,
-		BytePtr:     ptr.Byte(255),
+		BytePtr:     new(byte(255)),
 		Float64:     1234.5,
-		Float64Ptr:  ptr.Float64(1234.5),
+		Float64Ptr:  new(1234.5),
 		Float32:     6789.5,
-		Float32Ptr:  ptr.Float32(6789.5),
+		Float32Ptr:  new(float32(6789.5)),
 		Bool:        true,
-		BoolPtr:     ptr.Bool(true),
+		BoolPtr:     new(true),
 		Duration:    5 * time.Second,
-		DurationPtr: durationPtr(5 * time.Second),
+		DurationPtr: new(5 * time.Second),
 		Time:        timeVal,
-		TimePtr:     timePtr(timeVal),
+		TimePtr:     new(timeVal),
 		String:      "1234",
-		StringPtr:   ptr.String("1234"),
+		StringPtr:   new("1234"),
 		Decoded:     -1,
-		DecodedPtr:  decodedPtr(-1),
+		DecodedPtr:  new(Decoded(-1)),
 		Nested: nested{
 			Integer: 1234,
 			String:  "5678",

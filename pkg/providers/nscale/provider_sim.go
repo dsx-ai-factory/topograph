@@ -97,14 +97,12 @@ func LoaderSim(_ context.Context, cfg providers.Config) (providers.Provider, *ht
 	}
 
 	return &simProvider{
-		baseProvider: baseProvider{
-			client: &simClient{
-				model:       model,
-				instanceIDs: instanceIDs,
-				apiErr:      p.APIError,
-			},
-			params: &ProviderParams{},
+		client: &simClient{
+			model:       model,
+			instanceIDs: instanceIDs,
+			apiErr:      p.APIError,
 		},
+		params:          &ProviderParams{},
 		BaseSimProvider: providers.NewBaseSimProvider(model, p.TrimTiers),
 	}, nil
 }
