@@ -45,6 +45,9 @@ GIT_REF ?=$(shell git describe --tags --exact-match --dirty --match 'v[0-9]*' 2>
   git rev-parse --short HEAD 2>/dev/null || \
   echo unknown)
 GIT_REF := $(GIT_REF)
+# Recipes read GIT_REF from the environment as "$$GIT_REF" instead of having make
+# paste it into the command line, so a ref such as feature/$(id) stays data.
+export GIT_REF
 IMAGE_TAG ?=$(GIT_REF)
 
 # Recipe guard for image-push and docker-buildx: on a release tag checkout
@@ -67,7 +70,7 @@ build:
 	@set -e; for target in $(TARGETS); do \
 	  echo "Building $${target} for $(GOOS)/$(GOARCH)"; \
 	  CGO_ENABLED=0 go build -a -trimpath -o $(OUTPUT_DIR)/$${target} \
-	    -ldflags '-extldflags "-static" -X github.com/dsx-ai-factory/topograph/internal/version.Version=$(GIT_REF)' \
+	    -ldflags '-extldflags "-static" -X github.com/dsx-ai-factory/topograph/internal/version.Version='"$$GIT_REF" \
 	    $(CMD_DIR)/$${target}; \
 	done
 
@@ -171,7 +174,7 @@ coverage: test
 
 .PHONY: image-build
 image-build:
-	$(DOCKER_BIN) build --build-arg TARGETOS=$(GOOS) --build-arg TARGETARCH=$(GOARCH) --build-arg GIT_REF="$(GIT_REF)" -t $(IMAGE_REPO):$(IMAGE_TAG) -f ./Dockerfile .
+	$(DOCKER_BIN) build --build-arg TARGETOS=$(GOOS) --build-arg TARGETARCH=$(GOARCH) --build-arg GIT_REF="$$GIT_REF" -t $(IMAGE_REPO):$(IMAGE_TAG) -f ./Dockerfile .
 
 # The guard runs before the build, so image-build is invoked as a sub-make
 # (with the resolved repository and tag) rather than listed as a prerequisite.
@@ -186,7 +189,7 @@ docker-buildx:
 	$(guard-release-image-tag)
 	- $(DOCKER_BIN) buildx create --name=topograph-builder
 	$(DOCKER_BIN) buildx use topograph-builder
-	$(DOCKER_BIN) buildx build --platform $(PLATFORMS) --build-arg GIT_REF="$(GIT_REF)" -t $(IMAGE_REPO):$(IMAGE_TAG) -f ./Dockerfile --push .
+	$(DOCKER_BIN) buildx build --platform $(PLATFORMS) --build-arg GIT_REF="$$GIT_REF" -t $(IMAGE_REPO):$(IMAGE_TAG) -f ./Dockerfile --push .
 	- $(DOCKER_BIN) buildx rm topograph-builder
 
 .PHONY: ssl
@@ -195,8 +198,8 @@ ssl:
 
 .PHONY: deb rpm
 deb rpm: build
-	@if [ "$(GIT_REF)" = unknown ]; then \
+	@if [ "$$GIT_REF" = unknown ]; then \
 	  echo "warning: no git metadata found, so the package version is \"unknown\";" \
 	    "pass GIT_REF=vX.Y.Z to set it." >&2; \
 	fi
-	ARCH=$(GOARCH) scripts/build-$@.sh $(GIT_REF) $(PACKAGE_REVISION)
+	ARCH=$(GOARCH) scripts/build-$@.sh "$$GIT_REF" $(PACKAGE_REVISION)
