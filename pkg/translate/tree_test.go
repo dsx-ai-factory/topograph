@@ -280,3 +280,32 @@ SwitchName=S1-nodes-2 Nodes=n1
 SwitchName=S2 Nodes=n3
 `, buf.String())
 }
+
+// TestToTreeTopologyNodesAndSwitchesNameEqualsID verifies that when a switch
+// name equals its ID, the new switch is declared under the same name that the
+// node topology spec uses.
+func TestToTreeTopologyNodesAndSwitchesNameEqualsID(t *testing.T) {
+	n1 := &topology.Vertex{ID: "I1", Name: "n1"}
+	n2 := &topology.Vertex{ID: "I2", Name: "n2"}
+	s2 := &topology.Vertex{ID: "S2", Name: "S2", Vertices: map[string]*topology.Vertex{"I2": n2}}
+	s1 := &topology.Vertex{ID: "S1", Name: "S1", Vertices: map[string]*topology.Vertex{"I1": n1, "S2": s2}}
+	treeRoot := &topology.Vertex{Vertices: map[string]*topology.Vertex{"S1": s1}}
+
+	nt, err := NewNetworkTopology(&topology.Graph{Tiers: treeRoot}, &Config{Plugin: topology.TopologyTree})
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, `# S1=S1
+SwitchName=S1 Switches=S2,S1-nodes
+# S1-nodes=S1-nodes
+SwitchName=S1-nodes Nodes=n1
+# S2=S2
+SwitchName=S2 Nodes=n2
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("n1", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "default:S1:S1-nodes", spec)
+}

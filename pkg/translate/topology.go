@@ -353,7 +353,11 @@ func splitDirectNodes(v *topology.Vertex, taken map[string]bool) *topology.Verte
 	}
 
 	leaf := &topology.Vertex{ID: uniqueName(v.ID+directNodesSuffix, taken), Vertices: nodes}
-	if len(v.Name) != 0 {
+	switch v.Name {
+	case "":
+	case v.ID:
+		leaf.Name = leaf.ID
+	default:
 		leaf.Name = uniqueName(v.Name+directNodesSuffix, taken)
 	}
 	children[leaf.ID] = leaf
