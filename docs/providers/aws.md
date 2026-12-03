@@ -85,3 +85,7 @@ The SDK may select environment or shared-profile credentials before EKS Pod Iden
 
 Alternatively, you can assign an IAM role to the compute node running Topograph. In this case, explicit credentials are not required, as AWS automatically provides the necessary permissions.
 For more information, refer to the [documentation](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/attach-iam-role.html).
+
+## Slurm node discovery
+
+With the Slurm engine, Topograph runs `curl` on each node through `pdsh` to read the node's instance ID and region from the instance metadata service (IMDS). If the request fails on any node, the topology request fails with an error that names those nodes, and the existing topology is kept.

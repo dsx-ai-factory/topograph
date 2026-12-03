@@ -50,7 +50,7 @@ func makeHeader(name, val string) string {
 }
 
 func imdsCmd(url string) string {
-	return fmt.Sprintf("TOKEN=$(curl -s -X PUT -H %q %s); echo $(curl -s -H %q %s)",
+	return fmt.Sprintf("TOKEN=$(curl -fsS -X PUT -H %q %s) && v=$(curl -fsS -H %q %s) && echo $v",
 		IMDSTokenHeader, IMDSTokenURL, makeHeader(IMDSHeaderKey, "$TOKEN"), url)
 }
 
