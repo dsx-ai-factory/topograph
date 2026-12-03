@@ -20,8 +20,8 @@
 # one, from charts/topograph in this checkout.
 #
 # Environment: KUBE_CONTEXT, TOPOGRAPH_RELEASE, TOPOGRAPH_NAMESPACE,
-# TOPOGRAPH_TIMEOUT, TOPOGRAPH_CHART_REPO, and TOPOGRAPH_CHART_USERNAME /
-# TOPOGRAPH_CHART_PASSWORD for a private repo such as an NGC staging org.
+# TOPOGRAPH_TIMEOUT, TOPOGRAPH_CHART_REPO. The chart repo must be public: the
+# script passes no credentials.
 
 set -euo pipefail
 
@@ -53,9 +53,6 @@ chart_repo="${TOPOGRAPH_CHART_REPO:-https://helm.ngc.nvidia.com/nvidia/topograph
 helm_command=(helm upgrade --install "$release")
 if [[ -n "$version" ]]; then
     helm_command+=(topograph --repo "$chart_repo" --version "$version")
-    if [[ -n "${TOPOGRAPH_CHART_USERNAME:-}" ]]; then
-        helm_command+=(--username "$TOPOGRAPH_CHART_USERNAME" --password "${TOPOGRAPH_CHART_PASSWORD:-}")
-    fi
 else
     helm_command+=("$repo_root/charts/topograph")
 fi

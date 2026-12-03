@@ -200,8 +200,6 @@ NSEOF
                 --docker-password="$NGC_API_KEY" >/dev/null
             printf 'imagePullSecrets:\n  - name: %s\n' "$PULL_SECRET" >>"$values"
         fi
-        # Credentials for a private chart repo such as the NGC staging org.
-        export TOPOGRAPH_CHART_USERNAME="\$oauthtoken" TOPOGRAPH_CHART_PASSWORD="$NGC_API_KEY"
     fi
 
     log "installing chart ${CHART_VERSION:-from this checkout} with image ${IMAGE_REPO}:${IMAGE_TAG}"
