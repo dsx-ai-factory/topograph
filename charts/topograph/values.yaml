@@ -334,15 +334,15 @@ tests:
   # /healthz and /metrics endpoints via the in-cluster Service.
   enabled: true
   # By default, test pods reuse the main topograph image. Topograph's
-  # default image is Alpine-based and ships with busybox wget, which the
+  # default image is Ubuntu-based and ships with GNU wget, which the
   # test probes use -- no additional image pull is needed, including in
-  # air-gapped environments. If your mirrored image lacks busybox wget,
+  # air-gapped environments. If your mirrored image lacks wget,
   # override either field to point at an image that ships wget. Leave both empty
   # to reuse the main image.
   image:
     repository: ""
     tag: ""
-  # Resources for each test pod's container. The probes run a single busybox
+  # Resources for each test pod's container. The probes run a single
   # wget against the Service, so the small requests are enough and the limits
   # leave ample headroom. Setting both lets `helm test` pods be admitted in
   # namespaces whose ResourceQuota requires requests and limits. If a namespace

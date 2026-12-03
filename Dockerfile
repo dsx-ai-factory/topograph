@@ -33,9 +33,19 @@ RUN if [ -n "${GIT_REF}" ] && [ "${GIT_REF}" != unknown ]; then \
       unset GIT_REF; make build-${TARGETOS}-${TARGETARCH}; \
     fi
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
 
-RUN apk add --no-cache rdma-core
+# wget serves the helm test probes. Ubuntu splits the InfiniBand utilities out
+# of rdma-core.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates \
+        wget \
+        rdma-core \
+        ibverbs-utils \
+        infiniband-diags \
+    && command -v ibnetdiscover \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /go/src/github.com/dsx-ai-factory/topograph/bin/* /usr/local/bin/
 
