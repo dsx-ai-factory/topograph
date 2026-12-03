@@ -18,11 +18,11 @@ package translate
 import (
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
-	"github.com/agrea/ptr"
 	"k8s.io/klog/v2"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
@@ -298,26 +298,18 @@ func (nt *NetworkTopology) initTree(graph *topology.Graph) error {
 	}
 
 	for _, val := range nt.tree {
-		sort.Strings(val)
+		slices.Sort(val)
 	}
 	return nil
 }
 
 func toBlockInfos(domains topology.DomainMap) []*blockInfo {
-	domainNames := make([]string, 0, len(domains))
-	for domainName := range domains {
-		domainNames = append(domainNames, domainName)
-	}
-	sort.Strings(domainNames)
+	domainNames := slices.Sorted(maps.Keys(domains))
 
 	blocks := make([]*blockInfo, 0, len(domainNames))
 	for i, domainName := range domainNames {
 		domain := domains[domainName]
-		nodes := make([]string, 0, len(domain))
-		for node := range domain {
-			nodes = append(nodes, node)
-		}
-		sort.Strings(nodes)
+		nodes := slices.Sorted(maps.Keys(domain))
 
 		blocks = append(blocks, &blockInfo{
 			id:    fmt.Sprintf("block%03d", i+1),
@@ -362,7 +354,7 @@ func (nt *NetworkTopology) initBlocks(graph *topology.Graph) {
 				nt.nodeInfo[node] = &nodeInfo{
 					instanceID: hostInfo.InstanceID,
 					blockID:    bInfo.id,
-					blockIndx:  ptr.Int(indx),
+					blockIndx:  new(indx),
 				}
 				klog.V(4).InfoS("initBlocks: adding nodeInfo", "name", node, "blockID", bInfo.id, "blockIndx", indx)
 			}
@@ -397,11 +389,7 @@ func (nt *NetworkTopology) initBlocks(graph *topology.Graph) {
 					}
 				}
 			} else {
-				keys := make([]string, 0, len(v.Vertices))
-				for key := range v.Vertices {
-					keys = append(keys, key)
-				}
-				sort.Strings(keys)
+				keys := slices.Sorted(maps.Keys(v.Vertices))
 				for _, key := range keys {
 					w := v.Vertices[key]
 					queue = append(queue, w)
@@ -413,12 +401,12 @@ func (nt *NetworkTopology) initBlocks(graph *topology.Graph) {
 
 // markBlockNodes assigns provided block index to the block nodes
 func (nt *NetworkTopology) markBlockNodes(block *blockInfo, indx int) *blockInfo {
-	pIndx := ptr.Int(indx)
+	pIndx := new(indx)
 	bInfo := &blockInfo{
 		id:    block.id,
 		name:  block.name,
 		indx:  indx,
-		nodes: append([]string(nil), block.nodes...),
+		nodes: slices.Clone(block.nodes),
 	}
 	for _, node := range bInfo.nodes {
 		if info, ok := nt.nodeInfo[node]; ok {

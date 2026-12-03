@@ -20,7 +20,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/agrea/ptr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/pkg/engines/slurm"
@@ -153,7 +152,7 @@ SwitchName=tor2 Nodes=node[21-22]
 		{
 			name:     "Case 7: valid cluster in tree format with pagination",
 			model:    clusterModel,
-			pageSize: ptr.Int(2),
+			pageSize: new(2),
 			params:   map[string]any{"plugin": "topology/tree"},
 			instances: []topology.ComputeInstances{
 				{

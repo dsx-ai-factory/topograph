@@ -57,8 +57,8 @@ func (e *resolvingEngine) GenerateOutput(_ context.Context, _ *topology.Graph, _
 func TestKubernetesProviderFailurePreservesOutput(t *testing.T) {
 	ctx := context.Background()
 	client := fake.NewSimpleClientset(
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker-a", Labels: map[string]string{"rack": "r1"}}},
-		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "topology", Namespace: "slurm"}},
+		&corev1.Node{Name: "worker-a", Labels: map[string]string{"rack": "r1"}},
+		&corev1.ConfigMap{Name: "topology", Namespace: "slurm"},
 	)
 	prv, err := nodelabels.New(client, map[string]any{"topologyLabels": []string{"rack"}})
 	require.NoError(t, err)

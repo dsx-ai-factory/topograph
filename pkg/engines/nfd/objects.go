@@ -175,21 +175,17 @@ func topologyKind(labelKey string) (string, bool) {
 // makeNodeFeature builds the NFD feature data published for one node.
 func makeNodeFeature(nodeName string, elements map[string]string) (*unstructured.Unstructured, error) {
 	obj := &nfdv1alpha1.NodeFeature{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: nfdAPIGroup + "/" + nfdAPIVersion,
-			Kind:       nfdNodeFeatureKind,
+		APIVersion: nfdAPIGroup + "/" + nfdAPIVersion,
+		Kind:       nfdNodeFeatureKind,
+		Name:       stableObjectName("topograph-node", nodeName),
+		Labels: map[string]string{
+			labelNFDNodeName: nodeName,
+			labelManagedBy:   managedByTopograph,
+			labelEngine:      NAME,
+			labelResource:    resourceNodeFeature,
 		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name: stableObjectName("topograph-node", nodeName),
-			Labels: map[string]string{
-				labelNFDNodeName: nodeName,
-				labelManagedBy:   managedByTopograph,
-				labelEngine:      NAME,
-				labelResource:    resourceNodeFeature,
-			},
-			Annotations: map[string]string{
-				annotationNodeName: nodeName,
-			},
+		Annotations: map[string]string{
+			annotationNodeName: nodeName,
 		},
 		Spec: nfdv1alpha1.NodeFeatureSpec{
 			Features: nfdv1alpha1.Features{
@@ -217,22 +213,18 @@ func makeNodeFeatureGroup(kind, value, labelKey string) (*unstructured.Unstructu
 		},
 	}
 	obj := &nfdv1alpha1.NodeFeatureGroup{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: nfdAPIGroup + "/" + nfdAPIVersion,
-			Kind:       nfdNodeFeatureGroupKind,
+		APIVersion: nfdAPIGroup + "/" + nfdAPIVersion,
+		Kind:       nfdNodeFeatureGroupKind,
+		Name:       stableObjectName("topograph-"+kind, value),
+		Labels: map[string]string{
+			labelManagedBy: managedByTopograph,
+			labelEngine:    NAME,
+			labelResource:  resourceNodeFeatureGroup,
+			labelGroupType: kind,
 		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name: stableObjectName("topograph-"+kind, value),
-			Labels: map[string]string{
-				labelManagedBy: managedByTopograph,
-				labelEngine:    NAME,
-				labelResource:  resourceNodeFeatureGroup,
-				labelGroupType: kind,
-			},
-			Annotations: map[string]string{
-				annotationTopologyLabelKey: labelKey,
-				annotationTopologyValue:    value,
-			},
+		Annotations: map[string]string{
+			annotationTopologyLabelKey: labelKey,
+			annotationTopologyValue:    value,
 		},
 		Spec: nfdv1alpha1.NodeFeatureGroupSpec{
 			Rules: []nfdv1alpha1.GroupRule{
@@ -404,10 +396,7 @@ func stableObjectName(prefix, value string) string {
 		part = "value"
 	}
 
-	maxPartLen := 63 - len(prefix) - len(hash) - 2
-	if maxPartLen < 1 {
-		maxPartLen = 1
-	}
+	maxPartLen := max(63-len(prefix)-len(hash)-2, 1)
 	if len(part) > maxPartLen {
 		part = strings.Trim(part[:maxPartLen], "-")
 		if part == "" {

@@ -17,6 +17,7 @@ package nautobot
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -118,9 +119,7 @@ func TestExcludeStatusesConfiguration(t *testing.T) {
 			params := map[string]any{
 				"endpoint": "https://example.invalid", "deviceRole": []string{"GPU"}, "switchRoles": []string{"Switch"},
 			}
-			for key, value := range tc.params {
-				params[key] = value
-			}
+			maps.Copy(params, tc.params)
 			prv, err := Loader(context.Background(), providers.Config{Params: params, Creds: map[string]any{"token": "fake-test-token"}})
 			require.Nil(t, err)
 			p := prv.(*Provider)
@@ -368,7 +367,7 @@ func TestGenerateTopologyConfig(t *testing.T) {
 	require.Contains(t, graph.Tiers.Vertices, "core")
 	require.Len(t, graph.Tiers.Vertices[topology.NoTopology].Vertices, 2)
 	output, outputErr := slurm.GenerateOutputParams(context.Background(), graph, &slurm.Params{
-		BaseParams: slurm.BaseParams{Plugin: topology.TopologyTree},
+		Plugin: topology.TopologyTree,
 	})
 	require.Nil(t, outputErr)
 	require.Contains(t, string(output), "SwitchName=core Switches=spine-a")

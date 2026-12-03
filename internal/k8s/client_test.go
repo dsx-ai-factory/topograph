@@ -36,48 +36,48 @@ func TestConfigureClientRateLimits(t *testing.T) {
 		},
 		{
 			name:      "both overrides",
-			qps:       ptr("50"),
-			burst:     ptr("100"),
+			qps:       new("50"),
+			burst:     new("100"),
 			wantQPS:   50,
 			wantBurst: 100,
 		},
 		{
 			name:      "whitespace-padded overrides",
-			qps:       ptr(" 50 "),
-			burst:     ptr("\t100\n"),
+			qps:       new(" 50 "),
+			burst:     new("\t100\n"),
 			wantQPS:   50,
 			wantBurst: 100,
 		},
 		{
 			name:      "QPS only",
-			qps:       ptr("50"),
+			qps:       new("50"),
 			wantQPS:   50,
 			wantBurst: rest.DefaultBurst,
 		},
 		{
 			name:      "QPS with blank burst",
-			qps:       ptr("50"),
-			burst:     ptr(" "),
+			qps:       new("50"),
+			burst:     new(" "),
 			wantQPS:   50,
 			wantBurst: rest.DefaultBurst,
 		},
 		{
 			name:      "burst only",
-			burst:     ptr("100"),
+			burst:     new("100"),
 			wantQPS:   rest.DefaultQPS,
 			wantBurst: 100,
 		},
 		{
 			name:      "burst with blank QPS",
-			qps:       ptr(" "),
-			burst:     ptr("100"),
+			qps:       new(" "),
+			burst:     new("100"),
 			wantQPS:   rest.DefaultQPS,
 			wantBurst: 100,
 		},
 		{
 			name:      "zero uses defaults",
-			qps:       ptr("0"),
-			burst:     ptr("0"),
+			qps:       new("0"),
+			burst:     new("0"),
 			wantQPS:   rest.DefaultQPS,
 			wantBurst: rest.DefaultBurst,
 		},
@@ -195,10 +195,6 @@ func TestConfigureClientRateLimitsRejectsInvalidEnvironment(t *testing.T) {
 			require.EqualError(t, err, tc.err)
 		})
 	}
-}
-
-func ptr(value string) *string {
-	return &value
 }
 
 func unsetEnv(t *testing.T, name string) {
