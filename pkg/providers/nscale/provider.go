@@ -130,16 +130,14 @@ func Loader(ctx context.Context, config providers.Config) (providers.Provider, *
 	}
 
 	return &Provider{
-		baseProvider: baseProvider{
-			client: &nscaleClient{
-				radarAPIURL: params.RadarApiUrl,
-				org:         creds.Org,
-				token:       creds.Token,
-			},
-			params:    params,
-			creds:     creds,
-			imdsFetch: fetchIMDSMetadata,
+		client: &nscaleClient{
+			radarAPIURL: params.RadarApiUrl,
+			org:         creds.Org,
+			token:       creds.Token,
 		},
+		params:    params,
+		creds:     creds,
+		imdsFetch: fetchIMDSMetadata,
 	}, nil
 }
 

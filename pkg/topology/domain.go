@@ -18,7 +18,7 @@ package topology
 import (
 	"fmt"
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 
 	"k8s.io/klog/v2"
@@ -149,7 +149,7 @@ func (m DomainMap) GetDomainTree() *BlockVertex {
 	root := &BlockVertex{Children: make(map[string]*BlockVertex)}
 
 	for domain, hosts := range m {
-		domainBV := &BlockVertex{Vertex: Vertex{ID: domain}}
+		domainBV := &BlockVertex{ID: domain}
 		root.Children[domain] = domainBV
 
 		hasSubDomain := false
@@ -187,7 +187,7 @@ func (m DomainMap) GetDomainTree() *BlockVertex {
 				}
 				sub := domainBV.ChildAt(gn)
 				if sub == nil {
-					sub = &BlockVertex{Vertex: Vertex{ID: gn}, Hosts: make(map[string]*HostInfo)}
+					sub = &BlockVertex{ID: gn, Hosts: make(map[string]*HostInfo)}
 					domainBV.Children[gn] = sub
 				}
 				sub.Hosts[host.HostName] = host
@@ -196,7 +196,7 @@ func (m DomainMap) GetDomainTree() *BlockVertex {
 			}
 			domainBV.ActualNodeCount = placed
 			if len(fallbackHosts) > 0 {
-				sort.Strings(fallbackHosts)
+				slices.Sort(fallbackHosts)
 				klog.Warningf("domain %q: hosts %v have no SubDomain; placed in fallback sub-domain %q", domain, fallbackHosts, domain)
 			}
 			// MaxChildNodeCount = largest sub-domain host count within this domain.

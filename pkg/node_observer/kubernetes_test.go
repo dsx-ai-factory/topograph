@@ -18,6 +18,7 @@ package node_observer
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,7 +34,7 @@ import (
 )
 
 func TestKubernetesNodeUpdates(t *testing.T) {
-	old := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "a", Labels: map[string]string{"rack": "r1"}, Annotations: map[string]string{topology.KeyNodeInstance: "a"}}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
+	old := &corev1.Node{Name: "a", Labels: map[string]string{"rack": "r1"}, Annotations: map[string]string{topology.KeyNodeInstance: "a"}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
 	tests := []struct {
 		name   string
 		change func(*corev1.Node)
@@ -86,9 +87,7 @@ func TestKubernetesTrigger(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			params := map[string]any{"topologyLabels": []string{"rack"}, "nodeSelector": map[string]string{"pool": "gpu"}}
-			for key, value := range tt.params {
-				params[key] = value
-			}
+			maps.Copy(params, tt.params)
 			cfg := &Config{Provider: topology.Provider{Name: "k8s-node-labels", Params: params}, Trigger: tt.trigger}
 			trigger, err := cfg.nodeTrigger()
 			if tt.wantErr != "" {
@@ -169,8 +168,7 @@ func TestProviderIndependentNodeLabels(t *testing.T) {
 }
 
 func TestKubernetesInformerEvents(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	client := fake.NewSimpleClientset()
 	cfg := &Config{Provider: topology.Provider{Name: "k8s-node-labels", Params: map[string]any{"topologyLabels": []string{"rack"}, "requireReady": true}}}
 	trigger, err := cfg.nodeTrigger()
@@ -186,7 +184,7 @@ func TestKubernetesInformerEvents(t *testing.T) {
 		s.queue.Done(key)
 		s.queue.Forget(key)
 	}
-	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "a", Labels: map[string]string{"rack": "r1"}}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
+	node := &corev1.Node{Name: "a", Labels: map[string]string{"rack": "r1"}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
 	node, err = client.CoreV1().Nodes().Create(ctx, node, metav1.CreateOptions{})
 	require.NoError(t, err)
 	waitAndDrain()
@@ -211,8 +209,7 @@ func TestKubernetesInformerEvents(t *testing.T) {
 }
 
 func TestKubernetesSelectorMembershipEvents(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	client := fake.NewSimpleClientset()
 	events := watch.NewRaceFreeFake()
 	client.PrependWatchReactor("nodes", func(action clienttesting.Action) (bool, watch.Interface, error) {
@@ -235,7 +232,7 @@ func TestKubernetesSelectorMembershipEvents(t *testing.T) {
 		s.queue.Done(key)
 		s.queue.Forget(key)
 	}
-	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "a", Labels: map[string]string{"rack": "r1", "pool": "gpu"}}}
+	node := &corev1.Node{Name: "a", Labels: map[string]string{"rack": "r1", "pool": "gpu"}}
 	// A filtered Kubernetes watch reports Added on selector entry and Deleted
 	// on exit; the simple fake tracker does not implement these transitions.
 	events.Add(node.DeepCopy())

@@ -42,7 +42,7 @@ func LoaderIMDS(_ context.Context, config providers.Config) (providers.Provider,
 	if err != nil {
 		return nil, httperr.NewError(http.StatusBadRequest, "parameters error: "+err.Error())
 	}
-	return &imdsProvider{baseProvider: baseProvider{trimTiers: trimTiers}}, nil
+	return &imdsProvider{trimTiers: trimTiers}, nil
 }
 
 func (p *imdsProvider) GenerateTopologyConfig(ctx context.Context, _ *int, instances []topology.ComputeInstances) (*topology.Graph, *httperr.Error) {

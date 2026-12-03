@@ -17,7 +17,8 @@ package crusoe
 
 import (
 	"context"
-	"sort"
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -160,10 +161,6 @@ func TestProviderSimStandardModel(t *testing.T) {
 	graph, httpErr := provider.GenerateTopologyConfig(ctx, nil, cis)
 	require.Nil(t, httpErr)
 
-	domains := make([]string, 0, len(graph.Domains))
-	for domain := range graph.Domains {
-		domains = append(domains, domain)
-	}
-	sort.Strings(domains)
+	domains := slices.Sorted(maps.Keys(graph.Domains))
 	require.Equal(t, []string{"nvl-1-1", "nvl-1-2", "nvl-2-1", "nvl-2-2"}, domains)
 }

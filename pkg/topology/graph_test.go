@@ -183,6 +183,27 @@ func TestToGraphNorm(t *testing.T) {
 	require.Equal(t, inst2, topo.Instances[2].String())
 }
 
+func TestNormalizeOrdersSamePathByInstanceID(t *testing.T) {
+	topo := NewClusterTopology()
+	topo.Append(&InstanceTopology{InstanceID: "i-3", FabricTiers: ClosestFirstFabricTiers("leaf-b", "spine")})
+	topo.Append(&InstanceTopology{InstanceID: "i-2", FabricTiers: ClosestFirstFabricTiers("leaf-a", "spine")})
+	topo.Append(&InstanceTopology{InstanceID: "i-1", FabricTiers: ClosestFirstFabricTiers("leaf-a", "spine")})
+
+	topo.Normalize()
+
+	// Instances sort by switch ID from the top tier down. i-1 and i-2 share the
+	// whole path, so their instance IDs decide, and switch names follow that order.
+	got := make([]string, 0, topo.Len())
+	for _, inst := range topo.Instances {
+		got = append(got, inst.String())
+	}
+	require.Equal(t, []string{
+		"Instance:i-1 Fabric-Tier-0:leaf-a (switch.1.1) Fabric-Tier-1:spine (switch.2.1)",
+		"Instance:i-2 Fabric-Tier-0:leaf-a (switch.1.1) Fabric-Tier-1:spine (switch.2.1)",
+		"Instance:i-3 Fabric-Tier-0:leaf-b (switch.1.2) Fabric-Tier-1:spine (switch.2.1)",
+	}, got)
+}
+
 func TestToGraphIncludesInstanceData(t *testing.T) {
 	topo := NewClusterTopology()
 	topo.Append(&InstanceTopology{

@@ -16,6 +16,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -182,12 +183,8 @@ func readRequest(w http.ResponseWriter, r *http.Request) *topology.Request {
 	}
 
 	// If provider and engine are not passed in the payload, use the ones specified in the config
-	if len(tr.Provider.Name) == 0 {
-		tr.Provider.Name = srv.cfg.Provider
-	}
-	if len(tr.Engine.Name) == 0 {
-		tr.Engine.Name = srv.cfg.Engine
-	}
+	tr.Provider.Name = cmp.Or(tr.Provider.Name, srv.cfg.Provider)
+	tr.Engine.Name = cmp.Or(tr.Engine.Name, srv.cfg.Engine)
 
 	// Add provider and engine params with ones specified in the config, if they are not already set in the payload
 	for k, v := range srv.cfg.ProviderParams {
