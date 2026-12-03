@@ -54,6 +54,8 @@ func (p *baseProvider) generateRegionInstanceTopology(ctx context.Context, pageS
 	if len(ci.Region) == 0 {
 		return httperr.NewError(http.StatusBadRequest, "must specify region")
 	}
+	// Preserve existing API contract: an empty ci.Instances map previously filtered
+	// out all returned records and produced an empty topology, so skip EC2 calls.
 	if len(ci.Instances) == 0 {
 		return nil
 	}
@@ -75,7 +77,6 @@ func (p *baseProvider) generateRegionInstanceTopology(ctx context.Context, pageS
 	for instanceID := range ci.Instances {
 		instanceIDs = append(instanceIDs, instanceID)
 	}
-	slices.Sort(instanceIDs)
 
 	batchSize := instanceBatchSize(client.PageSize())
 	klog.Infof("Getting instance topology for %d instances in batches of up to %d", len(instanceIDs), batchSize)
