@@ -16,7 +16,6 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -182,26 +181,18 @@ func readRequest(w http.ResponseWriter, r *http.Request) *topology.Request {
 		return httpError(w, "", "", err.Error(), http.StatusBadRequest, time.Since(start))
 	}
 
-	// If provider and engine are not passed in the payload, use the ones specified in the config
-	tr.Provider.Name = cmp.Or(tr.Provider.Name, srv.cfg.Provider.Name)
-	tr.Engine.Name = cmp.Or(tr.Engine.Name, srv.cfg.Engine.Name)
-
-	// Add provider and engine params with ones specified in the config, if they are not already set in the payload
-	for k, v := range srv.cfg.Provider.Params {
-		if tr.Provider.Params == nil {
-			tr.Provider.Params = make(map[string]any)
+	// Use config only when the entire provider/credentials/engine selection is empty.
+	// A request that supplies any of it must supply all required fields itself.
+	if tr.Provider.Name == "" && len(tr.Provider.Creds) == 0 && len(tr.Provider.Params) == 0 &&
+		tr.Engine.Name == "" && len(tr.Engine.Params) == 0 {
+		tr.Provider = topology.Provider{
+			Name:   srv.cfg.Provider.Name,
+			Creds:  srv.cfg.Credentials,
+			Params: srv.cfg.Provider.Params,
 		}
-		if _, exists := tr.Provider.Params[k]; !exists {
-			tr.Provider.Params[k] = v
-		}
-	}
-
-	for k, v := range srv.cfg.Engine.Params {
-		if tr.Engine.Params == nil {
-			tr.Engine.Params = make(map[string]any)
-		}
-		if _, exists := tr.Engine.Params[k]; !exists {
-			tr.Engine.Params[k] = v
+		tr.Engine = topology.Engine{
+			Name:   srv.cfg.Engine.Name,
+			Params: srv.cfg.Engine.Params,
 		}
 	}
 

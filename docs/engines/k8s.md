@@ -240,6 +240,21 @@ The `infiniband-k8s` provider requires broker pods to run `ibnetdiscover`, so ke
 
 ## Exposing the Topograph API
 
+The Helm chart copies the `provider` and `engine` mappings into the API server's
+configuration, excluding `provider.creds`, which is stored separately as described
+below. Unset parameter maps are omitted. Credentials from `config.credentialsSecret` are
+mounted only by the API server. The Node Observer sends `{}` to `/v1/generate`,
+using this complete server configuration. Its local provider settings are retained
+only for deriving resource watches. Nonsecret `provider.creds` identifiers (such as
+Lambda `workspaceId`) are written to `provider-credentials.yaml` in the API
+ConfigMap. A nonempty map selects that file instead of `config.credentialsSecret`;
+the two credential maps are never merged. Store secrets in `config.credentialsSecret`,
+not in Helm values or a ConfigMap.
+
+When upgrading an installation running the Node Observer outside Helm, move its
+provider and engine selection and parameters to the API server config. The observer
+now always requests server configuration and no longer has an `engine` config field.
+
 The API ConfigMap also carries `config.nodeMetadata`, used by provider and engine
 node reads regardless of whether the API is exposed through a Service, Ingress,
 or Gateway API route. Source selection is described above.

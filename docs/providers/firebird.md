@@ -21,9 +21,12 @@ accelerator domains.
 | `clientId` | Yes | Firebird client identifier used for token authentication. |
 | `clientSecret` | Yes | Firebird client secret used for token authentication. |
 
-Supply credentials through Topograph's runtime credentials configuration or
-`provider.creds`. The provider does not read environment variables directly.
-Do not store working client secrets or tokens in repository config files.
+Supply credentials in one of two ways; they are not mixed. A request that names
+the provider and engine must carry `provider.creds` itself. An empty request
+(`{}`, or one with only `nodes`) uses the provider, credentials (from
+`credentialsPath`), and engine from the server config. The provider does not
+read environment variables directly. Do not store working client secrets or
+tokens in repository config files.
 
 ## Parameters
 
@@ -55,9 +58,11 @@ Example topology request using explicit node identities and the graph engine:
 }
 ```
 
-Supply `clientId` and `clientSecret` through runtime credentials or
-`provider.creds`, as illustrated with placeholders above. Other engines consume
-the same canonical graph.
+The request above names the provider and engine, so it supplies `clientId` and
+`clientSecret` in `provider.creds`, as illustrated with placeholders. To use the
+server's credentials instead, send an empty request and set the provider,
+engine, and `credentialsPath` in the server config. Other engines consume the
+same canonical graph.
 
 ## How It Works
 
@@ -144,7 +149,7 @@ error diagnostics. A login returns HTTP 429 with a redacted message. HTTP 400, 4
 ## Verifying the Output
 
 Save the example as `payload.json` and substitute your API URL, node IDs, and
-credentials (or omit `provider.creds` when using runtime credentials), then:
+credentials, then:
 
 ```bash
 id=$(curl -s -X POST -H "Content-Type: application/json" -d @payload.json http://localhost:49021/v1/generate)

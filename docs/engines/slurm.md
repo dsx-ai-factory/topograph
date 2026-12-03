@@ -133,17 +133,26 @@ curl -s -X POST -H "Content-Type: application/json" -d @payload.json http://loca
 We provide `scripts/create-topology-update-script.sh` in the repository, which performs the steps outlined above: it creates the topology update script and registers it with the strigger.
 
 The script accepts the following parameters:
-- **provider name** from the [supported providers](../overview.md#supported-providers); run the script with `-h` to see which providers it accepts
-- **path to the generated topology update script**
-- **path to the topology.conf file**
+- **provider name** (`-p`, optional) from the [supported providers](../overview.md#supported-providers); run the script with `-h` to see which providers it accepts
+- **path to the generated topology update script** (`-s`)
+- **path to the topology.conf file** (`-c`, used only with `-p`)
+
+A request that names a provider or engine must carry the complete selection; the server does not fill in credentials or parameters from `topograph-config.yaml`. The script therefore has two modes:
+
+- **Without `-p`** the generated script sends an empty request (`{}`), and the server uses the provider, credentials, engine, and parameters from `topograph-config.yaml`. Use this for providers that need credentials or `provider.params`. The config must set `engine.name: slurm` and `engine.params` with `topologyConfigPath` and `reconfigure: true`.
+- **With `-p`** the generated script sends only the provider name and the `slurm` engine with the given topology.conf path. Use this only for providers that need no server-side credentials or parameters; an AWS provider, for example, then uses the default credential chain. The request also carries no other engine parameters, so `plugin`, `blockSizes`, and `topologies` from the server config are not applied and the output defaults to `topology/tree`; a block-topology cluster must omit `-p`. Regenerate scripts created with `-p` by an earlier version if the server config sets `engine.params`.
 
 Usage:
 ```bash
-create-topology-update-script.sh -p <provider name> -s <topology update script> -c <path to topology.conf>
+create-topology-update-script.sh [-p <provider name>] -s <topology update script> [-c <path to topology.conf>]
 ```
 
-Example:
+Examples:
 ```bash
+# Use the topograph server configuration
+create-topology-update-script.sh -s /etc/slurm/update-topology-config.sh
+
+# Name the provider in the request
 create-topology-update-script.sh -p aws -s /etc/slurm/update-topology-config.sh -c /etc/slurm/topology.conf
 ```
 

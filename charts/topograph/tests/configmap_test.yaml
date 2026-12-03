@@ -88,3 +88,71 @@ tests:
       - matchRegex:
           path: data["topograph-config.yaml"]
           pattern: "credentialsPath: /etc/topograph/credentials/credentials.yaml"
+
+  - it: configures the complete topology selection on the API server
+    set:
+      provider:
+        name: minerva
+        params:
+          apiUrl: https://topology.example.invalid
+          failOnEmpty: nvlink
+      engine:
+        name: slurm
+        params:
+          plugin: topology/block
+      config.credentialsSecret: topograph-creds
+    asserts:
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'provider:\s+name: minerva'
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'provider:\s+name: [^\s]+\s+params:\s+apiUrl: https://topology.example.invalid\s+failOnEmpty: nvlink'
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'engine:\s+name: slurm'
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'engine:\s+name: [^\s]+\s+params:\s+plugin: topology/block'
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'credentialsPath: /etc/topograph/credentials/credentials.yaml'
+
+  - it: omits parameter maps when they are not configured
+    asserts:
+      - notMatchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'params:'
+
+  - it: loads nonsecret provider credentials on the API instead of forwarding them
+    set:
+      provider.creds:
+        workspaceId: example-workspace
+    asserts:
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'credentialsPath: /etc/topograph/provider-credentials.yaml'
+      - notMatchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'creds:'
+      - equal:
+          path: data["provider-credentials.yaml"]
+          value: 'workspaceId: example-workspace'
+
+  - it: selects nonsecret inline credentials as a whole ahead of the secret
+    set:
+      provider.creds:
+        workspaceId: example-workspace
+      config.credentialsSecret: topograph-creds
+    asserts:
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'credentialsPath: /etc/topograph/provider-credentials.yaml'
+      - notMatchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'credentialsPath: /etc/topograph/credentials/credentials.yaml'
+
+  - it: omits the nonsecret credentials file when no inline map is configured
+    asserts:
+      - notExists:
+          path: data["provider-credentials.yaml"]
