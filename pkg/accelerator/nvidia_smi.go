@@ -18,7 +18,8 @@ package accelerator
 import (
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -107,11 +108,7 @@ func ParseNvidiaSMIOutput(output string) (string, error) {
 		return "", fmt.Errorf("missing NVL partition ID")
 	}
 
-	partitionIDs := make([]string, 0, len(partitions))
-	for partitionID := range partitions {
-		partitionIDs = append(partitionIDs, partitionID)
-	}
-	sort.Strings(partitionIDs)
+	partitionIDs := slices.Sorted(maps.Keys(partitions))
 
 	if len(partitionIDs) != 1 {
 		return "", fmt.Errorf("ambiguous NVL partition IDs: %s", strings.Join(partitionIDs, ", "))

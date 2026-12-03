@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1258,7 +1259,7 @@ func TestComplementSubDomainGranularityWithoutBlockSizes(t *testing.T) {
 		domains.AddHostInfo(&topology.HostInfo{Domain: domain, SubDomain: subB, HostName: name, InstanceID: name})
 	}
 
-	allNodes := append(append([]string(nil), nodesA...), nodesB...)
+	allNodes := slices.Concat(nodesA, nodesB)
 	nt := &NetworkTopology{
 		config:  &Config{}, // BlockSizes intentionally unset — must be inferred from sub-domain structure
 		domains: domains,

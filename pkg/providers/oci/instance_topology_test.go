@@ -50,12 +50,10 @@ func (c *repeatingPageClient) ListComputeHosts(context.Context, core.ListCompute
 	}
 
 	return core.ListComputeHostsResponse{
-		ComputeHostCollection: core.ComputeHostCollection{
-			Items: []core.ComputeHostSummary{
-				{
-					Id:         new("host"),
-					InstanceId: new("instance"),
-				},
+		Items: []core.ComputeHostSummary{
+			{
+				Id:         new("host"),
+				InstanceId: new("instance"),
 			},
 		},
 		OpcNextPage: new("repeat"),
@@ -65,13 +63,11 @@ func (c *repeatingPageClient) ListComputeHosts(context.Context, core.ListCompute
 func (c *repeatingPageClient) GetComputeHost(context.Context, core.GetComputeHostRequest) (core.GetComputeHostResponse, error) {
 	c.getCalls++
 	return core.GetComputeHostResponse{
-		ComputeHost: core.ComputeHost{
-			Id:             new("host"),
-			InstanceId:     new("instance"),
-			LocalBlockId:   new("local"),
-			NetworkBlockId: new("network"),
-			HpcIslandId:    new("island"),
-		},
+		Id:             new("host"),
+		InstanceId:     new("instance"),
+		LocalBlockId:   new("local"),
+		NetworkBlockId: new("network"),
+		HpcIslandId:    new("island"),
 	}, nil
 }
 

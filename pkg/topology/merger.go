@@ -16,8 +16,9 @@
 package topology
 
 import (
+	"cmp"
+	"maps"
 	"slices"
-	"sort"
 )
 
 // Merger finds and merges similar vertices in a graph representing N-tier hierarchy
@@ -41,8 +42,8 @@ func NewMerger(top []*Vertex) *Merger {
 		refs:  make(map[string]*Vertex),
 	}
 	// sort vertices for consistency
-	sort.Slice(top, func(i, j int) bool {
-		return top[i].ID < top[j].ID
+	slices.SortFunc(top, func(a, b *Vertex) int {
+		return cmp.Compare(a.ID, b.ID)
 	})
 
 	m.traverse(top)
@@ -64,11 +65,7 @@ func (m *Merger) traverse(layer []*Vertex) {
 	if !isLeaf {
 		next := []*Vertex{}
 		for _, v := range layer {
-			keys := make([]string, 0, len(v.Vertices))
-			for id := range v.Vertices {
-				keys = append(keys, id)
-			}
-			sort.Strings(keys)
+			keys := slices.Sorted(maps.Keys(v.Vertices))
 			for _, id := range keys {
 				if !visited[id] {
 					visited[id] = true
@@ -113,11 +110,7 @@ func (m *Merger) mergeLayer(layer []*Vertex) []*Vertex {
 			}
 		}
 
-		signature := make([]string, 0, len(vertices))
-		for id := range vertices {
-			signature = append(signature, id)
-		}
-		sort.Strings(signature)
+		signature := slices.Sorted(maps.Keys(vertices))
 
 		var seen bool
 		for _, f := range filters {

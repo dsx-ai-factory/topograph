@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -234,7 +235,7 @@ func isManagedLevelLabel(key string, keys *TopologyLabelKeys) bool {
 	if key == topology.KeyTopologyXclrDomain || key == topology.KeyTopologyXclrSubDomain {
 		return true
 	}
-	configuredKeys := append(append([]string(nil), keys.Fabric...), keys.XclrDomain, keys.XclrSubDomain)
+	configuredKeys := append(slices.Clone(keys.Fabric), keys.XclrDomain, keys.XclrSubDomain)
 	for _, configured := range configuredKeys {
 		if configured != "" && key == configured {
 			return true

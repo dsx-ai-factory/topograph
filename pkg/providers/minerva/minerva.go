@@ -17,13 +17,13 @@ package minerva
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -404,15 +404,8 @@ func buildDomains(records []Record, instances map[string]string) topology.Domain
 	// already taken, for example by a rack literally named "SU-1.Rack-1", gets a
 	// numeric suffix. Keys are visited in sorted order, so the IDs do not depend
 	// on the order of the records.
-	keys := make([]rackKey, 0, len(members))
-	for key := range members {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].name != keys[j].name {
-			return keys[i].name < keys[j].name
-		}
-		return keys[i].parent < keys[j].parent
+	keys := slices.SortedFunc(maps.Keys(members), func(a, b rackKey) int {
+		return cmp.Or(cmp.Compare(a.name, b.name), cmp.Compare(a.parent, b.parent))
 	})
 	ids := make(map[rackKey]string, len(keys))
 	used := make(map[string]bool, len(keys))

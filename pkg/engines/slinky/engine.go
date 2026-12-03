@@ -539,12 +539,10 @@ func (eng *SlinkyEngine) UpdateTopologyConfigmap(ctx context.Context, name, name
 	} else if errors.IsNotFound(err) {
 		verb = "create"
 		cm = &corev1.ConfigMap{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        name,
-				Namespace:   namespace,
-				Annotations: annotations,
-			},
-			Data: data,
+			Name:        name,
+			Namespace:   namespace,
+			Annotations: annotations,
+			Data:        data,
 		}
 		_, err = cmClient.Create(ctx, cm, metav1.CreateOptions{})
 	}

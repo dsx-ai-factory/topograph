@@ -20,7 +20,7 @@ import (
 	"os"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 	"k8s.io/klog/v2"
 
 	"github.com/dsx-ai-factory/topograph/internal/files"

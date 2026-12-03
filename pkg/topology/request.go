@@ -19,7 +19,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -103,11 +104,7 @@ func map2string[T string | any](m map[string]T, prefix string, hide bool, suffix
 	sb.WriteString(escapeLineBreaks(prefix))
 	sb.WriteString(": [")
 	if n := len(m); n != 0 {
-		keys := make([]string, 0, n)
-		for key := range m {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
+		keys := slices.Sorted(maps.Keys(m))
 		terms := make([]string, 0, n)
 		for _, key := range keys {
 			if hide {

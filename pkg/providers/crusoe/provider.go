@@ -16,6 +16,7 @@
 package crusoe
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strings"
@@ -110,10 +111,7 @@ func (p *Provider) GenerateTopologyConfig(ctx context.Context, _ *int, cis []top
 func nodeMetadataFromNodeList(nodeList *corev1.NodeList) []nodeMetadata {
 	nodes := make([]nodeMetadata, 0, len(nodeList.Items))
 	for _, node := range nodeList.Items {
-		instanceID := strings.TrimSpace(node.Annotations[topology.KeyNodeInstance])
-		if instanceID == "" {
-			instanceID = node.Name
-		}
+		instanceID := cmp.Or(strings.TrimSpace(node.Annotations[topology.KeyNodeInstance]), node.Name)
 		nodes = append(nodes, nodeMetadata{InstanceID: instanceID, Labels: node.Labels})
 	}
 	return nodes

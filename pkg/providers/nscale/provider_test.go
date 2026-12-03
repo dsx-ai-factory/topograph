@@ -457,15 +457,13 @@ func TestFetchIMDSMetadataError(t *testing.T) {
 
 func TestProviderNodeInstancesFilterByRegion(t *testing.T) {
 	p := &Provider{
-		baseProvider: baseProvider{
-			params: &ProviderParams{},
-			creds:  &Credentials{Region: "region-a"},
-			imdsFetch: func(_ context.Context, _ []string, _ string) (map[string]*imdsMetadata, error) {
-				return map[string]*imdsMetadata{
-					"node-1": {Meta: imdsMeta{ServerID: "srv-1", RegionID: "region-a"}},
-					"node-2": {Meta: imdsMeta{ServerID: "srv-2", RegionID: "region-b"}},
-				}, nil
-			},
+		params: &ProviderParams{},
+		creds:  &Credentials{Region: "region-a"},
+		imdsFetch: func(_ context.Context, _ []string, _ string) (map[string]*imdsMetadata, error) {
+			return map[string]*imdsMetadata{
+				"node-1": {Meta: imdsMeta{ServerID: "srv-1", RegionID: "region-a"}},
+				"node-2": {Meta: imdsMeta{ServerID: "srv-2", RegionID: "region-b"}},
+			}, nil
 		},
 	}
 	nodes := []string{"node-1", "node-2"}

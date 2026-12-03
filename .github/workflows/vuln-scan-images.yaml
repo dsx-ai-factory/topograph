@@ -19,7 +19,7 @@
 # used, so the scan works before any image tag has been published.
 #
 # Both platforms are scanned because the runtime stage installs rdma-core with
-# apk, and the resolved package set can differ between architectures. Each
+# apt, and the resolved package set can differ between architectures. Each
 # platform builds natively on its own GitHub-hosted runner, so arm64 is not
 # emulated: under QEMU the Go compile alone took over 20 minutes.
 #

@@ -78,9 +78,7 @@ func (c *simClient) ListComputeHosts(ctx context.Context, req core.ListComputeHo
 
 	resp := core.ListComputeHostsResponse{
 		RawResponse: httpResponce,
-		ComputeHostCollection: core.ComputeHostCollection{
-			Items: make([]core.ComputeHostSummary, 0, len(c.model.Nodes)),
-		},
+		Items:       make([]core.ComputeHostSummary, 0, len(c.model.Nodes)),
 	}
 
 	var indx int
@@ -216,9 +214,7 @@ type simProvider struct {
 
 func NewSim(factory ClientFactory, trimTiers int, model *models.Model) *simProvider {
 	return &simProvider{
-		apiProvider: apiProvider{
-			clientFactory: factory,
-		},
+		clientFactory:   factory,
 		BaseSimProvider: providers.NewBaseSimProvider(model, trimTiers),
 	}
 }

@@ -251,10 +251,11 @@ func TestBearerCancellationAndTimeout(t *testing.T) {
 				case started <- struct{}{}:
 				default:
 				}
-				select {
-				case <-r.Context().Done():
-				case <-release:
-				}
+				// Block until the subtest ends, not until the client goes away. If the
+				// handler returned on r.Context().Done(), the server would finish the
+				// response while the client is still closing the connection, and the
+				// client could read that as a clean, empty 200 instead of a timeout.
+				<-release
 			}))
 			defer server.Close()
 			defer close(release)

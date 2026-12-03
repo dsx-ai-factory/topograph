@@ -170,9 +170,7 @@ type simProvider struct {
 
 func NewSim(clientFactory ClientFactory, trimTiers int, model *models.Model) *simProvider {
 	return &simProvider{
-		baseProvider: baseProvider{
-			clientFactory: clientFactory,
-		},
+		clientFactory:   clientFactory,
 		BaseSimProvider: providers.NewBaseSimProvider(model, trimTiers),
 	}
 }
