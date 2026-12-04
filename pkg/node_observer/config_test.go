@@ -60,13 +60,6 @@ generateTopologyUrl: "http://topograph.default.svc.cluster.local:49021/v1/genera
 generateTopologyUrl: "http://topograph.default.svc.cluster.local:49021/v1/generate"
 provider:
   name: test
-engine:
-  name: test
-  params:
-    namespace: default
-    plugin: topology/tree
-    topologyConfigPath: topology.conf
-    topologyConfigmapName: slurm-config
 trigger:
   nodeSelector:
     a: b
@@ -84,15 +77,6 @@ trigger:
 			cfg: &Config{
 				GenerateTopologyURL: "http://topograph.default.svc.cluster.local:49021/v1/generate",
 				Provider:            topology.Provider{Name: "test"},
-				Engine: topology.Engine{
-					Name: "test",
-					Params: map[string]any{
-						"namespace":             "default",
-						"plugin":                "topology/tree",
-						"topologyConfigPath":    "topology.conf",
-						"topologyConfigmapName": "slurm-config",
-					},
-				},
 				Trigger: Trigger{
 					NodeSelector: map[string]string{"a": "b", "c": "d"},
 					PodSelector: &metav1.LabelSelector{
@@ -115,13 +99,6 @@ trigger:
 generateTopologyUrl: "http://topograph.default.svc.cluster.local:49021/v1/generate"
 provider:
   name: test
-engine:
-  name: test
-  params:
-    namespace: default
-    plugin: topology/tree
-    topologyConfigPath: topology.conf
-    topologyConfigmapName: slurm-config
 retryDelay: 10m
 trigger:
   nodeSelector:
@@ -140,15 +117,6 @@ trigger:
 			cfg: &Config{
 				GenerateTopologyURL: "http://topograph.default.svc.cluster.local:49021/v1/generate",
 				Provider:            topology.Provider{Name: "test"},
-				Engine: topology.Engine{
-					Name: "test",
-					Params: map[string]any{
-						"namespace":             "default",
-						"plugin":                "topology/tree",
-						"topologyConfigPath":    "topology.conf",
-						"topologyConfigmapName": "slurm-config",
-					},
-				},
 				Trigger: Trigger{
 					NodeSelector: map[string]string{"a": "b", "c": "d"},
 					PodSelector: &metav1.LabelSelector{
@@ -171,8 +139,6 @@ trigger:
 generateTopologyUrl: "http://topograph.default.svc.cluster.local:49021/v1/generate"
 provider:
   name: test
-engine:
-  name: test
 apiServer:
   namespace: topograph
   podSelector:
@@ -183,7 +149,6 @@ apiServer:
 			cfg: &Config{
 				GenerateTopologyURL: "http://topograph.default.svc.cluster.local:49021/v1/generate",
 				Provider:            topology.Provider{Name: "test"},
-				Engine:              topology.Engine{Name: "test"},
 				APIServer: APIServer{
 					Namespace:     "topograph",
 					ContainerName: defaultAPIServerContainerName,
@@ -204,8 +169,6 @@ generateTopologyUrl: "http://topograph.default.svc.cluster.local:49021/v1/genera
 healthzPort: 49022
 provider:
   name: test
-engine:
-  name: test
 trigger:
   nodeSelector:
     a: b
@@ -214,7 +177,6 @@ trigger:
 				GenerateTopologyURL: "http://topograph.default.svc.cluster.local:49021/v1/generate",
 				HealthzPort:         49022,
 				Provider:            topology.Provider{Name: "test"},
-				Engine:              topology.Engine{Name: "test"},
 				Trigger:             Trigger{NodeSelector: map[string]string{"a": "b"}},
 				RetryDelay:          metav1.Duration{Duration: defaultRetryDelay},
 			},

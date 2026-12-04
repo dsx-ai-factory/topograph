@@ -47,17 +47,21 @@ credentialsPath: /path/to/credentials.yaml
 
 ### Credentials via API Request Payload
 
-Pass credentials directly in the topology request payload:
+Pass credentials directly in the topology request payload. The request must also name the provider and engine:
 
 ```json
 {
   "provider": {
+    "name": "nebius",
     "creds": {
       "projectId": "PROJECT-ID",
       "serviceAccountId": "<SERVICE-ACCOUNT-ID>",
       "publicKeyId": "<PUBLIC-KEY-ID>",
       "privateKey": "<PRIVATE-KEY>"
     }
+  },
+  "engine": {
+    "name": "slurm"
   }
 }
 ```

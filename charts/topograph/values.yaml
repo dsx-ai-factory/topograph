@@ -17,9 +17,15 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
+# Provider and engine configure the API server. The Node Observer sends empty
+# requests and retains provider settings only to derive its resource watches.
 provider:
   # See [supported providers](https://github.com/dsx-ai-factory/topograph/blob/main/docs/overview.md#supported-providers).
   name: test
+  # Use config.credentialsSecret for secrets. provider.creds is only for nonsecret
+  # identifiers (such as Lambda workspaceId); it is stored in the API ConfigMap.
+  # A nonempty provider.creds map takes precedence over config.credentialsSecret
+  # as a whole; the two maps are never merged.
   # params:
   #   accelerator:
   #     # Accelerator-domain discovery is independent of fabric discovery.
@@ -121,7 +127,8 @@ config:
   #   region:
   #     type: label
   #     key: topology.kubernetes.io/region
-  # Optional secret with API credentials
+  # Optional secret with API credentials, mounted only by the API server.
+  # Used together with the provider and engine above for Node Observer requests.
   # credentialsSecret:
 
 podAnnotations: {}

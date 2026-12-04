@@ -24,7 +24,7 @@ With the **Slurm engine**, `lambdai` does **not** auto-discover nodes: the topol
 | `workspaceId` | Yes\* | Lambda workspace ID; sent as the `workspace_id` query parameter |
 | `token` | Yes\*\* | Bearer token used for topology API requests |
 
-\* Required in both authentication modes, and always supplied as a credential. It is an identifier rather than a secret, so a workload-identity deployment does not need a Secret for it: set `provider.creds.workspaceId` in the Helm values and the Node Observer forwards it with each topology request.
+\* Required in both authentication modes, and always supplied as a credential. It is an identifier rather than a secret, so a workload-identity deployment does not need a Secret for it: set `provider.creds.workspaceId` in the Helm values; Helm writes it to the API server config, which the Node Observer's empty requests use.
 
 \*\* Required for static-token authentication only. With [workload identity](#authentication-via-workload-identity) the API token is minted at runtime, so omit `token` entirely — a `token` supplied here always takes precedence over a workload identity, and an empty one is rejected rather than treated as a request to fall back.
 
@@ -102,7 +102,7 @@ serviceAccount:
     lambda.ai/identity-lrn: "lrn:iam:identity:<id>"
 ```
 
-`workspaceId` is an identifier, not a secret. It lives in `provider.creds`, where the Node Observer forwards it in topology requests, so no `config.credentialsSecret` is required. The webhook keys off the `lambda.ai/identity-lrn` annotation on the pod's ServiceAccount — there is no `workloadIdentity` parameter and no chart-managed volume. ServiceAccounts annotated before that key was renamed still work: the webhook reads the older `lambda.ai/role-lrn` when the current key is absent, so migrating is not urgent, but annotate new accounts with `lambda.ai/identity-lrn`.
+`workspaceId` is an identifier, not a secret. It lives in `provider.creds`, which Helm writes into a separate file in the API server ConfigMap and selects through `credentialsPath`, so no `config.credentialsSecret` is required. The Node Observer sends an empty request and does not receive this map. The webhook keys off the `lambda.ai/identity-lrn` annotation on the pod's ServiceAccount — there is no `workloadIdentity` parameter and no chart-managed volume. ServiceAccounts annotated before that key was renamed still work: the webhook reads the older `lambda.ai/role-lrn` when the current key is absent, so migrating is not urgent, but annotate new accounts with `lambda.ai/identity-lrn`.
 
 ### 3. Install with Helm (no credentials Secret)
 
