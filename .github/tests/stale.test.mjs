@@ -31,6 +31,11 @@
 //     commit; pr-title.yaml runs on every push. A run carries `actor`, the
 //     account that pushed, and `created_at` (#643: ArangoGutierrez at
 //     11:00:06). copy-pr-bot's runs for the same commit are `push` runs.
+//     A run also carries `head_branch` and `head_repository`, the pull
+//     request's `head.ref` and `head.repo`: ci/gov-stale and the fork
+//     ArangoGutierrez/topograph (id 1292167313) on #643, and
+//     ci/slinky-ignore-failed-clean and dsx-ai-factory/topograph
+//     (id 863067810) on #731, a branch in this repository.
 //   - A comment that @-mentions someone, including one from
 //     github-actions[bot], is followed a second or two later by `mentioned`
 //     and `subscribed` events whose actor is the mentioned user (issue #263).
@@ -105,11 +110,13 @@ function checkRun(app, at) {
   return { name: app, app: { slug: app }, status: 'completed', started_at: at };
 }
 
-// One workflow run as actions.listWorkflowRunsForRepo lists it. `sha`
-// defaults to the pull request's head commit.
+// One workflow run as actions.listWorkflowRunsForRepo lists it. Its commit,
+// branch and repository default to the pull request's head.
 function workflowRun(who, at, { event = 'pull_request', sha } = {}) {
   return { event, actor: who, triggering_actor: who, created_at: at, head_sha: sha };
 }
+
+const BASE_REPO_ID = 863067810;
 
 function acted(event, who, at, extra = {}) {
   return { event, actor: who, created_at: at, ...extra };
@@ -130,7 +137,7 @@ function pull(
     draft,
     user: account(login),
     created_at: created,
-    head: { sha: `head${number}` },
+    head: { sha: `head${number}`, ref: `branch${number}`, repo: { id: BASE_REPO_ID } },
     requested_reviewers: requested.map((reviewer) => account(reviewer)),
     requested_teams: teams.map((slug) => ({ name: slug, slug })),
     labels: labels.map((name) => ({ name })),
@@ -147,12 +154,20 @@ function page(items, { page: pageNumber = 1, per_page: perPage = 30 }) {
 // records them, so a second run sees what the first one did. A pull request
 // with no entry in `runs` has one pull_request run, by its author when it
 // was opened; `runs: { N: [] }` models a head commit pushed while the pull
-// request had merge conflicts, which starts no pull_request run.
+// request had merge conflicts, which starts no pull_request run. The runs
+// under N ran for N's head branch and repository.
 function fakeRepo({ pulls, timelines = {}, reviews = {}, runs = {}, checks = {} }, extraRoutes = {}) {
   const timeline = (number) => (timelines[number] ??= []);
   const pr = (number) => pulls.find((p) => p.number === number);
   const allRuns = () =>
-    pulls.flatMap((p) => (runs[p.number] ?? [workflowRun(p.user, p.created_at)]).map((run) => ({ ...run, head_sha: run.head_sha ?? p.head.sha })));
+    pulls.flatMap((p) =>
+      (runs[p.number] ?? [workflowRun(p.user, p.created_at)]).map((run) => ({
+        ...run,
+        head_sha: run.head_sha ?? p.head.sha,
+        head_branch: p.head.ref,
+        head_repository: p.head.repo,
+      })),
+    );
   return recordingGithub({
     'rest.pulls.list': (params) => page(pulls, params),
     'rest.issues.listEventsForTimeline': (params) => page(timeline(params.issue_number), params),
@@ -738,11 +753,13 @@ test('pushes by bots do not reset idleness', async (t) => {
   for (const { body } of posted) assert.ok(body.endsWith(marker('2026-10-16T10:00:00.000Z')), body);
 });
 
-// The first pull_request run on the head commit dates its push. pr-title.yaml
-// also runs when a pull request is edited or reopened, and a run started from
-// a fork names no pull request (#643's own run lists none), so later runs on
-// the commit are not read: they can belong to another pull request with the
-// same head commit.
+// The first pull_request run for the pull request's own head branch and
+// repository on its head commit dates its push. A run started from a fork
+// names no pull request (#643's own run lists none), but its head_branch and
+// head_repository tell which branch the commit was pushed to, so runs from
+// another branch with the same head commit are not read. pr-title.yaml also
+// runs when a pull request is edited or reopened, so later runs on the
+// branch and commit are not read either.
 test('another pull request on the same head commit does not reset idleness', async (t) => {
   clock(t, FRIDAY);
   const shared = pull(301, { login: 'ann', requested: ['dmitsh'] });
@@ -754,11 +771,12 @@ test('another pull request on the same head commit does not reset idleness', asy
       301: [commented(account('ann'), '2026-10-22T09:00:00Z')],
       302: [commented(account('bea'), '2026-10-16T09:00:00Z')],
     },
-    // bea pushed the commit both pull requests head; yesterday ann edited
-    // #301's description, which started a pr-title.yaml run on that commit.
+    // bea pushed the commit both pull requests head to both branches;
+    // yesterday ann edited #301's description, which started a
+    // pr-title.yaml run on #301's branch.
     runs: {
       301: [workflowRun(account('bea'), '2026-10-16T10:00:05Z'), workflowRun(account('ann'), '2026-10-22T10:00:05Z')],
-      302: [],
+      302: [workflowRun(account('bea'), '2026-10-16T10:00:06Z')],
     },
   });
 
@@ -766,7 +784,63 @@ test('another pull request on the same head commit does not reset idleness', asy
 
   const posted = comments(calls);
   assert.deepEqual(posted.map((c) => c.issue_number), [302]);
-  assert.ok(posted[0].body.endsWith(marker('2026-10-16T10:00:05.000Z')), posted[0].body);
+  assert.ok(posted[0].body.endsWith(marker('2026-10-16T10:00:06.000Z')), posted[0].body);
+});
+
+test('a push of a commit another branch had first counts from the push', async (t) => {
+  clock(t, FRIDAY);
+  const first = pull(305, { login: 'ann', requested: ['dmitsh'] });
+  const moved = pull(306, { login: 'bea', requested: ['dmitsh'] });
+  moved.head.sha = first.head.sha;
+  const { github, calls } = fakeRepo({
+    pulls: [first, moved],
+    timelines: { 306: [commented(account('bea'), '2026-09-01T09:00:00Z')] },
+    // ann pushed the commit to #305 on September 20; yesterday bea
+    // fast-forwarded #306's branch to it.
+    runs: {
+      305: [workflowRun(account('ann'), '2026-09-20T10:00:05Z')],
+      306: [workflowRun(account('bea'), '2026-10-22T10:00:05Z')],
+    },
+  });
+
+  await runNudgeLive(github);
+
+  assert.deepEqual(
+    writes(calls).map(({ route, params }) => [route, params.issue_number]),
+    [
+      ['rest.issues.createComment', 305],
+      ['rest.issues.addLabels', 305],
+    ],
+  );
+  assert.ok(comments(calls)[0].body.endsWith(marker('2026-09-20T10:00:05.000Z')), comments(calls)[0].body);
+});
+
+test('a run for a branch of the same name in another fork does not date the push', async (t) => {
+  clock(t, FRIDAY);
+  const first = pull(307, { login: 'ann', requested: ['dmitsh'] });
+  const moved = pull(308, { login: 'bea', requested: ['dmitsh'] });
+  // Both pull requests come from a branch named patch-1, each in its
+  // author's fork.
+  first.head = { ...first.head, ref: 'patch-1', repo: { id: 1001 } };
+  moved.head = { ...moved.head, sha: first.head.sha, ref: 'patch-1', repo: { id: 1002 } };
+  const { github, calls } = fakeRepo({
+    pulls: [first, moved],
+    timelines: { 308: [commented(account('bea'), '2026-09-01T09:00:00Z')] },
+    runs: {
+      307: [workflowRun(account('ann'), '2026-09-20T10:00:05Z')],
+      308: [workflowRun(account('bea'), '2026-10-22T10:00:05Z')],
+    },
+  });
+
+  await runNudgeLive(github);
+
+  assert.deepEqual(
+    writes(calls).map(({ route, params }) => [route, params.issue_number]),
+    [
+      ['rest.issues.createComment', 307],
+      ['rest.issues.addLabels', 307],
+    ],
+  );
 });
 
 test('a later run on the head commit, such as a description edit, does not reset idleness', async (t) => {
@@ -1038,6 +1112,31 @@ test('a push to a pull request with merge conflicts counts from the first check 
       { ...REPO, ref: 'head252', filter: 'all', per_page: 100, page: 1 },
     ],
   );
+});
+
+test('with no run for its branch, a push counts from the first check run on the commit, from any branch', async (t) => {
+  clock(t, FRIDAY);
+  const first = pull(255, { login: 'ann', requested: ['dmitsh'] });
+  const moved = pull(256, { login: 'bea', requested: ['dmitsh'], labels: ['needs-rebase'] });
+  moved.head.sha = first.head.sha;
+  const { github, calls } = fakeRepo({
+    pulls: [first, moved],
+    timelines: {
+      255: [commented(account('ann'), '2026-10-22T09:00:00Z')],
+      256: [commented(account('bea'), '2026-09-01T09:00:00Z')],
+    },
+    // ann pushed the commit to #255 on October 12, and dco checked it. bea's
+    // push of it to #256, which has merge conflicts, started no run; check
+    // runs name no branch, so the check from ann's push dates it.
+    runs: { 255: [workflowRun(account('ann'), '2026-10-12T10:00:05Z')], 256: [] },
+    checks: { 255: [checkRun('dco', '2026-10-12T10:00:02Z')] },
+  });
+
+  await runNudgeLive(github);
+
+  const posted = comments(calls);
+  assert.deepEqual(posted.map((c) => c.issue_number), [256]);
+  assert.ok(posted[0].body.endsWith(marker('2026-10-12T10:00:02.000Z')), posted[0].body);
 });
 
 test('check runs do not date a push that started a pull_request run', async (t) => {
