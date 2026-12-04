@@ -317,12 +317,19 @@ const NESTED_ACCEPTED = [
   '- Code\n    - CI\n      - [x] Build or CI\n',
   '-     Code changes\n     - [x] Build or CI\n',
   '-\n     - [x] Build or CI\n',
+  '- Code\n\n      code\n    - [x] Build or CI\n',
 ];
 const NESTED_REJECTED = [
   '- Code changes\n      - [x] Build or CI\n',
   '-Code changes\n    - [x] Build or CI\n',
   '-\n      - [x] Build or CI\n',
   '- Code\n    - CI\n     - Docs\n      - [x] Build or CI\n',
+  // Only paragraph text can be continued by an unindented line: after a
+  // fence, an empty item or indented code, the line closes the list.
+  '- Code\n  ```\n  x\n  ```\nfoo\n    - [x] Build or CI\n',
+  '-\nfoo\n    - [x] Build or CI\n',
+  '-     code\nfoo\n    - [x] Build or CI\n',
+  '- Code\n\n      code\nfoo\n    - [x] Build or CI\n',
   '- Code changes\n\nSome text\n\n    - [x] Build or CI\n',
   'Some text\n    - [x] Build or CI\n',
   '\t- [x] Build or CI\n',
@@ -342,6 +349,68 @@ test('type of change counts a ticked box nested in a list', async (t) => {
     await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
       const log = await check(edit(complete, list, lines));
       assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+});
+
+// A ticked box inside a fenced code block is code, not a task: GitHub renders
+// no box for it, at the top level or inside a list item. A fence opens with
+// three or more backticks or tildes, indented no more than a list item could
+// be at that point, and closes at a line of at least as many of the same
+// character, indented up to three columns past its container, with only
+// spaces after. A fence inside a list item ends when the item does. Each
+// expectation is what GitHub's renderer did with the lines on their own (POST
+// /markdown, mode gfm, on 2026-12-04).
+const FENCE_REJECTED = [
+  '- Code changes\n    ~~~text\n    - [x] Build or CI\n    ~~~\n',
+  '```\n- [x] Build or CI\n```\n',
+  '~~~\n- [x] Build or CI\n~~~\n',
+  '````\n```\n- [x] Build or CI\n````\n',
+  '```\n~~~\n- [x] Build or CI\n```\n',
+  '```\n```x\n- [x] Build or CI\n```\n',
+  '```\n    ```\n- [x] Build or CI\n```\n',
+  '```\n- [x] Build or CI\n',
+  '   ```\n- [x] Build or CI\n```\n',
+  '- ```\n  - [x] Build or CI\n  ```\n',
+  '- Code\n  - CI\n```\nx\n```\n    - [x] Build or CI\n',
+];
+const FENCE_ACCEPTED = [
+  '```\nexample\n```\n- [x] Build or CI\n',
+  '```\nexample\n`````\n- [x] Build or CI\n',
+  '```\nexample\n   ```\n- [x] Build or CI\n',
+  '```\nexample\n```   \n- [x] Build or CI\n',
+  '``\n- [x] Build or CI\n',
+  '    ```\n- [x] Build or CI\n',
+  '- Code changes\n    ~~~\n    example\n    ~~~\n    - [x] Build or CI\n',
+  '- Code\n  ```\n- [x] Build or CI\n',
+  '- ```\n  x\n  ```\n  - [x] Build or CI\n',
+  '- ```\n- [x] Build or CI\n',
+];
+
+test('type of change ignores a ticked box inside fenced code', async (t) => {
+  const complete = fixture('complete.md');
+  const list =
+    '- [ ] Bug fix\n- [ ] New feature\n- [ ] Breaking change\n- [ ] Documentation\n' +
+    '- [ ] Refactoring (no behavior change)\n- [x] Build or CI\n';
+  for (const lines of FENCE_REJECTED) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(complete, list, lines));
+      assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+  for (const lines of FENCE_ACCEPTED) {
+    await t.test(`accepts ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
+    });
+  }
+});
+
+test('trivial fix ignores a ticked box inside fenced code', async (t) => {
+  const trivial = fixture('trivial-fix.md');
+  for (const lines of ['- Exemption\n    ~~~text\n    - [x] Trivial fix\n    ~~~', '```\n- [x] Trivial fix\n```']) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(trivial, '- [x] Trivial fix', lines));
+      assert.deepEqual(log.error, [LINKED_ISSUE]);
     });
   }
 });
