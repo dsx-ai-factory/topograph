@@ -1114,29 +1114,32 @@ test('a push to a pull request with merge conflicts counts from the first check 
   );
 });
 
-test('with no run for its branch, a push counts from the first check run on the commit, from any branch', async (t) => {
+test('a push with no run for its branch, on a commit another branch has a run on, counts as active', async (t) => {
   clock(t, FRIDAY);
   const first = pull(255, { login: 'ann', requested: ['dmitsh'] });
-  const moved = pull(256, { login: 'bea', requested: ['dmitsh'], labels: ['needs-rebase'] });
+  const moved = pull(256, { login: 'bea', requested: ['dmitsh'], labels: ['needs-rebase', 'lifecycle/stale'] });
   moved.head.sha = first.head.sha;
   const { github, calls } = fakeRepo({
     pulls: [first, moved],
     timelines: {
       255: [commented(account('ann'), '2026-10-22T09:00:00Z')],
-      256: [commented(account('bea'), '2026-09-01T09:00:00Z')],
+      256: [commented(account('bea'), '2026-08-23T09:00:00Z')],
     },
-    // ann pushed the commit to #255 on October 12, and dco checked it. bea's
-    // push of it to #256, which has merge conflicts, started no run; check
-    // runs name no branch, so the check from ann's push dates it.
-    runs: { 255: [workflowRun(account('ann'), '2026-10-12T10:00:05Z')], 256: [] },
-    checks: { 255: [checkRun('dco', '2026-10-12T10:00:02Z')] },
+    // ann pushed the commit to #255 on August 24, and dco checked it. bea's
+    // push of it to #256, which has merge conflicts, started no run. Check
+    // runs name no branch, so ann's check cannot date bea's push.
+    runs: { 255: [workflowRun(account('ann'), '2026-08-24T10:00:05Z')], 256: [] },
+    checks: { 255: [checkRun('dco', '2026-08-24T10:00:02Z')] },
   });
 
-  await runNudgeLive(github);
+  const log = await runNudgeLive(github);
 
-  const posted = comments(calls);
-  assert.deepEqual(posted.map((c) => c.issue_number), [256]);
-  assert.ok(posted[0].body.endsWith(marker('2026-10-12T10:00:02.000Z')), posted[0].body);
+  assert.deepEqual(writes(calls), [
+    { route: 'rest.issues.removeLabel', params: { ...REPO, issue_number: 256, name: 'lifecycle/stale' } },
+  ]);
+  const line =
+    '#256: no pull_request run for its branch on the head commit, and another branch has one, so check runs cannot date its push; treated as active';
+  assert.ok(log.info.includes(line), `missing "${line}" in:\n${log.info.join('\n')}`);
 });
 
 test('check runs do not date a push that started a pull_request run', async (t) => {
