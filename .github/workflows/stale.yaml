@@ -63,11 +63,12 @@
 # conflicts; with no run for its branch on the head commit, its push counts
 # from the first check run on that commit (the dco app checks every pushed
 # commit within seconds), as a person's push. Check runs name no branch, so
-# if another branch held the commit first, its check dates the push. If the
-# conflicts then clear without a push, as when main changes, the next run on
-# the branch, which a description edit can start, dates the push. A head
-# commit with no run and no check run cannot be dated, so the pull request
-# counts as active: no reminder and no lifecycle/stale. Each reminder
+# they are not read when another branch has a run on the commit: that
+# branch's check could be the first. If the conflicts then clear without a
+# push, as when main changes, the next run on the branch, which a
+# description edit can start, dates the push. A push that neither dates
+# cannot be dated, so the pull request counts as active: no reminder and no
+# lifecycle/stale. Each reminder
 # ends with a hidden marker holding the start of the idle period; a reminder
 # is not repeated while a comment by github-actions[bot] carries that marker,
 # so each quiet period gets one.
@@ -293,10 +294,11 @@ jobs:
                 // commit, within seconds of the push, so with no run the
                 // first check run on the head commit dates its push; later
                 // ones can be re-checks. It names no account, so it counts
-                // as a person's push, and no branch, so if another branch
-                // held the commit first, its check dates the push. With
-                // neither, nothing dates the push, and the pull request
-                // counts as active rather than idle.
+                // as a person's push. It names no branch either, so when
+                // another branch has a run on the commit, its check could
+                // be the one that came first, and check runs are not read.
+                // When nothing dates the push, the pull request counts as
+                // active rather than idle.
                 const ownRuns = runs.filter(
                   (run) => run.head_branch === pr.head.ref && run.head_repository?.id === pr.head.repo?.id,
                 );
@@ -305,7 +307,12 @@ jobs:
                     ? [ownRuns.reduce((first, run) => (Date.parse(run.created_at) < Date.parse(first.created_at) ? run : first))]
                     : [];
                 let undated = false;
-                if (ownRuns.length === 0) {
+                if (ownRuns.length === 0 && runs.length > 0) {
+                  undated = true;
+                  core.info(
+                    `#${number}: no pull_request run for its branch on the head commit, and another branch has one, so check runs cannot date its push; treated as active`,
+                  );
+                } else if (ownRuns.length === 0) {
                   const checks = await github.paginate(github.rest.checks.listForRef, {
                     owner,
                     repo,
