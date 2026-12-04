@@ -50,10 +50,15 @@
 # mentioned user a second after any comment that @-mentions them, this job's
 # reminders included. A push counts from when it reached the pull request:
 # the timeline's `committed` events carry only each commit's own date and no
-# account, so they do not count, and the pull_request workflow runs for the
-# head commit (pr-title.yaml runs on every push) give the push time and, as
-# their actor, who pushed. Only the head commit's runs are read, so when a bot
-# pushes after a person, the person's push no longer counts. GitHub starts no
+# account, so they do not count, and the first pull_request workflow run on
+# the head commit (pr-title.yaml runs on every push) gives the push time and,
+# as its actor, who pushed. Later runs on that commit come from an edit or a
+# reopen, of this pull request or of another one with the same head commit,
+# and do not count: a run started from a fork names no pull request, so they
+# cannot be told apart. A title edit or a reopen still counts through its
+# timeline event; a description edit has none and does not count. Only the
+# head commit is read, so when a bot pushes after a person, the person's push
+# no longer counts. GitHub starts no
 # pull_request run for a pull request with merge conflicts; with no run on
 # the head commit, its push counts from the first check run on it (the dco
 # app checks every pushed commit within seconds), as a person's push. A head
@@ -272,6 +277,11 @@ jobs:
                   head_sha: pr.head.sha,
                   per_page: 100,
                 });
+                // The first pull_request run on the head commit dates its
+                // push. Later runs on the commit come from an edit or a
+                // reopen, of this pull request or of another one whose head
+                // is the same commit, and a run started from a fork names no
+                // pull request, so none of them is read.
                 // GitHub starts no pull_request run for a pull request with
                 // merge conflicts. Apps such as dco still check each pushed
                 // commit, within seconds of the push, so with no run the
@@ -279,7 +289,10 @@ jobs:
                 // ones can be re-checks. It names no account, so it counts
                 // as a person's push. With neither, nothing dates the push,
                 // and the pull request counts as active rather than idle.
-                let pushes = runs;
+                let pushes =
+                  runs.length > 0
+                    ? [runs.reduce((first, run) => (Date.parse(run.created_at) < Date.parse(first.created_at) ? run : first))]
+                    : [];
                 let undated = false;
                 if (runs.length === 0) {
                   const checks = await github.paginate(github.rest.checks.listForRef, {

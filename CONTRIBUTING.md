@@ -387,7 +387,8 @@ from bots, including pushes by Dependabot or by a workflow, do not count. A
 push counts from when it reached the PR, not from the dates of its commits.
 That holds for a PR with merge conflicts too: GitHub runs no PR workflow on
 it, so the push is dated by the first check on the pushed commit, and a PR
-whose last push cannot be dated counts as active.
+whose last push cannot be dated counts as active. Editing a PR's title or
+reopening it counts as activity; editing its description does not.
 Each reminder is posted once per quiet period. To opt an issue or PR out, a
 maintainer adds the `lifecycle/frozen` label; `do-not-merge` also stops the
 reminders and the label on a PR.
