@@ -16,7 +16,10 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -33,15 +36,15 @@ type Config struct {
 	NodeMetadata            *k8s.NodeMetadata `yaml:"nodeMetadata,omitempty"`
 	HTTP                    Endpoint          `yaml:"http"`
 	RequestAggregationDelay time.Duration     `yaml:"requestAggregationDelay"`
-	Provider                topology.Provider `yaml:"-"` // decoded by UnmarshalYAML
-	Engine                  topology.Engine   `yaml:"-"` // decoded by UnmarshalYAML
+	Provider                topology.Provider `yaml:"provider,omitempty"` // creds are not accepted here; use CredsPath
+	Engine                  topology.Engine   `yaml:"engine,omitempty"`
 	PageSize                *int              `yaml:"pageSize,omitempty"`
 	SSL                     *SSL              `yaml:"ssl,omitempty"`
 	CredsPath               *string           `yaml:"credentialsPath,omitempty"`
 	Env                     map[string]string `yaml:"env"`
 
 	// derived
-	Credentials map[string]any
+	Credentials map[string]any `yaml:"-"`
 }
 
 type Endpoint struct {
@@ -55,117 +58,18 @@ type SSL struct {
 	CaCert string `yaml:"ca_cert"`
 }
 
-// UnmarshalYAML decodes the config, accepting both layouts of provider/engine:
-//
-//	provider: {name: aws, params: {...}}   # nested (preferred)
-//	provider: aws                          # legacy scalar
-//	providerParams: {...}                  # legacy sibling params
-//
-// The nested form decodes straight into topology.Provider and topology.Engine.
-// Legacy fields are normalized into it. Combining the nested mapping with the
-// legacy sibling params key (even a null or empty one) is rejected as
-// ambiguous, and so is provider.creds: credentials come from credentialsPath.
-//
-// Config is unmarshal-only: Provider and Engine are not emitted by yaml.Marshal.
-func (cfg *Config) UnmarshalYAML(value *yaml.Node) error {
-	// plain has Config's fields but not its methods, so decoding into it does
-	// not call UnmarshalYAML again (which would recurse forever).
-	type plain Config
-
-	// aux decodes the provider/engine keys and their legacy params keys as raw
-	// nodes, so their shape and presence can be inspected; every other key is
-	// decoded into cfg through the inline plain.
-	var aux struct {
-		*plain         `yaml:",inline"`
-		Provider       yaml.Node `yaml:"provider"`
-		ProviderParams yaml.Node `yaml:"providerParams"`
-		Engine         yaml.Node `yaml:"engine"`
-		EngineParams   yaml.Node `yaml:"engineParams"`
-	}
-
-	// Point the embedded field at cfg so the decoder writes into cfg itself.
-	aux.plain = (*plain)(cfg)
-
-	if err := value.Decode(&aux); err != nil {
-		return err
-	}
-
-	var err error
-	cfg.Provider, err = decodeComponent("provider", &aux.Provider, &aux.ProviderParams, "providerParams",
-		func(name string, params map[string]any) topology.Provider {
-			return topology.Provider{Name: name, Params: params}
-		})
-	if err != nil {
-		return err
-	}
-	if cfg.Provider.Creds != nil {
-		return fmt.Errorf("line %d: provider.creds is not supported in the config file; use credentialsPath", aux.Provider.Line)
-	}
-
-	cfg.Engine, err = decodeComponent("engine", &aux.Engine, &aux.EngineParams, "engineParams",
-		func(name string, params map[string]any) topology.Engine {
-			return topology.Engine{Name: name, Params: params}
-		})
-	return err
-}
-
-// decodeComponent decodes a provider or engine entry into T. A mapping decodes
-// directly into T; a legacy scalar and its sibling params key go through fromLegacy.
-func decodeComponent[T any](key string, node, legacyParams *yaml.Node, legacyParamsKey string,
-	fromLegacy func(name string, params map[string]any) T) (T, error) {
-
-	var zero T
-	for node.Kind == yaml.AliasNode {
-		node = node.Alias
-	}
-
-	var name string
-	switch {
-	case node.Kind == yaml.MappingNode:
-		// Nested form: decode into T via its yaml tags. The legacy params key
-		// must be absent, otherwise it is unclear which params to use.
-		if legacyParams.Kind != 0 {
-			return zero, fmt.Errorf("line %d: ambiguous config: %s is a mapping, so %s must be set as %s.params",
-				legacyParams.Line, key, legacyParamsKey, key)
-		}
-		var out T
-		if err := node.Decode(&out); err != nil {
-			return zero, fmt.Errorf("invalid %s: %w", key, err)
-		}
-		return out, nil
-
-	case node.Kind == 0 || (node.Kind == yaml.ScalarNode && node.Tag == "!!null"):
-		// Key absent or null: no name; only the legacy params key may apply.
-
-	case node.Kind == yaml.ScalarNode:
-		// Legacy form (eg: provider: aws): the scalar is the name.
-		if err := node.Decode(&name); err != nil {
-			return zero, fmt.Errorf("line %d: invalid %s: %w", node.Line, key, err)
-		}
-
-	default:
-		// A sequence or other unsupported shape.
-		return zero, fmt.Errorf("line %d: invalid %s: expected a name or a mapping with name and params", node.Line, key)
-	}
-
-	var params map[string]any
-	if legacyParams.Kind != 0 {
-		if err := legacyParams.Decode(&params); err != nil {
-			return zero, fmt.Errorf("line %d: invalid %s: %w", legacyParams.Line, legacyParamsKey, err)
-		}
-	}
-	return fromLegacy(name, params), nil
-}
-
 func NewFromFile(fname string) (*Config, error) {
 	data, err := os.ReadFile(fname)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read %s: %v", fname, err)
 	}
 
+	// Unknown keys are errors, so a legacy key such as providerParams or a
+	// misspelled key under provider/engine is not silently ignored.
 	var cfg Config
-	err = yaml.Unmarshal(data, &cfg)
-	if err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err = dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) { // io.EOF: empty file
 		return nil, fmt.Errorf("failed to parse %s: %v", fname, err)
 	}
 
@@ -187,6 +91,10 @@ func (cfg *Config) validate() error {
 
 	if cfg.HTTP.Port == 0 {
 		return fmt.Errorf("port is not set")
+	}
+
+	if cfg.Provider.Creds != nil {
+		return fmt.Errorf("provider.creds is not supported in the config file; use credentialsPath")
 	}
 
 	if cfg.Provider.Name != "" {

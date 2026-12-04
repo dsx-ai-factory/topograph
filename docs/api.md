@@ -65,26 +65,35 @@ ssl:
 #  PATH:
 ```
 
-### Legacy provider and engine layout
+### Migrating from the flat provider and engine layout
 
-Earlier releases configured the provider and engine as scalars, with parameters in sibling keys:
+Earlier releases configured the provider and engine as scalars, with parameters in sibling keys.
+That layout is no longer accepted:
 
 ```yaml
+# before
 provider: aws
 providerParams:
   trimTiers: 1
 engine: slurm
 engineParams:
   plugin: topology/tree
+
+# after
+provider:
+  name: aws
+  params:
+    trimTiers: 1
+engine:
+  name: slurm
+  params:
+    plugin: topology/tree
 ```
 
-This layout is still accepted and is normalized to the nested `provider.name`/`provider.params` and
-`engine.name`/`engine.params` form. It is deprecated; migrate to the nested form. The two layouts may be
-used for different components (for example nested `provider` with scalar `engine`), but a mapping
-`provider` combined with `providerParams` (or a mapping `engine` with `engineParams`) is rejected as
-ambiguous, even when the legacy key is empty or null. `provider.creds` is rejected in the config file;
-provider credentials come from `credentialsPath` or from the request. Keys other than `name` and
-`params` inside a `provider` or `engine` mapping are ignored, so check spelling.
+The configuration file is decoded strictly: an unknown key (including `providerParams`, `engineParams`,
+or a misspelled key under `provider` or `engine`) and a scalar `provider` or `engine` make the server fail
+to start with an error naming the key. `provider.creds` is rejected in the config file; provider
+credentials come from `credentialsPath` or from the request.
 
 ### Node instance ID and region sources
 
