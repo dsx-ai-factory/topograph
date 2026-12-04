@@ -51,17 +51,21 @@
 # reminders included. A push counts from when it reached the pull request:
 # the timeline's `committed` events carry only each commit's own date and no
 # account, so they do not count, and the first pull_request workflow run on
-# the head commit (pr-title.yaml runs on every push) gives the push time and,
-# as its actor, who pushed. Later runs on that commit come from an edit or a
-# reopen, of this pull request or of another one with the same head commit,
-# and do not count: a run started from a fork names no pull request, so they
-# cannot be told apart. A title edit or a reopen still counts through its
-# timeline event; a description edit has none and does not count. Only the
-# head commit is read, so when a bot pushes after a person, the person's push
-# no longer counts. GitHub starts no
-# pull_request run for a pull request with merge conflicts; with no run on
-# the head commit, its push counts from the first check run on it (the dco
-# app checks every pushed commit within seconds), as a person's push. A head
+# the head commit for the pull request's head branch and repository
+# (pr-title.yaml runs on every push) gives the push time and, as its actor,
+# who pushed. Runs from another branch that holds the same commit do not
+# count, and later runs on the branch and commit come from an edit or a
+# reopen and do not count either. A title edit or a reopen still counts
+# through its timeline event; a description edit has none and does not
+# count, except in the merge-conflict case below. Only the head commit is
+# read, so when a bot pushes after a person, the person's push no longer
+# counts. GitHub starts no pull_request run for a pull request with merge
+# conflicts; with no run for its branch on the head commit, its push counts
+# from the first check run on that commit (the dco app checks every pushed
+# commit within seconds), as a person's push. Check runs name no branch, so
+# if another branch held the commit first, its check dates the push. If the
+# conflicts then clear without a push, as when main changes, the next run on
+# the branch, which a description edit can start, dates the push. A head
 # commit with no run and no check run cannot be dated, so the pull request
 # counts as active: no reminder and no lifecycle/stale. Each reminder
 # ends with a hidden marker holding the start of the idle period; a reminder
@@ -277,24 +281,31 @@ jobs:
                   head_sha: pr.head.sha,
                   per_page: 100,
                 });
-                // The first pull_request run on the head commit dates its
-                // push. Later runs on the commit come from an edit or a
-                // reopen, of this pull request or of another one whose head
-                // is the same commit, and a run started from a fork names no
-                // pull request, so none of them is read.
+                // The first pull_request run on the head commit for this
+                // pull request's head branch and repository dates its push.
+                // A run started from a fork names no pull request, but its
+                // head_branch and head_repository name the branch it ran
+                // for, so runs from another branch that holds the same
+                // commit are not read. Later runs on the branch and commit
+                // come from an edit or a reopen, so they are not read either.
                 // GitHub starts no pull_request run for a pull request with
                 // merge conflicts. Apps such as dco still check each pushed
                 // commit, within seconds of the push, so with no run the
                 // first check run on the head commit dates its push; later
                 // ones can be re-checks. It names no account, so it counts
-                // as a person's push. With neither, nothing dates the push,
-                // and the pull request counts as active rather than idle.
+                // as a person's push, and no branch, so if another branch
+                // held the commit first, its check dates the push. With
+                // neither, nothing dates the push, and the pull request
+                // counts as active rather than idle.
+                const ownRuns = runs.filter(
+                  (run) => run.head_branch === pr.head.ref && run.head_repository?.id === pr.head.repo?.id,
+                );
                 let pushes =
-                  runs.length > 0
-                    ? [runs.reduce((first, run) => (Date.parse(run.created_at) < Date.parse(first.created_at) ? run : first))]
+                  ownRuns.length > 0
+                    ? [ownRuns.reduce((first, run) => (Date.parse(run.created_at) < Date.parse(first.created_at) ? run : first))]
                     : [];
                 let undated = false;
-                if (runs.length === 0) {
+                if (ownRuns.length === 0) {
                   const checks = await github.paginate(github.rest.checks.listForRef, {
                     owner,
                     repo,

@@ -388,7 +388,10 @@ push counts from when it reached the PR, not from the dates of its commits.
 That holds for a PR with merge conflicts too: GitHub runs no PR workflow on
 it, so the push is dated by the first check on the pushed commit, and a PR
 whose last push cannot be dated counts as active. Editing a PR's title or
-reopening it counts as activity; editing its description does not.
+reopening it counts as activity. Editing its description does not, with one
+exception: if the last push came while the PR had conflicts and they cleared
+without another push, the first PR workflow run after that, which an edit
+can start, is taken as the push.
 Each reminder is posted once per quiet period. To opt an issue or PR out, a
 maintainer adds the `lifecycle/frozen` label; `do-not-merge` also stops the
 reminders and the label on a PR.
