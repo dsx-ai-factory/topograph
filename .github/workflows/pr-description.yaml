@@ -161,9 +161,12 @@ jobs:
             // marker is -, * or +, or 1 to 9 digits and . or ). `width` runs
             // from the marker to where the item's text starts: one to four
             // spaces or tabs after the marker count, and five or more start
-            // an indented code block one column after it. `ticked` is the text
-            // after the box when the item is a ticked task, [x] or [X] then a
-            // space or a tab, and null otherwise.
+            // an indented code block one column after it. `text` is the index
+            // where the item's text starts when one to four spaces or tabs and
+            // more text follow the marker, and -1 for an empty item or one
+            // whose text is indented code. `ticked` is the text after the box
+            // when the item is a ticked task, [x] or [X] then a space or a
+            // tab, and null otherwise.
             function listItem(line, i) {
               let j = i;
               if (line[j] === '-' || line[j] === '*' || line[j] === '+') {
@@ -183,8 +186,27 @@ jobs:
               const isTicked = spaced && (box === '[x]' || box === '[X]') && (after === ' ' || after === '\t');
               return {
                 width: (spaced ? j : markerEnd + 1) - i,
+                text: spaced && j < line.length ? j : -1,
                 ticked: isTicked ? line.slice(j + 3).trimStart() : null,
               };
+            }
+
+            // The fence character, run length and end index when `line` has
+            // three or more backticks or tildes from index `i`, or null.
+            function fenceRun(line, i) {
+              const char = line[i];
+              if (char !== '`' && char !== '~') return null;
+              let j = i;
+              while (j < line.length && line[j] === char) j += 1;
+              return j - i >= 3 ? { char, length: j - i, end: j } : null;
+            }
+
+            // Whether `line` holds only spaces and tabs from index `from` on.
+            function blankFrom(line, from) {
+              for (let k = from; k < line.length; k += 1) {
+                if (line[k] !== ' ' && line[k] !== '\t') return false;
+              }
+              return true;
             }
 
             // The text of every ticked task list item in `text`, as GitHub
@@ -193,17 +215,30 @@ jobs:
             // an open item it may sit up to three columns past where that
             // item's text starts, so a nested box counts at any depth
             // (GitHub stops nesting somewhere past 100 levels, which no
-            // description reaches). An
-            // item stays open across blank lines and lazy continuation lines,
-            // and closes when a line after a blank line is indented less than
-            // its text. A tab advances to the next multiple of four columns.
+            // description reaches). A tab advances to the next multiple of
+            // four columns.
+            // An item stays open across blank lines and across unindented
+            // lines that continue its paragraph. Only paragraph text can be
+            // continued that way, so after a blank line, a fence, an empty
+            // item or indented code, a line closes the items whose text it is
+            // indented less than.
+            // A box inside a fenced code block is code. A fence opens with
+            // three or more backticks or tildes where a list item could
+            // start, or as an item's text, and closes at a line of at least
+            // as many of the same character, indented up to three columns past
+            // the text of the item holding it, with only spaces after. A line
+            // indented less than that item's text ends the item and the fence.
             // Lines are scanned character by character, not with a pattern,
             // so a crafted body has nothing to backtrack over.
             function tickedItems(text) {
               const found = [];
               // The column where each open item's text starts, outermost first.
               const open = [];
-              let previousBlank = true;
+              // The open fence: its character, its length, and the column where
+              // the text of the item holding it starts (0 at the top level).
+              let fence = null;
+              // Whether the line before was paragraph text.
+              let paragraph = false;
               for (const line of text.split('\n')) {
                 let i = 0;
                 let column = 0;
@@ -212,21 +247,47 @@ jobs:
                   i += 1;
                 }
                 if (i === line.length) {
-                  previousBlank = true;
+                  paragraph = false;
                   continue;
                 }
+                if (fence !== null && column >= fence.container) {
+                  const run = fenceRun(line, i);
+                  if (
+                    run !== null &&
+                    run.char === fence.char &&
+                    run.length >= fence.length &&
+                    column - fence.container <= 3 &&
+                    blankFrom(line, run.end)
+                  ) {
+                    fence = null;
+                  }
+                  continue;
+                }
+                fence = null;
                 // The deepest open item this line could belong to.
                 let parent = open.length - 1;
                 while (parent >= 0 && open[parent] > column) parent -= 1;
-                const item = listItem(line, i);
-                if (item && column <= (parent >= 0 ? open[parent] + 3 : 3)) {
+                const container = parent >= 0 ? open[parent] : 0;
+                const limit = container + 3;
+                const run = column <= limit ? fenceRun(line, i) : null;
+                const item = run === null ? listItem(line, i) : null;
+                if (run !== null) {
+                  open.length = parent + 1;
+                  fence = { char: run.char, length: run.length, container };
+                  paragraph = false;
+                } else if (item && column <= limit) {
                   open.length = parent + 1;
                   open.push(column + item.width);
                   if (item.ticked !== null) found.push(item.ticked);
-                } else if (previousBlank) {
-                  open.length = parent + 1;
+                  const inner = item.text >= 0 ? fenceRun(line, item.text) : null;
+                  if (inner !== null) fence = { char: inner.char, length: inner.length, container: column + item.width };
+                  paragraph = item.text >= 0 && inner === null;
+                } else {
+                  if (!paragraph) open.length = parent + 1;
+                  // Four columns past the item's text, a line that does not
+                  // continue a paragraph starts indented code.
+                  paragraph = paragraph || column - container < 4;
                 }
-                previousBlank = false;
               }
               return found;
             }
