@@ -234,6 +234,7 @@ const TICKED_ACCEPTED = [
   '   - [x] ',
   '- [x]\t',
   '-  [x] ',
+  '-\t[x] ',
 ];
 const TICKED_REJECTED = ['-[x] ', '    - [x] ', '-     [x] ', '1234567890. [x] ', '- [x]'];
 
@@ -318,6 +319,19 @@ const NESTED_ACCEPTED = [
   '-     Code changes\n     - [x] Build or CI\n',
   '-\n     - [x] Build or CI\n',
   '- Code\n\n      code\n    - [x] Build or CI\n',
+  // The space after a marker is measured in columns, so a tab there puts
+  // the item's text at the next tab stop.
+  '-\tCode changes\n      - [x] Build or CI\n',
+  // A list can be the first thing in another list item, on the same line.
+  '- - [x] Build or CI\n',
+  '- 1. [x] Build or CI\n',
+  '1. - [x] Build or CI\n',
+  '- - Code\n      - [x] Build or CI\n',
+  '* * *\n- [x] Build or CI\n',
+  // Two markers are not a rule: "- -" is an empty item inside another. Nor
+  // is a line with other text among the markers.
+  '- -\n    - [x] Build or CI\n',
+  '- x - -\n    - [x] Build or CI\n',
 ];
 const NESTED_REJECTED = [
   '- Code changes\n      - [x] Build or CI\n',
@@ -330,6 +344,15 @@ const NESTED_REJECTED = [
   '-\nfoo\n    - [x] Build or CI\n',
   '-     code\nfoo\n    - [x] Build or CI\n',
   '- Code\n\n      code\nfoo\n    - [x] Build or CI\n',
+  // An empty item's text starts one column after the marker, whatever
+  // spaces follow it.
+  '-    \n      - [x] Build or CI\n',
+  // Three or more -, * or _ with only spaces between make a horizontal rule,
+  // not a list, at the top level or as an item's text.
+  '- - -\n    - [x] Build or CI\n',
+  '- * * *\n      - [x] Build or CI\n',
+  '- Code\n___\n    - [x] Build or CI\n',
+  '- * * *\nfoo\n    - [x] Build or CI\n',
   '- Code changes\n\nSome text\n\n    - [x] Build or CI\n',
   'Some text\n    - [x] Build or CI\n',
   '\t- [x] Build or CI\n',
@@ -373,6 +396,7 @@ const FENCE_REJECTED = [
   '   ```\n- [x] Build or CI\n```\n',
   '- ```\n  - [x] Build or CI\n  ```\n',
   '- Code\n  - CI\n```\nx\n```\n    - [x] Build or CI\n',
+  '- - ```\n    - [x] Build or CI\n    ```\n',
 ];
 const FENCE_ACCEPTED = [
   '```\nexample\n```\n- [x] Build or CI\n',
@@ -420,6 +444,9 @@ test('trivial fix counts a ticked box nested in a list', async (t) => {
   const trivial = fixture('trivial-fix.md');
   await t.test('accepts the box nested four columns under a list item', async () => {
     assert.deepEqual(await check(edit(trivial, '- [x] Trivial fix', '- Exemption\n    - [x] Trivial fix')), PASS_LOG);
+  });
+  await t.test('accepts the box nested on the same line as its parent', async () => {
+    assert.deepEqual(await check(edit(trivial, '- [x] Trivial fix', '- - [x] Trivial fix')), PASS_LOG);
   });
   await t.test('rejects the box six columns under a list item', async () => {
     const log = await check(edit(trivial, '- [x] Trivial fix', '- Exemption\n      - [x] Trivial fix'));
@@ -592,6 +619,21 @@ test('deeply nested list finishes fast', { timeout: 5000 }, async () => {
   const { ms, log, calls } = await checkWithDeadline(body, 1000);
 
   assert.ok(ms < 1000, `the check took ${ms} ms`);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(log.error, [LINKED_ISSUE, TYPE_OF_CHANGE, TESTING]);
+});
+
+test('long line of nested markers finishes fast', { timeout: 5000 }, async () => {
+  // 16000 list items nested in one another on one line, then 16000 lazy
+  // lines that keep all of them open: about 64000 characters, close to the
+  // most a description can hold. A horizontal rule check that rescans the
+  // rest of the line at each marker took about 1100 ms on this body, against
+  // 10 to 20 ms for the scan (measured on 2026-12-04).
+  const body = `## Summary\nx\n## Type of change\n${'- '.repeat(16000)}x\n${'y\n'.repeat(16000)}`;
+
+  const { ms, log, calls } = await checkWithDeadline(body, 500);
+
+  assert.ok(ms < 500, `the check took ${ms} ms`);
   assert.deepEqual(calls, []);
   assert.deepEqual(log.error, [LINKED_ISSUE, TYPE_OF_CHANGE, TESTING]);
 });
