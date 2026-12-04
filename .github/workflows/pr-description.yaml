@@ -157,23 +157,91 @@ jobs:
 
             const issueLink =
               /^(fixes|related):\s*(#\d+|dsx-ai-factory\/topograph#\d+|https:\/\/github\.com\/dsx-ai-factory\/topograph\/issues\/\d+)\b/im;
-            // A ticked task list item as GitHub renders one: up to three
-            // spaces of indentation, a -, * or + marker or 1 to 9 digits and
-            // . or ), one to four spaces or tabs, [x] or [X], then a space or
-            // a tab. More indentation makes a code block or paragraph text.
-            const trivialFix = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]{1,4}\[[xX]\][ \t]+Trivial fix/m;
-            const ticked = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]{1,4}\[[xX]\][ \t]/m;
+            // The list item that starts at index `i` of `line`, or null. A
+            // marker is -, * or +, or 1 to 9 digits and . or ). `width` runs
+            // from the marker to where the item's text starts: one to four
+            // spaces or tabs after the marker count, and five or more start
+            // an indented code block one column after it. `ticked` is the text
+            // after the box when the item is a ticked task, [x] or [X] then a
+            // space or a tab, and null otherwise.
+            function listItem(line, i) {
+              let j = i;
+              if (line[j] === '-' || line[j] === '*' || line[j] === '+') {
+                j += 1;
+              } else {
+                while (j < line.length && j - i < 9 && line[j] >= '0' && line[j] <= '9') j += 1;
+                if (j === i || (line[j] !== '.' && line[j] !== ')')) return null;
+                j += 1;
+              }
+              const markerEnd = j;
+              while (j < line.length && (line[j] === ' ' || line[j] === '\t')) j += 1;
+              const gap = j - markerEnd;
+              if (gap === 0 && j < line.length) return null;
+              const spaced = gap >= 1 && gap <= 4;
+              const box = line.slice(j, j + 3);
+              const after = line[j + 3];
+              const isTicked = spaced && (box === '[x]' || box === '[X]') && (after === ' ' || after === '\t');
+              return {
+                width: (spaced ? j : markerEnd + 1) - i,
+                ticked: isTicked ? line.slice(j + 3).trimStart() : null,
+              };
+            }
+
+            // The text of every ticked task list item in `text`, as GitHub
+            // renders them. At the top level a marker may be indented up to
+            // three columns; more makes a code block or paragraph text. Under
+            // an open item it may sit up to three columns past where that
+            // item's text starts, so a nested box counts at any depth
+            // (GitHub stops nesting somewhere past 100 levels, which no
+            // description reaches). An
+            // item stays open across blank lines and lazy continuation lines,
+            // and closes when a line after a blank line is indented less than
+            // its text. A tab advances to the next multiple of four columns.
+            // Lines are scanned character by character, not with a pattern,
+            // so a crafted body has nothing to backtrack over.
+            function tickedItems(text) {
+              const found = [];
+              // The column where each open item's text starts, outermost first.
+              const open = [];
+              let previousBlank = true;
+              for (const line of text.split('\n')) {
+                let i = 0;
+                let column = 0;
+                while (i < line.length && (line[i] === ' ' || line[i] === '\t')) {
+                  column = line[i] === '\t' ? column + 4 - (column % 4) : column + 1;
+                  i += 1;
+                }
+                if (i === line.length) {
+                  previousBlank = true;
+                  continue;
+                }
+                // The deepest open item this line could belong to.
+                let parent = open.length - 1;
+                while (parent >= 0 && open[parent] > column) parent -= 1;
+                const item = listItem(line, i);
+                if (item && column <= (parent >= 0 ? open[parent] + 3 : 3)) {
+                  open.length = parent + 1;
+                  open.push(column + item.width);
+                  if (item.ticked !== null) found.push(item.ticked);
+                } else if (previousBlank) {
+                  open.length = parent + 1;
+                }
+                previousBlank = false;
+              }
+              return found;
+            }
 
             const failures = [];
             if (!section('summary')) {
               failures.push('Summary is empty or missing.');
             }
-            if (!issueLink.test(section('linked issue')) && !trivialFix.test(text('linked issue'))) {
+            const trivialFix = tickedItems(text('linked issue')).some((item) => item.startsWith('Trivial fix'));
+            if (!issueLink.test(section('linked issue')) && !trivialFix) {
               failures.push(
                 'Linked issue: add "Fixes: #N" or "Related: #N", or tick "Trivial fix" when CONTRIBUTING.md exempts the change.',
               );
             }
-            if (!ticked.test(text('type of change'))) {
+            if (tickedItems(text('type of change')).length === 0) {
               failures.push('Type of change: tick at least one box.');
             }
             if (!section('testing')) {
