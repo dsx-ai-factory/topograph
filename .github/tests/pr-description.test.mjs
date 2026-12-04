@@ -224,8 +224,18 @@ test('trivial fix with no issue passes', async () => {
 // spaces, and has one to four spaces between the marker and the box. Four
 // spaces of indentation, or five after the marker, make an indented code
 // block or paragraph text instead, which renders no box.
-const TICKED_ACCEPTED = ['- [X] ', '* [x] ', '+ [X] ', '1. [x] ', '1) [x] ', '   - [x] ', '- [x]\t', '-  [x] '];
-const TICKED_REJECTED = ['-[x] ', '    - [x] ', '-     [x] '];
+const TICKED_ACCEPTED = [
+  '- [X] ',
+  '* [x] ',
+  '+ [X] ',
+  '1. [x] ',
+  '1) [x] ',
+  '123456789. [x] ',
+  '   - [x] ',
+  '- [x]\t',
+  '-  [x] ',
+];
+const TICKED_REJECTED = ['-[x] ', '    - [x] ', '-     [x] ', '1234567890. [x] ', '- [x]'];
 
 test('type of change accepts every ticked task list form GitHub renders', async (t) => {
   // The ticked item is the only item in the section, right after its guidance
@@ -283,6 +293,69 @@ test('trivial fix accepts every ticked task list form GitHub renders', async (t)
       assert.deepEqual(log.error, [LINKED_ISSUE]);
     });
   }
+});
+
+// A ticked box nested in a list renders too. Under a list item, a nested item
+// can be indented up to three columns past the start of the parent's text,
+// and a tab advances to the next multiple of four. The parent stays open
+// across blank lines and across lazy continuation lines, so four or more
+// columns of indentation there still make a task list item; once a blank line
+// and a less indented paragraph end the list, they make a code block again.
+// Each expectation is what GitHub's renderer did with the lines on their own
+// (POST /markdown, mode gfm, on 2026-12-04).
+const NESTED_ACCEPTED = [
+  '- Code changes\n    - [x] Build or CI\n',
+  '- Code changes\n  - [x] Build or CI\n',
+  '- Code changes\n\t- [x] Build or CI\n',
+  '- Code changes\n  - CI\n      - [x] Build or CI\n',
+  '- Code changes\n\n    - [x] Build or CI\n',
+  '10. Code changes\n    - [x] Build or CI\n',
+  '- Code\n  - CI\n      - [ ] Other\n  - [x] Build or CI\n',
+  '- Code changes\nmore text\n    - [x] Build or CI\n',
+  '- Code changes\n\n  more\n    - [x] Build or CI\n',
+  '- Code changes\n     - [x] Build or CI\n',
+  '- Code\n    - CI\n      - [x] Build or CI\n',
+  '-     Code changes\n     - [x] Build or CI\n',
+  '-\n     - [x] Build or CI\n',
+];
+const NESTED_REJECTED = [
+  '- Code changes\n      - [x] Build or CI\n',
+  '-Code changes\n    - [x] Build or CI\n',
+  '-\n      - [x] Build or CI\n',
+  '- Code\n    - CI\n     - Docs\n      - [x] Build or CI\n',
+  '- Code changes\n\nSome text\n\n    - [x] Build or CI\n',
+  'Some text\n    - [x] Build or CI\n',
+  '\t- [x] Build or CI\n',
+];
+
+test('type of change counts a ticked box nested in a list', async (t) => {
+  const complete = fixture('complete.md');
+  const list =
+    '- [ ] Bug fix\n- [ ] New feature\n- [ ] Breaking change\n- [ ] Documentation\n' +
+    '- [ ] Refactoring (no behavior change)\n- [x] Build or CI\n';
+  for (const lines of NESTED_ACCEPTED) {
+    await t.test(`accepts ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
+    });
+  }
+  for (const lines of NESTED_REJECTED) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(complete, list, lines));
+      assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+});
+
+test('trivial fix counts a ticked box nested in a list', async (t) => {
+  // The list starts right after the Related: line, which a list may interrupt.
+  const trivial = fixture('trivial-fix.md');
+  await t.test('accepts the box nested four columns under a list item', async () => {
+    assert.deepEqual(await check(edit(trivial, '- [x] Trivial fix', '- Exemption\n    - [x] Trivial fix')), PASS_LOG);
+  });
+  await t.test('rejects the box six columns under a list item', async () => {
+    const log = await check(edit(trivial, '- [x] Trivial fix', '- Exemption\n      - [x] Trivial fix'));
+    assert.deepEqual(log.error, [LINKED_ISSUE]);
+  });
 });
 
 test('N/A as the issue fails linked issue only', async () => {
@@ -426,6 +499,26 @@ test('adversarial heading line finishes fast', { timeout: 5000 }, async () => {
   // once.
   const spaces = ' '.repeat(20000);
   const body = `## Summary\nx\n##${spaces}\u2028a b\n##${spaces}a\u2028b\n##${spaces}a\rb\n`;
+
+  const { ms, log, calls } = await checkWithDeadline(body, 1000);
+
+  assert.ok(ms < 1000, `the check took ${ms} ms`);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(log.error, [LINKED_ISSUE, TYPE_OF_CHANGE, TESTING]);
+});
+
+test('deeply nested list finishes fast', { timeout: 5000 }, async () => {
+  // 200 items, each nested two columns under the one before, then 10000 lazy
+  // continuation lines, which keep all 200 open. Every lazy line makes the
+  // scan look for its parent among the open items, so a scan that repeats
+  // work per open item, or a pattern that backtracks over the indentation,
+  // shows up here. The body is about 60000 characters, inside GitHub's limit
+  // for a description. It ticks no box: GitHub's renderer stops nesting
+  // somewhere past 100 levels (it still rendered a box nested 100 deep, and
+  // none nested 199 deep, on 2026-12-04), which the scan does not model.
+  const nested = Array.from({ length: 200 }, (_, depth) => `${' '.repeat(2 * depth)}- item\n`).join('');
+  const lazy = 'x\n'.repeat(10000);
+  const body = `## Summary\nx\n## Type of change\n${nested}${lazy}`;
 
   const { ms, log, calls } = await checkWithDeadline(body, 1000);
 
