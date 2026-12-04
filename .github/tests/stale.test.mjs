@@ -160,13 +160,17 @@ function fakeRepo({ pulls, timelines = {}, reviews = {}, runs = {}, checks = {} 
     // The check runs on a head commit, unwrapped from { total_count,
     // check_runs } by paginate like the workflow runs below.
     'rest.checks.listForRef': (params) => page(checks[pulls.find((p) => p.head.sha === params.ref)?.number] ?? [], params),
-    // Filtered by head_sha and event as GitHub filters them. A page is the
+    // Filtered by head_sha and event as GitHub filters them, newest first as
+    // GitHub lists them (50 runs of dsx-ai-factory/topograph read on
+    // 2026-12-04 came in non-increasing created_at order). A page is the
     // list paginate hands back: it unwraps GitHub's { total_count,
     // workflow_runs } page into its items (plugin-paginate-rest,
     // normalizePaginatedListResponse).
     'rest.actions.listWorkflowRunsForRepo': (params) =>
       page(
-        allRuns().filter((run) => run.head_sha === params.head_sha && (params.event === undefined || run.event === params.event)),
+        allRuns()
+          .filter((run) => run.head_sha === params.head_sha && (params.event === undefined || run.event === params.event))
+          .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
         params,
       ),
     'rest.issues.createComment': ({ issue_number: number, body }) => {
@@ -732,6 +736,68 @@ test('pushes by bots do not reset idleness', async (t) => {
   const posted = comments(calls);
   assert.deepEqual(posted.map((c) => c.issue_number), [211, 212]);
   for (const { body } of posted) assert.ok(body.endsWith(marker('2026-10-16T10:00:00.000Z')), body);
+});
+
+// The first pull_request run on the head commit dates its push. pr-title.yaml
+// also runs when a pull request is edited or reopened, and a run started from
+// a fork names no pull request (#643's own run lists none), so later runs on
+// the commit are not read: they can belong to another pull request with the
+// same head commit.
+test('another pull request on the same head commit does not reset idleness', async (t) => {
+  clock(t, FRIDAY);
+  const shared = pull(301, { login: 'ann', requested: ['dmitsh'] });
+  const quiet = pull(302, { login: 'bea', requested: ['dmitsh'] });
+  quiet.head.sha = shared.head.sha;
+  const { github, calls } = fakeRepo({
+    pulls: [shared, quiet],
+    timelines: {
+      301: [commented(account('ann'), '2026-10-22T09:00:00Z')],
+      302: [commented(account('bea'), '2026-10-16T09:00:00Z')],
+    },
+    // bea pushed the commit both pull requests head; yesterday ann edited
+    // #301's description, which started a pr-title.yaml run on that commit.
+    runs: {
+      301: [workflowRun(account('bea'), '2026-10-16T10:00:05Z'), workflowRun(account('ann'), '2026-10-22T10:00:05Z')],
+      302: [],
+    },
+  });
+
+  await runNudgeLive(github);
+
+  const posted = comments(calls);
+  assert.deepEqual(posted.map((c) => c.issue_number), [302]);
+  assert.ok(posted[0].body.endsWith(marker('2026-10-16T10:00:05.000Z')), posted[0].body);
+});
+
+test('a later run on the head commit, such as a description edit, does not reset idleness', async (t) => {
+  clock(t, FRIDAY);
+  const { github, calls } = fakeRepo({
+    pulls: [pull(311, { login: 'cid', requested: ['dmitsh'] })],
+    timelines: { 311: [commented(account('cid'), '2026-10-16T09:00:00Z')] },
+    runs: { 311: [workflowRun(account('cid'), '2026-10-16T10:00:05Z'), workflowRun(account('cid'), '2026-10-22T10:00:05Z')] },
+  });
+
+  await runNudgeLive(github);
+
+  const posted = comments(calls);
+  assert.deepEqual(posted.map((c) => c.issue_number), [311]);
+  assert.ok(posted[0].body.endsWith(marker('2026-10-16T10:00:05.000Z')), posted[0].body);
+});
+
+test('a bot push is not replaced by a later run from a person', async (t) => {
+  clock(t, FRIDAY);
+  // Dependabot pushed the head commit; a person's edit started a later run.
+  const { github, calls } = fakeRepo({
+    pulls: [pull(321, { login: 'dee', requested: ['dmitsh'] })],
+    timelines: { 321: [commented(account('dee'), '2026-10-16T09:00:00Z')] },
+    runs: { 321: [workflowRun(bot('dependabot[bot]'), '2026-10-16T10:00:05Z'), workflowRun(account('dee'), '2026-10-22T10:00:05Z')] },
+  });
+
+  await runNudgeLive(github);
+
+  const posted = comments(calls);
+  assert.deepEqual(posted.map((c) => c.issue_number), [321]);
+  assert.ok(posted[0].body.endsWith(marker('2026-10-16T09:00:00.000Z')), posted[0].body);
 });
 
 test('a pull_request workflow runs on every push, so each push leaves a run', () => {
