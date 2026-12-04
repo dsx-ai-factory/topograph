@@ -197,13 +197,18 @@ jobs:
             }
 
             // The fence character, run length and end index when `line` has
-            // three or more backticks or tildes from index `i`, or null.
+            // three or more backticks or tildes from index `i`, or null. A
+            // line of backticks followed later by another backtick, such as
+            // "```code```" or "```a`b", is inline code, not a fence; a tilde
+            // run may be followed by anything.
             function fenceRun(line, i) {
               const char = line[i];
               if (char !== '`' && char !== '~') return null;
               let j = i;
               while (j < line.length && line[j] === char) j += 1;
-              return j - i >= 3 ? { char, length: j - i, end: j } : null;
+              if (j - i < 3) return null;
+              if (char === '`' && line.indexOf('`', j) >= 0) return null;
+              return { char, length: j - i, end: j };
             }
 
             // Whether `line` holds only spaces and tabs from index `from` on.
@@ -259,7 +264,8 @@ jobs:
             // it is indented less than.
             // A box inside a fenced code block is code. A fence opens with
             // three or more backticks or tildes where a list item could
-            // start, or as an item's text, and closes at a line of at least
+            // start, or as an item's text (no other backtick may follow a
+            // backtick run on that line), and closes at a line of at least
             // as many of the same character, indented up to three columns past
             // the text of the item holding it, with only spaces after. A line
             // indented less than that item's text ends the item and the fence.
