@@ -28,7 +28,10 @@ fi
 SCRIPT_PATH="update-topology-config.sh"
 PROVIDER=""
 TOPOLOGY_CONFIG_PATH=""
-SUPPORTED_PROVIDERS=(aws gcp oci nebius netq nscale lambdai firebird infiniband-bm)
+# Providers accepted by -p. A request that names the provider carries no credentials or
+# provider params, so only providers that work without them belong here. netq, nscale,
+# lambdai, and firebird need credentials and an API URL from the server config.
+SUPPORTED_PROVIDERS=(aws gcp oci nebius infiniband-bm)
 if [[ ! -z "$SLURM_CONF" ]]; then 
   TOPOLOGY_CONFIG_PATH="$(dirname $SLURM_CONF)/topology.conf"
 fi
@@ -51,7 +54,7 @@ Options:
     Optional. When set, the script sends a request that names the provider and the slurm
     engine, and the server uses only the values in that request, not its own provider,
     credentials, or params. This works only for providers that need no credentials or
-    provider params from the server config.
+    provider params from the server config. Use other providers without -p.
     The request carries no engine params other than topologyConfigPath and reconfigure, so
     the engine plugin, blockSizes, and topologies from the server config are not applied and
     Slurm gets the default topology/tree. Omit -p to keep them.
@@ -103,7 +106,8 @@ if [[ -n "$PROVIDER" ]]; then
   done
 
   if [[ "$provider_supported" != true ]]; then
-    echo "unsupported provider $PROVIDER"
+    echo "provider $PROVIDER is not supported with -p: a request that names it carries no"
+    echo "credentials or provider params. Omit -p to use the server configuration."
     usage
     exit 1
   fi
