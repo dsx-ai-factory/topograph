@@ -37,8 +37,10 @@ http:
   port: 49021
   ssl: false
 
-provider: nebius
-engine: slurm
+provider:
+  name: nebius
+engine:
+  name: slurm
 
 credentialsPath: /path/to/credentials.yaml
 ``` 

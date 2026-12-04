@@ -183,11 +183,11 @@ func readRequest(w http.ResponseWriter, r *http.Request) *topology.Request {
 	}
 
 	// If provider and engine are not passed in the payload, use the ones specified in the config
-	tr.Provider.Name = cmp.Or(tr.Provider.Name, srv.cfg.Provider)
-	tr.Engine.Name = cmp.Or(tr.Engine.Name, srv.cfg.Engine)
+	tr.Provider.Name = cmp.Or(tr.Provider.Name, srv.cfg.Provider.Name)
+	tr.Engine.Name = cmp.Or(tr.Engine.Name, srv.cfg.Engine.Name)
 
 	// Add provider and engine params with ones specified in the config, if they are not already set in the payload
-	for k, v := range srv.cfg.ProviderParams {
+	for k, v := range srv.cfg.Provider.Params {
 		if tr.Provider.Params == nil {
 			tr.Provider.Params = make(map[string]any)
 		}
@@ -196,7 +196,7 @@ func readRequest(w http.ResponseWriter, r *http.Request) *topology.Request {
 		}
 	}
 
-	for k, v := range srv.cfg.EngineParams {
+	for k, v := range srv.cfg.Engine.Params {
 		if tr.Engine.Params == nil {
 			tr.Engine.Params = make(map[string]any)
 		}

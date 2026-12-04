@@ -76,10 +76,12 @@ http:
   port: 49021
   ssl: false
 
-provider: minerva
-providerParams:
-  apiUrl: https://minerva.example.com/minerva/api
-engine: slurm
+provider:
+  name: minerva
+  params:
+    apiUrl: https://minerva.example.com/minerva/api
+engine:
+  name: slurm
 
 requestAggregationDelay: 15s
 credentialsPath: /path/to/credentials.yaml
