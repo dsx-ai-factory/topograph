@@ -151,19 +151,20 @@ http:
   port: 49021
   ssl: false
 
-provider: lambdai
-engine: slurm
+provider:
+  name: lambdai
+  params:
+    url: https://cloud.example.com
+
+engine:
+  name: slurm
+  params:
+    plugin: topology/tree
+    topologyConfigPath: /etc/slurm/topology.conf
 
 requestAggregationDelay: 15s
 pageSize: 200
 credentialsPath: /etc/topograph/lambdai-credentials.yaml
-
-providerParams:
-  url: https://cloud.example.com
-
-engineParams:
-  plugin: topology/tree
-  topologyConfigPath: /etc/slurm/topology.conf
 ```
 
 Example request payload. The `nodes` list is required: each region maps provider instance IDs to the hostnames Topograph should emit.

@@ -65,8 +65,10 @@ http:
   port: 49021
   ssl: false
 
-provider: oci
-engine: slurm
+provider:
+  name: oci
+engine:
+  name: slurm
 
 credentialsPath: /path/to/credentials.yaml
 ```

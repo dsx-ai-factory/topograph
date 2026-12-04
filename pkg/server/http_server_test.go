@@ -36,6 +36,7 @@ import (
 
 	"github.com/dsx-ai-factory/topograph/pkg/config"
 	"github.com/dsx-ai-factory/topograph/pkg/test"
+	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
 const (
@@ -559,13 +560,13 @@ func readRequestTest(t *testing.T, payload string, provider, engine string, prov
 func TestReadRequest(t *testing.T) {
 	srv = &HttpServer{
 		cfg: &config.Config{
-			Provider: "test",
-			ProviderParams: map[string]any{
-				"providerParam01": 1,
+			Provider: topology.Provider{
+				Name:   "test",
+				Params: map[string]any{"providerParam01": 1},
 			},
-			Engine: "slurm",
-			EngineParams: map[string]any{
-				"engineParam01": "test",
+			Engine: topology.Engine{
+				Name:   "slurm",
+				Params: map[string]any{"engineParam01": "test"},
 			},
 		},
 	}
@@ -839,4 +840,17 @@ func TestWriteResultResponseRejectsUnexpectedResultType(t *testing.T) {
 	require.NotPanics(t, func() { writeResultResponse("done", rec) })
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
 	require.Equal(t, "request ID done has an unexpected result type string\n", rec.Body.String())
+}
+
+// A request that selects a different component still inherits configured
+// params for that component's slot (existing behavior; see docs/api.md).
+func TestReadRequestDifferentComponent(t *testing.T) {
+	srv = &HttpServer{
+		cfg: &config.Config{
+			Provider: topology.Provider{Name: "test", Params: map[string]any{"p": 1}},
+			Engine:   topology.Engine{Name: "slurm", Params: map[string]any{"e": 1}},
+		},
+	}
+	readRequestTest(t, `{"provider":{"name":"test","params":{"p":2}},"engine":{"name":"graph"}}`,
+		"test", "graph", map[string]any{"p": float64(2)}, map[string]any{"e": 1})
 }

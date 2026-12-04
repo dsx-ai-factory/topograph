@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/internal/k8s"
+	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
 func TestNodeMetadataConfig(t *testing.T) {
@@ -310,6 +311,91 @@ func TestValidate(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
+		})
+	}
+}
+
+func TestProviderEngineConfig(t *testing.T) {
+	const base = "http:\n  port: 49021\nrequestAggregationDelay: 15s\n"
+	for _, tc := range []struct {
+		name, section, wantError string
+		provider                 topology.Provider
+		engine                   topology.Engine
+	}{
+		{name: "omitted"},
+		{
+			name:     "nested",
+			section:  "provider:\n  name: test\n  params:\n    trimTiers: 1\nengine:\n  name: slurm\n  params:\n    plugin: topology/tree\n",
+			provider: topology.Provider{Name: "test", Params: map[string]any{"trimTiers": 1}},
+			engine:   topology.Engine{Name: "slurm", Params: map[string]any{"plugin": "topology/tree"}},
+		},
+		{
+			name:     "nested name only",
+			section:  "provider:\n  name: test\nengine:\n  name: slurm\n",
+			provider: topology.Provider{Name: "test"},
+			engine:   topology.Engine{Name: "slurm"},
+		},
+		{
+			name:     "nested params without name",
+			section:  "provider:\n  params:\n    a: b\n",
+			provider: topology.Provider{Params: map[string]any{"a": "b"}},
+		},
+		{
+			name:     "legacy",
+			section:  "provider: test\nproviderParams:\n  trimTiers: 1\nengine: slurm\nengineParams:\n  plugin: topology/tree\n",
+			provider: topology.Provider{Name: "test", Params: map[string]any{"trimTiers": 1}},
+			engine:   topology.Engine{Name: "slurm", Params: map[string]any{"plugin": "topology/tree"}},
+		},
+		{
+			name:     "legacy params without name",
+			section:  "providerParams:\n  a: b\nengineParams:\n  c: d\n",
+			provider: topology.Provider{Params: map[string]any{"a": "b"}},
+			engine:   topology.Engine{Params: map[string]any{"c": "d"}},
+		},
+		{
+			name:     "mixed layouts across components",
+			section:  "provider: test\nproviderParams:\n  a: b\nengine:\n  name: slurm\n",
+			provider: topology.Provider{Name: "test", Params: map[string]any{"a": "b"}},
+			engine:   topology.Engine{Name: "slurm"},
+		},
+		{name: "nested provider with providerParams", section: "provider:\n  name: test\nproviderParams:\n  a: b\n", wantError: "ambiguous config: provider"},
+		{name: "nested engine with engineParams", section: "engine:\n  name: slurm\nengineParams:\n  a: b\n", wantError: "ambiguous config: engine"},
+		{name: "inline provider creds", section: "provider:\n  name: test\n  creds:\n    key: v\n", wantError: "use credentialsPath"},
+		{name: "unsupported nested provider", section: "provider:\n  name: nope\n", wantError: "unsupported provider nope"},
+		{name: "unsupported legacy engine", section: "engine: nope\n", wantError: "unsupported engine nope"},
+		{name: "nested provider with null providerParams", section: "provider:\n  name: test\nproviderParams:\n", wantError: "ambiguous config: provider"},
+		{name: "nested provider with empty providerParams", section: "provider:\n  name: test\nproviderParams: {}\n", wantError: "ambiguous config: provider"},
+		{name: "invalid params type", section: "provider:\n  name: test\n  params: [a]\n", wantError: "cannot unmarshal"},
+		{name: "invalid legacy providerParams type", section: "provider: test\nproviderParams: [a]\n", wantError: "invalid providerParams"},
+		{name: "invalid legacy engineParams type", section: "engine: slurm\nengineParams: [a]\n", wantError: "invalid engineParams"},
+		{
+			name:     "alias scalar",
+			section:  "x: &p test\nprovider: *p\n",
+			provider: topology.Provider{Name: "test"},
+		},
+		{
+			name:     "alias mapping",
+			section:  "x: &p {name: test, params: {a: b}}\nprovider: *p\n",
+			provider: topology.Provider{Name: "test", Params: map[string]any{"a": "b"}},
+		},
+		{
+			name:     "null provider with legacy params",
+			section:  "provider:\nproviderParams:\n  a: b\n",
+			provider: topology.Provider{Params: map[string]any{"a": "b"}},
+		},
+		{name: "sequence provider", section: "provider: [a]\n", wantError: "invalid provider"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(base+tc.section), 0600))
+			cfg, err := NewFromFile(path)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.provider, cfg.Provider)
+			require.Equal(t, tc.engine, cfg.Engine)
 		})
 	}
 }

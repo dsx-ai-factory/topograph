@@ -34,8 +34,10 @@ The package installs the service but does not start it. Choose a [supported prov
 ```yaml
 http:
   port: 49021
-provider: <provider>
-engine: slurm
+provider:
+  name: <provider>
+engine:
+  name: slurm
 requestAggregationDelay: 15s
 ```
 

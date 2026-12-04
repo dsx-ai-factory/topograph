@@ -19,8 +19,12 @@ http:
   ssl: false
 
 # Set provider and engine for topograph to use
-# provider: test
-# engine: slurm
+# provider:
+#   name: test
+#   params: {}
+# engine:
+#   name: slurm
+#   params: {}
 
 # waiting period before processing a request
 requestAggregationDelay: 15s
