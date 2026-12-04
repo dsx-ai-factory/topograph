@@ -17,6 +17,7 @@ package translate
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
@@ -76,6 +77,144 @@ func TestTreeYamlTopology(t *testing.T) {
 	_, err = nt.GenerateTopologyConfig(buf, true)
 	require.Nil(t, err)
 	require.Equal(t, expectedSkeleton, buf.String())
+}
+
+// TestTreeYamlTopologyNodesAndSwitchesOnOneSwitch verifies that a switch with
+// both compute nodes and child switches lists only switches in the
+// per-partition YAML. Slurm ignores the children of a switch that also lists
+// nodes, which leaves the switches below it unreachable.
+func TestTreeYamlTopologyNodesAndSwitchesOnOneSwitch(t *testing.T) {
+	expected := `- topology: topo1
+  cluster_default: true
+  tree:
+    switches:
+        - switch: nn-1
+          children: nn-2
+        - switch: nn-2
+          children: nn-3
+        - switch: nn-3
+          children: nn-4,nn-3-nodes
+        - switch: nn-3-nodes
+          nodes: n[1-2]
+        - switch: nn-4
+          nodes: n[3-4]
+`
+	cfg := &Config{
+		Topologies: map[string]*TopologySpec{
+			"topo1": {
+				Plugin:         topology.TopologyTree,
+				Nodes:          []string{"n[1-4]"},
+				ClusterDefault: true,
+			},
+		},
+	}
+	nt, err := NewNetworkTopology(mixedDepthGraph(false), cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, expected, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("n1", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "topo1:nn-1:nn-2:nn-3:nn-3-nodes", spec)
+}
+
+// TestTreeYamlTopologyNodesAndSwitchesPartitionSubset verifies that a
+// partition with only some nodes of a split switch keeps only the branches it
+// uses, and that node specs name only switches that are emitted.
+func TestTreeYamlTopologyNodesAndSwitchesPartitionSubset(t *testing.T) {
+	testCases := []struct {
+		name     string
+		nodes    string
+		expected string
+		specs    map[string]string
+	}{
+		{
+			name:  "direct nodes",
+			nodes: "n[1-2]",
+			expected: `- topology: topo1
+  cluster_default: true
+  tree:
+    switches:
+        - switch: nn-1
+          children: nn-2
+        - switch: nn-2
+          children: nn-3
+        - switch: nn-3
+          children: nn-3-nodes
+        - switch: nn-3-nodes
+          nodes: n[1-2]
+`,
+			specs: map[string]string{
+				"n1": "topo1:nn-1:nn-2:nn-3:nn-3-nodes",
+				"n2": "topo1:nn-1:nn-2:nn-3:nn-3-nodes",
+			},
+		},
+		{
+			name:  "child switch nodes",
+			nodes: "n[3-4]",
+			expected: `- topology: topo1
+  cluster_default: true
+  tree:
+    switches:
+        - switch: nn-1
+          children: nn-2
+        - switch: nn-2
+          children: nn-3
+        - switch: nn-3
+          children: nn-4
+        - switch: nn-4
+          nodes: n[3-4]
+`,
+			specs: map[string]string{
+				"n3": "topo1:nn-1:nn-2:nn-3:nn-4",
+				"n4": "topo1:nn-1:nn-2:nn-3:nn-4",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &Config{
+				Topologies: map[string]*TopologySpec{
+					"topo1": {
+						Plugin:         topology.TopologyTree,
+						Nodes:          []string{tc.nodes},
+						ClusterDefault: true,
+					},
+				},
+			}
+			nt, err := NewNetworkTopology(mixedDepthGraph(false), cfg)
+			require.NoError(t, err)
+
+			buf := &bytes.Buffer{}
+			topologies, httpErr := nt.GenerateTopologyConfig(buf, false)
+			require.Nil(t, httpErr)
+			require.Equal(t, tc.expected, buf.String())
+
+			emitted := make(map[string]bool)
+			for _, sw := range topologies[0].Tree.Switches {
+				emitted[sw.Name] = true
+			}
+			for _, sw := range topologies[0].Tree.Switches {
+				if sw.Children != "" {
+					for _, child := range strings.Split(sw.Children, ",") {
+						require.True(t, emitted[child], "child %q of %q is not emitted", child, sw.Name)
+					}
+				}
+			}
+			for node, expected := range tc.specs {
+				spec, httpErr := nt.GetNodeTopologySpec(node, topologies)
+				require.Nil(t, httpErr)
+				require.Equal(t, expected, spec)
+				for _, sw := range strings.Split(spec, ":")[1:] {
+					require.True(t, emitted[sw], "switch %q in the spec of %q is not emitted", sw, node)
+				}
+			}
+		})
+	}
 }
 
 func TestBlockYamlTopology(t *testing.T) {
