@@ -44,7 +44,7 @@ Reference that file from the Topograph config:
 credentialsPath: /etc/topograph/nscale-credentials.yaml
 ```
 
-Credentials can also be supplied directly in the topology request payload under `provider.creds`.
+Credentials can also be supplied directly in the topology request payload under `provider.creds`. In that case the request must also name the provider and engine; the server does not add credentials from `credentialsPath` to a request that names them.
 
 ## Parameters
 

@@ -176,25 +176,6 @@ BlockName=block011 Nodes=srv[6101-6108]
 BlockName=block012 Nodes=srv[6201-6208]
 BlockSizes=8,16,32
 `
-	testPayload = `
-{
-  "provider": {
-    "name": "test",
-    "params": {
-      "modelFileName": "large.yaml",
-      "providerParam01": "test"
-    }
-  },
-  "engine": {
-    "name": "slurm",
-    "params": {
-      "plugin": "topology/block",
-      "engineParam01": 2
-    }
-  }
-}
-`
-
 	// graph engine returns compact JSON from instances embedded in the topology graph,
 	// completed with the accelerator domain from the graph
 	graphPayload = `
@@ -541,87 +522,148 @@ func stringToLineMap(str string) map[string]struct{} {
 	return m
 }
 
-func readRequestTest(t *testing.T, payload string, provider, engine string, providerParams, engineParams map[string]any) {
-	r := &http.Request{
-		Method: http.MethodPost,
-		Body:   io.NopCloser(bytes.NewBuffer([]byte(payload))),
-	}
-
-	w := httptest.NewRecorder()
-
-	req := readRequest(w, r)
-	require.NotNil(t, req)
-	require.Equal(t, provider, req.Provider.Name)
-	require.Equal(t, engine, req.Engine.Name)
-	require.Equal(t, providerParams, req.Provider.Params)
-	require.Equal(t, engineParams, req.Engine.Params)
-}
-
 func TestReadRequest(t *testing.T) {
-	srv = &HttpServer{
-		cfg: &config.Config{
-			Provider: topology.Provider{
-				Name:   "test",
-				Params: map[string]any{"providerParam01": 1},
-			},
-			Engine: topology.Engine{
-				Name:   "slurm",
-				Params: map[string]any{"engineParam01": "test"},
-			},
-		},
+	oldSrv := srv
+	t.Cleanup(func() { srv = oldSrv })
+	configuredProvider := topology.Provider{
+		Name:   "test",
+		Creds:  map[string]any{"apiKey": "fake-config-key"},
+		Params: map[string]any{"apiUrl": "https://configured.example.invalid", "configOnly": true},
 	}
+	configuredEngine := topology.Engine{Name: "slurm", Params: map[string]any{"configOnly": true}}
+	srv = &HttpServer{cfg: &config.Config{
+		Provider: topology.Provider{Name: configuredProvider.Name, Params: configuredProvider.Params}, Credentials: configuredProvider.Creds,
+		Engine: configuredEngine,
+	}}
 	testCases := []struct {
-		name           string
-		payload        string
-		provider       string
-		engine         string
-		providerParams map[string]any
-		engineParams   map[string]any
+		name     string
+		payload  string
+		provider topology.Provider
+		engine   topology.Engine
+		nodes    []topology.ComputeInstances
+		err      string
 	}{
 		{
-			name:     "Test readRequest with an empty Payload",
-			payload:  "",
-			provider: "test",
-			engine:   "slurm",
-			providerParams: map[string]any{
-				"providerParam01": 1,
-			},
-			engineParams: map[string]any{
-				"engineParam01": "test",
-			},
+			name:     "empty body",
+			provider: configuredProvider,
+			engine:   configuredEngine,
 		},
 		{
-			name:     "Test readRequest with Simple Slurm Payload",
-			payload:  fmt.Sprintf(simpleSlurmPayload, "test"),
-			provider: "test",
-			engine:   "slurm",
-			providerParams: map[string]any{
-				"providerParam01": 1,
-			},
-			engineParams: map[string]any{
-				"engineParam01": "test",
-			},
+			name:     "omitted sections",
+			payload:  `{}`,
+			provider: configuredProvider,
+			engine:   configuredEngine,
 		},
 		{
-			// This test checks that the provider and engine params specified in the payload take precedence over the ones in the config
-			// for overlapping keys, while non-overlapping keys from the config are still included in the final params.
-			name:     "Test readRequest with Overlapping Keys in Payload and Config",
-			payload:  testPayload,
-			provider: "test",
-			engine:   "slurm",
-			providerParams: map[string]any{
-				"modelFileName":   "large.yaml",
-				"providerParam01": "test",
-			},
-			engineParams: map[string]any{
-				"plugin":        "topology/block",
-				"engineParam01": float64(2), // note that JSON unmarshaling converts numbers to float64
-			},
+			name:     "null sections",
+			payload:  `{"provider":null,"engine":null}`,
+			provider: configuredProvider,
+			engine:   configuredEngine,
+		},
+		{
+			name:     "empty sections",
+			payload:  `{"provider":{},"engine":{}}`,
+			provider: configuredProvider,
+			engine:   configuredEngine,
+		},
+		{
+			name:     "empty fields",
+			payload:  `{"provider":{"name":"","creds":{},"params":{}},"engine":{"name":"","params":{}}}`,
+			provider: configuredProvider,
+			engine:   configuredEngine,
+		},
+		{
+			name:     "node list alone uses full configuration",
+			payload:  `{"nodes":[{"instances":{"instance-a":"node-a"}}]}`,
+			provider: configuredProvider,
+			engine:   configuredEngine,
+			nodes:    []topology.ComputeInstances{{Instances: map[string]string{"instance-a": "node-a"}}},
+		},
+		{
+			name:    "credentials alone cannot inherit provider or engine",
+			payload: `{"provider":{"creds":{"apiKey":"fake-request-key"}}}`,
+			err:     "no provider given for topology request",
+		},
+		{
+			name:    "provider with empty engine cannot inherit configured engine",
+			payload: `{"provider":{"name":"test"},"engine":{}}`,
+			err:     "no engine given for topology request",
+		},
+		{
+			name:    "engine with empty provider cannot inherit configured provider",
+			payload: `{"provider":{},"engine":{"name":"graph"}}`,
+			err:     "no provider given for topology request",
+		},
+		{
+			name:     "names alone do not inherit",
+			payload:  `{"provider":{"name":"test"},"engine":{"name":"slurm"}}`,
+			provider: topology.Provider{Name: "test"},
+			engine:   topology.Engine{Name: "slurm"},
+		},
+		{
+			name:    "provider alone cannot inherit configured engine",
+			payload: `{"provider":{"name":"test"}}`,
+			err:     "no engine given for topology request",
+		},
+		{
+			name:    "engine alone cannot inherit configured provider or credentials",
+			payload: `{"engine":{"name":"graph"}}`,
+			err:     "no provider given for topology request",
+		},
+		{
+			name:     "request endpoint without credentials",
+			payload:  `{"provider":{"name":"test","params":{"apiUrl":"https://request.example.invalid"}},"engine":{"name":"slurm"}}`,
+			provider: topology.Provider{Name: "test", Params: map[string]any{"apiUrl": "https://request.example.invalid"}},
+			engine:   topology.Engine{Name: "slurm"},
+		},
+		{
+			name:     "request credentials without parameters",
+			payload:  `{"provider":{"name":"test","creds":{"apiKey":"fake-request-key"}},"engine":{"name":"slurm"}}`,
+			provider: topology.Provider{Name: "test", Creds: map[string]any{"apiKey": "fake-request-key"}},
+			engine:   topology.Engine{Name: "slurm"},
+		},
+		{
+			name:     "complete request",
+			payload:  `{"provider":{"name":"test","creds":{"apiKey":"fake-request-key"},"params":{"apiUrl":"https://request.example.invalid"}},"engine":{"name":"slurm","params":{"plugin":"topology/block"}}}`,
+			provider: topology.Provider{Name: "test", Creds: map[string]any{"apiKey": "fake-request-key"}, Params: map[string]any{"apiUrl": "https://request.example.invalid"}},
+			engine:   topology.Engine{Name: "slurm", Params: map[string]any{"plugin": "topology/block"}},
+		},
+		{
+			name:    "provider parameters require name",
+			payload: `{"provider":{"params":{"apiUrl":"https://request.example.invalid"}}}`,
+			err:     "no provider given for topology request",
+		},
+		{
+			name:    "provider credentials require name",
+			payload: `{"provider":{"creds":{"apiKey":"fake-request-key"}}}`,
+			err:     "no provider given for topology request",
+		},
+		{
+			name:    "engine parameters alone require provider",
+			payload: `{"engine":{"params":{"plugin":"topology/block"}}}`,
+			err:     "no provider given for topology request",
+		},
+		{
+			name:    "engine parameters require name",
+			payload: `{"provider":{"name":"test"},"engine":{"params":{"plugin":"topology/block"}}}`,
+			err:     "no engine given for topology request",
 		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			readRequestTest(t, tc.payload, tc.provider, tc.engine, tc.providerParams, tc.engineParams)
+			r := httptest.NewRequest(http.MethodPost, "/v1/generate", strings.NewReader(tc.payload))
+			w := httptest.NewRecorder()
+			req := readRequest(w, r)
+			if tc.err != "" {
+				require.Nil(t, req)
+				require.Equal(t, http.StatusBadRequest, w.Code)
+				require.Equal(t, tc.err+"\n", w.Body.String())
+				return
+			}
+			require.NotNil(t, req)
+			require.Equal(t, tc.provider, req.Provider)
+			require.Equal(t, tc.engine, req.Engine)
+			require.Equal(t, tc.nodes, req.Nodes)
 		})
 	}
 }
@@ -842,15 +884,20 @@ func TestWriteResultResponseRejectsUnexpectedResultType(t *testing.T) {
 	require.Equal(t, "request ID done has an unexpected result type string\n", rec.Body.String())
 }
 
-// A request that selects a different component still inherits configured
-// params for that component's slot (existing behavior; see docs/api.md).
+// A request that selects a different component uses only request parameters.
 func TestReadRequestDifferentComponent(t *testing.T) {
+	oldSrv := srv
+	t.Cleanup(func() { srv = oldSrv })
 	srv = &HttpServer{
 		cfg: &config.Config{
 			Provider: topology.Provider{Name: "test", Params: map[string]any{"p": 1}},
 			Engine:   topology.Engine{Name: "slurm", Params: map[string]any{"e": 1}},
 		},
 	}
-	readRequestTest(t, `{"provider":{"name":"test","params":{"p":2}},"engine":{"name":"graph"}}`,
-		"test", "graph", map[string]any{"p": float64(2)}, map[string]any{"e": 1})
+	r := httptest.NewRequest(http.MethodPost, "/v1/generate", strings.NewReader(
+		`{"provider":{"name":"test","params":{"p":2}},"engine":{"name":"graph"}}`))
+	req := readRequest(httptest.NewRecorder(), r)
+	require.NotNil(t, req)
+	require.Equal(t, topology.Provider{Name: "test", Params: map[string]any{"p": float64(2)}}, req.Provider)
+	require.Equal(t, topology.Engine{Name: "graph"}, req.Engine)
 }

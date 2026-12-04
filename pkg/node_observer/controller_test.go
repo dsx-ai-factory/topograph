@@ -17,10 +17,13 @@ package node_observer
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
@@ -30,7 +33,6 @@ func TestNewController(t *testing.T) {
 
 	cfg := &Config{
 		Provider: topology.Provider{Name: "test"},
-		Engine:   topology.Engine{Name: "test"},
 	}
 
 	testCases := []struct {
@@ -85,5 +87,34 @@ func TestNewController(t *testing.T) {
 				require.NoError(t, err)
 			}
 		})
+	}
+}
+
+func TestControllerRequestsServerConfiguration(t *testing.T) {
+	cfg := &Config{
+		GenerateTopologyURL: "http://topograph.invalid/v1/generate",
+		Provider: topology.Provider{
+			Name:   "k8s-node-labels",
+			Creds:  map[string]any{"apiKey": "fake-observer-key"},
+			Params: map[string]any{"topologyLabels": []string{"example.com/rack"}, "requireReady": true},
+		},
+	}
+	controller, err := NewController(context.Background(), fake.NewSimpleClientset(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { controller.Stop(nil) })
+
+	// Provider settings still control watches, but are never sent to the API.
+	require.Equal(t, []string{"example.com/rack"}, controller.reconciler.nodeLabels)
+	require.True(t, controller.reconciler.nodeReadiness)
+	for range 2 {
+		req, httpErr := controller.reconciler.reqFunc()
+		require.Nil(t, httpErr)
+		require.Equal(t, http.MethodPost, req.Method)
+		require.Equal(t, cfg.GenerateTopologyURL, req.URL.String())
+		require.Equal(t, "application/json", req.Header.Get("Content-Type"))
+		body, err := io.ReadAll(req.Body)
+		require.NoError(t, err)
+		require.NoError(t, req.Body.Close())
+		require.Equal(t, "{}", string(body))
 	}
 }
