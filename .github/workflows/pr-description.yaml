@@ -157,17 +157,19 @@ jobs:
 
             const issueLink =
               /^(fixes|related):\s*(#\d+|dsx-ai-factory\/topograph#\d+|https:\/\/github\.com\/dsx-ai-factory\/topograph\/issues\/\d+)\b/im;
-            // The list item that starts at index `i` of `line`, or null. A
-            // marker is -, * or +, or 1 to 9 digits and . or ). `width` runs
-            // from the marker to where the item's text starts: one to four
-            // spaces or tabs after the marker count, and five or more start
-            // an indented code block one column after it. `text` is the index
-            // where the item's text starts when one to four spaces or tabs and
-            // more text follow the marker, and -1 for an empty item or one
-            // whose text is indented code. `ticked` is the text after the box
-            // when the item is a ticked task, [x] or [X] then a space or a
-            // tab, and null otherwise.
-            function listItem(line, i) {
+            // The list item whose marker starts at index `i` of `line`, at
+            // column `column`, or null. A marker is -, * or +, or 1 to 9
+            // digits and . or ). The space after it is measured in columns, a
+            // tab advancing to the next multiple of four. After one to four
+            // columns of space the item's text starts where the space ends;
+            // after five or more, which start an indented code block, or when
+            // nothing follows the marker, it starts one column past the
+            // marker. `width` runs from `column` to that column. `text` is the
+            // index where the text starts after one to four columns of space,
+            // and -1 for an empty item or one whose text is indented code.
+            // `ticked` is the text after the box when the item is a ticked
+            // task, [x] or [X] then a space or a tab, and null otherwise.
+            function listItem(line, i, column) {
               let j = i;
               if (line[j] === '-' || line[j] === '*' || line[j] === '+') {
                 j += 1;
@@ -176,17 +178,20 @@ jobs:
                 if (j === i || (line[j] !== '.' && line[j] !== ')')) return null;
                 j += 1;
               }
-              const markerEnd = j;
-              while (j < line.length && (line[j] === ' ' || line[j] === '\t')) j += 1;
-              const gap = j - markerEnd;
-              if (gap === 0 && j < line.length) return null;
-              const spaced = gap >= 1 && gap <= 4;
+              const afterMarker = column + (j - i);
+              let end = afterMarker;
+              while (j < line.length && (line[j] === ' ' || line[j] === '\t')) {
+                end = line[j] === '\t' ? end + 4 - (end % 4) : end + 1;
+                j += 1;
+              }
+              if (end === afterMarker && j < line.length) return null;
+              const spaced = j < line.length && end - afterMarker <= 4;
               const box = line.slice(j, j + 3);
               const after = line[j + 3];
               const isTicked = spaced && (box === '[x]' || box === '[X]') && (after === ' ' || after === '\t');
               return {
-                width: (spaced ? j : markerEnd + 1) - i,
-                text: spaced && j < line.length ? j : -1,
+                width: (spaced ? end : afterMarker + 1) - column,
+                text: spaced ? j : -1,
                 ticked: isTicked ? line.slice(j + 3).trimStart() : null,
               };
             }
@@ -209,6 +214,33 @@ jobs:
               return true;
             }
 
+            // For each index of `line` that holds a character other than a
+            // space or a tab, whether the line from there is a horizontal
+            // rule: three or more of the same -, * or _, with only spaces and
+            // tabs between and after. One pass from the end, so a line of many
+            // markers costs no more than its length.
+            function ruleStarts(line) {
+              const rule = new Array(line.length).fill(false);
+              // The one character other than space the rest of the line
+              // holds: '' for none yet, '!' for more than one.
+              let only = '';
+              let count = 0;
+              for (let k = line.length - 1; k >= 0; k -= 1) {
+                const char = line[k];
+                if (char === ' ' || char === '\t') continue;
+                if (only === '') {
+                  only = char;
+                  count = 1;
+                } else if (only === char) {
+                  count += 1;
+                } else {
+                  only = '!';
+                }
+                rule[k] = (char === '-' || char === '*' || char === '_') && only === char && count >= 3;
+              }
+              return rule;
+            }
+
             // The text of every ticked task list item in `text`, as GitHub
             // renders them. At the top level a marker may be indented up to
             // three columns; more makes a code block or paragraph text. Under
@@ -216,12 +248,15 @@ jobs:
             // item's text starts, so a nested box counts at any depth
             // (GitHub stops nesting somewhere past 100 levels, which no
             // description reaches). A tab advances to the next multiple of
-            // four columns.
+            // four columns. An item's text can itself start another list item,
+            // as in "- - [x]". Three or more of the same -, * or _ with only
+            // spaces between make a horizontal rule, which is never a list
+            // item, whether it starts a line or an item's text.
             // An item stays open across blank lines and across unindented
             // lines that continue its paragraph. Only paragraph text can be
-            // continued that way, so after a blank line, a fence, an empty
-            // item or indented code, a line closes the items whose text it is
-            // indented less than.
+            // continued that way, so after a blank line, a fence, a rule, an
+            // empty item or indented code, a line closes the items whose text
+            // it is indented less than.
             // A box inside a fenced code block is code. A fence opens with
             // three or more backticks or tildes where a list item could
             // start, or as an item's text, and closes at a line of at least
@@ -264,24 +299,61 @@ jobs:
                   continue;
                 }
                 fence = null;
-                // The deepest open item this line could belong to.
-                let parent = open.length - 1;
-                while (parent >= 0 && open[parent] > column) parent -= 1;
+                // The deepest open item this line could belong to. Each open
+                // item's text starts further right than its parent's, so the
+                // columns in `open` increase and can be searched by halves.
+                let parent = -1;
+                let low = 0;
+                let high = open.length - 1;
+                while (low <= high) {
+                  const middle = (low + high) >> 1;
+                  if (open[middle] <= column) {
+                    parent = middle;
+                    low = middle + 1;
+                  } else {
+                    high = middle - 1;
+                  }
+                }
                 const container = parent >= 0 ? open[parent] : 0;
                 const limit = container + 3;
+                const rules = ruleStarts(line);
                 const run = column <= limit ? fenceRun(line, i) : null;
-                const item = run === null ? listItem(line, i) : null;
-                if (run !== null) {
+                const item = run === null && !rules[i] ? listItem(line, i, column) : null;
+                if (column <= limit && rules[i]) {
+                  open.length = parent + 1;
+                  paragraph = false;
+                } else if (run !== null) {
                   open.length = parent + 1;
                   fence = { char: run.char, length: run.length, container };
                   paragraph = false;
                 } else if (item && column <= limit) {
                   open.length = parent + 1;
-                  open.push(column + item.width);
-                  if (item.ticked !== null) found.push(item.ticked);
-                  const inner = item.text >= 0 ? fenceRun(line, item.text) : null;
-                  if (inner !== null) fence = { char: inner.char, length: inner.length, container: column + item.width };
-                  paragraph = item.text >= 0 && inner === null;
+                  // An item's text can open a fence, be a rule, or start
+                  // another list item, which nests on the same line.
+                  let current = item;
+                  let at = column;
+                  for (;;) {
+                    const content = at + current.width;
+                    open.push(content);
+                    if (current.ticked !== null) found.push(current.ticked);
+                    if (current.text < 0) {
+                      paragraph = false;
+                      break;
+                    }
+                    const inner = fenceRun(line, current.text);
+                    if (inner !== null) {
+                      fence = { char: inner.char, length: inner.length, container: content };
+                      paragraph = false;
+                      break;
+                    }
+                    const nested = rules[current.text] ? null : listItem(line, current.text, content);
+                    if (nested === null) {
+                      paragraph = !rules[current.text];
+                      break;
+                    }
+                    current = nested;
+                    at = content;
+                  }
                 } else {
                   if (!paragraph) open.length = parent + 1;
                   // Four columns past the item's text, a line that does not
