@@ -73,8 +73,10 @@ http:
   port: 49021
   ssl: false
 
-provider: netq
-engine: slurm
+provider:
+  name: netq
+engine:
+  name: slurm
 
 credentialsPath: /path/to/credentials.yaml
 ```

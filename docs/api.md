@@ -15,14 +15,24 @@ http:
   ssl: false
 
 # provider: the provider that topograph will use (optional)
-# See the supported providers table in overview.md#supported-providers.
-# Can be overridden if the provider is specified in a topology request to topograph
-provider: test
+# `name` is one of the providers in the supported providers table in
+# overview.md#supported-providers; `params` are provider-specific parameters.
+# Same shape as `provider` in a topology request, except that `creds` is not
+# accepted here: use `credentialsPath`.
+# Both can be overridden if specified in a topology request to topograph;
+# request params take precedence key by key over the ones configured here.
+provider:
+  name: test
+  # params:
+  #   trimTiers: 1
 
 # engine: the engine that topograph will use (optional)
-# Valid options include "slurm", "k8s", "slinky", or "graph".
-# Can be overridden if the engine is specified in a topology request to topograph
-engine: slurm
+# `name` is one of "slurm", "k8s", "slinky", or "graph"; `params` are engine parameters.
+# Can be overridden if specified in a topology request to topograph
+engine:
+  name: slurm
+  # params:
+  #   plugin: topology/tree
 
 # requestAggregationDelay: defines the delay before processing a request (required).
 # Topograph aggregates multiple sequential requests within this delay into a single request,
@@ -54,6 +64,36 @@ ssl:
 #  SLURM_CONF: /etc/slurm/slurm.conf
 #  PATH:
 ```
+
+### Migrating from the flat provider and engine layout
+
+Earlier releases configured the provider and engine as scalars, with parameters in sibling keys.
+That layout is no longer accepted:
+
+```yaml
+# before
+provider: aws
+providerParams:
+  trimTiers: 1
+engine: slurm
+engineParams:
+  plugin: topology/tree
+
+# after
+provider:
+  name: aws
+  params:
+    trimTiers: 1
+engine:
+  name: slurm
+  params:
+    plugin: topology/tree
+```
+
+The configuration file is decoded strictly: an unknown key (including `providerParams`, `engineParams`,
+or a misspelled key under `provider` or `engine`) and a scalar `provider` or `engine` make the server fail
+to start with an error naming the key. `provider.creds` is rejected in the config file; provider
+credentials come from `credentialsPath` or from the request.
 
 ### Node instance ID and region sources
 

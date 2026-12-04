@@ -61,8 +61,10 @@ http:
   port: 49021
   ssl: false
 
-provider: infiniband-bm
-engine: slurm
+provider:
+  name: infiniband-bm
+engine:
+  name: slurm
 ```
 
 Accelerator discovery is independent of InfiniBand fabric discovery and is
@@ -115,8 +117,10 @@ http:
   port: 49021
   ssl: false
 
-provider: infiniband-k8s
-engine: k8s
+provider:
+  name: infiniband-k8s
+engine:
+  name: k8s
 ```
 
 ### Parameters

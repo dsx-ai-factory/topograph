@@ -51,8 +51,10 @@ http:
   port: 49021
   ssl: false
 
-provider: aws
-engine: slurm
+provider:
+  name: aws
+engine:
+  name: slurm
 
 credentialsPath: /path/to/credentials.yaml
 ```
