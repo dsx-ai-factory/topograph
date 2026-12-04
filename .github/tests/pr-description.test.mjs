@@ -379,7 +379,8 @@ test('type of change counts a ticked box nested in a list', async (t) => {
 // A ticked box inside a fenced code block is code, not a task: GitHub renders
 // no box for it, at the top level or inside a list item. A fence opens with
 // three or more backticks or tildes, indented no more than a list item could
-// be at that point, and closes at a line of at least as many of the same
+// be at that point, with no other backtick later on a backtick fence's
+// line, and closes at a line of at least as many of the same
 // character, indented up to three columns past its container, with only
 // spaces after. A fence inside a list item ends when the item does. Each
 // expectation is what GitHub's renderer did with the lines on their own (POST
@@ -397,6 +398,8 @@ const FENCE_REJECTED = [
   '- ```\n  - [x] Build or CI\n  ```\n',
   '- Code\n  - CI\n```\nx\n```\n    - [x] Build or CI\n',
   '- - ```\n    - [x] Build or CI\n    ```\n',
+  '~~~a`b\n- [x] Build or CI\n~~~\n',
+  '```text\n- [x] Build or CI\n```\n',
 ];
 const FENCE_ACCEPTED = [
   '```\nexample\n```\n- [x] Build or CI\n',
@@ -409,6 +412,11 @@ const FENCE_ACCEPTED = [
   '- Code\n  ```\n- [x] Build or CI\n',
   '- ```\n  x\n  ```\n  - [x] Build or CI\n',
   '- ```\n- [x] Build or CI\n',
+  // A backtick fence's opening line holds no other backtick; with one, the
+  // line is inline code and opens nothing.
+  '```Build or CI```\n- [x] Build or CI\n',
+  '```example`literal\n- [x] Build or CI\n',
+  '- ```a`b\n  - [x] Build or CI\n',
 ];
 
 test('type of change ignores a ticked box inside fenced code', async (t) => {
