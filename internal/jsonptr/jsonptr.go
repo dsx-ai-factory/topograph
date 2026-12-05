@@ -38,13 +38,9 @@ func Parse(value string) (p Pointer, ok bool) {
 	}
 	parts := strings.Split(value[1:], "/")
 	for i, part := range parts {
-		for j := 0; j < len(part); j++ {
-			if part[j] == '~' {
-				if j+1 == len(part) || (part[j+1] != '0' && part[j+1] != '1') {
-					return nil, false
-				}
-				j++
-			}
+		// Every '~' must begin a "~0" or "~1" escape.
+		if strings.Count(part, "~") != strings.Count(part, "~0")+strings.Count(part, "~1") {
+			return nil, false
 		}
 		parts[i] = strings.ReplaceAll(strings.ReplaceAll(part, "~1", "/"), "~0", "~")
 	}

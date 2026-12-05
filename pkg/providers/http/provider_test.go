@@ -37,6 +37,9 @@ import (
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
+// maxAttempts is the shared retry policy's attempt limit.
+const maxAttempts = 5
+
 // Placeholder credentials that cannot authenticate against anything real.
 const (
 	fakeClientID     = "fake-client-id"
@@ -429,6 +432,58 @@ func TestBearerLoginOncePerInvocation(t *testing.T) {
 	require.EqualValues(t, 2, logins.Load())
 }
 
+// seqAuth issues a new token on every call, like a source that renews tokens
+// that expired during a retry wait. failOn, when positive, makes that call fail.
+type seqAuth struct {
+	calls  int
+	failOn int
+	err    *httperr.Error
+}
+
+func (a *seqAuth) header(context.Context) (string, *httperr.Error) {
+	a.calls++
+	if a.failOn == a.calls {
+		return "", a.err
+	}
+	return fmt.Sprintf("Bearer tok-%d", a.calls), nil
+}
+
+func TestAuthHeaderResolvedBeforeEachAttempt(t *testing.T) {
+	f := newFixture(t)
+	var seen []string
+	f.mux.HandleFunc("/nodes", func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		seen = append(seen, r.Header.Get("Authorization"))
+		if len(seen) == 1 {
+			w.WriteHeader(nethttp.StatusServiceUnavailable)
+			return
+		}
+		writeJSON(w, map[string]any{"items": []any{}})
+	})
+	p := f.provider(nil, conn(f.url("/nodes"), nil, nil))
+	p.cfg.authHeader = "Authorization"
+	auth := &seqAuth{}
+	_, err := p.get(context.Background(), auth, "")
+	require.Nil(t, err)
+	require.Equal(t, []string{"Bearer tok-1", "Bearer tok-2"}, seen)
+}
+
+func TestAuthFailureOnRetryIsNotRetried(t *testing.T) {
+	f := newFixture(t)
+	var gets atomic.Int32
+	f.mux.HandleFunc("/nodes", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		gets.Add(1)
+		w.WriteHeader(nethttp.StatusServiceUnavailable)
+	})
+	p := f.provider(nil, conn(f.url("/nodes"), nil, nil))
+	auth := &seqAuth{failOn: 2, err: httperr.NewError(nethttp.StatusServiceUnavailable, "token endpoint unavailable")}
+	_, err := p.get(context.Background(), auth, "")
+	require.NotNil(t, err)
+	require.Equal(t, nethttp.StatusServiceUnavailable, err.Code())
+	require.Equal(t, "token endpoint unavailable", err.Error())
+	require.Equal(t, 2, auth.calls, "the failed refresh is not retried")
+	require.EqualValues(t, 1, gets.Load())
+}
+
 func TestAuthFailurePreservesStatus(t *testing.T) {
 	f := newFixture(t)
 	var nodes atomic.Int32
@@ -463,8 +518,8 @@ func TestUpstreamFailures(t *testing.T) {
 		}, 0, 3},
 		{"no retry on 404", func(_ int32, w nethttp.ResponseWriter) { w.WriteHeader(nethttp.StatusNotFound) },
 			nethttp.StatusBadGateway, 1},
-		{"no retry on 500", func(_ int32, w nethttp.ResponseWriter) { w.WriteHeader(nethttp.StatusInternalServerError) },
-			nethttp.StatusBadGateway, 1},
+		{"retries 500", func(_ int32, w nethttp.ResponseWriter) { w.WriteHeader(nethttp.StatusInternalServerError) },
+			nethttp.StatusBadGateway, maxAttempts},
 		{"retries exhausted", func(_ int32, w nethttp.ResponseWriter) { w.WriteHeader(nethttp.StatusBadGateway) },
 			nethttp.StatusBadGateway, maxAttempts},
 		{"interrupted body then succeed", func(calls int32, w nethttp.ResponseWriter) {
@@ -514,6 +569,23 @@ func writeTruncated(w nethttp.ResponseWriter) {
 	w.Header().Set("Content-Length", "100")
 	w.WriteHeader(nethttp.StatusOK)
 	_, _ = io.WriteString(w, `{"items":[`)
+}
+
+func TestAttemptTimeoutIsRetried(t *testing.T) {
+	f := newFixture(t)
+	var gets atomic.Int32
+	f.mux.HandleFunc("/nodes", func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		if gets.Add(1) == 1 {
+			<-r.Context().Done()
+			return
+		}
+		writeJSON(w, map[string]any{"items": []any{item("i-1", []string{"l"}, "")}})
+	})
+	p := f.provider(map[string]any{"attemptTimeout": "300ms"}, conn(f.url("/nodes"), nil, nil))
+	g, err := p.GenerateTopologyConfig(context.Background(), nil, instances("", "i-1", "n1"))
+	require.Nil(t, err)
+	require.ElementsMatch(t, []string{"n1"}, leafNodes(t, g, "l"))
+	require.EqualValues(t, 2, gets.Load())
 }
 
 func TestCancellationAndTimeout(t *testing.T) {
@@ -737,6 +809,7 @@ func TestLoaderValidation(t *testing.T) {
 		}}, plain, "nextCursor"},
 		{"missingNodes bad", map[string]any{"missingNodes": "ignore"}, plain, "missingNodes"},
 		{"timeout bad", map[string]any{"timeout": "soon"}, plain, "timeout"},
+		{"attemptTimeout bad", map[string]any{"attemptTimeout": "-1s"}, plain, "attemptTimeout"},
 		{"trimTiers above two", map[string]any{"trimTiers": 5}, plain, ""},
 		{"trimTiers negative", map[string]any{"trimTiers": -1}, plain, "trimTiers"},
 	} {

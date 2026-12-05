@@ -35,15 +35,14 @@ type requestedInstance struct {
 	region string
 }
 
-type requestedSet struct {
-	byInstance map[string]requestedInstance
-}
+// requestedSet maps each requested instance ID to its node and region.
+type requestedSet map[string]requestedInstance
 
 // newRequestedSet validates the requested instance-to-node mapping: instance
 // IDs must be nonempty and unique across regions, and each node name must map
 // to only one instance.
-func newRequestedSet(cis []topology.ComputeInstances) (*requestedSet, *httperr.Error) {
-	set := &requestedSet{byInstance: make(map[string]requestedInstance)}
+func newRequestedSet(cis []topology.ComputeInstances) (requestedSet, *httperr.Error) {
+	set := make(requestedSet)
 	nodes := make(map[string]string)
 	for _, ci := range cis {
 		for id, node := range ci.Instances {
@@ -55,13 +54,13 @@ func newRequestedSet(cis []topology.ComputeInstances) (*requestedSet, *httperr.E
 			case strings.TrimSpace(node) == "":
 				return nil, badRequest("requested instance %q has an empty node name", id)
 			}
-			if _, dup := set.byInstance[id]; dup {
+			if _, dup := set[id]; dup {
 				return nil, badRequest("requested instance ID %q appears in more than one region", id)
 			}
 			if other, dup := nodes[node]; dup {
 				return nil, badRequest("node %q is mapped to both instance %q and %q", node, other, id)
 			}
-			set.byInstance[id] = requestedInstance{node: node, region: ci.Region}
+			set[id] = requestedInstance{node: node, region: ci.Region}
 			nodes[node] = id
 		}
 	}
@@ -70,10 +69,10 @@ func newRequestedSet(cis []topology.ComputeInstances) (*requestedSet, *httperr.E
 
 // match validates matched records together and appends them to cluster.
 // Unrelated inventory is ignored after its identity has been validated.
-func (s *requestedSet) match(records []*record, cluster *topology.ClusterTopology, missingNodes string) *httperr.Error {
+func (s requestedSet) match(records []*record, cluster *topology.ClusterTopology, missingNodes string) *httperr.Error {
 	matched := make(map[string]*record)
 	for _, rec := range records {
-		req, ok := s.byInstance[rec.identity]
+		req, ok := s[rec.identity]
 		if !ok {
 			continue
 		}
@@ -98,14 +97,7 @@ func (s *requestedSet) match(records []*record, cluster *topology.ClusterTopolog
 	}
 
 	if missing := s.missing(matched); len(missing) != 0 {
-		listed := missing
-		if len(listed) > maxListedMissing {
-			listed = listed[:maxListedMissing]
-		}
-		summary := fmt.Sprintf("%d requested node(s) have no topology record: %s", len(missing), strings.Join(listed, ", "))
-		if len(missing) > len(listed) {
-			summary += ", ..."
-		}
+		summary := missingSummary(missing)
 		if missingNodes == missingNodesError {
 			return badGateway("%s", summary)
 		}
@@ -124,9 +116,20 @@ func (s *requestedSet) match(records []*record, cluster *topology.ClusterTopolog
 	return nil
 }
 
+// missingSummary describes the requested nodes without a topology record,
+// listing at most maxListedMissing names.
+func missingSummary(missing []string) string {
+	listed := missing[:min(len(missing), maxListedMissing)]
+	summary := fmt.Sprintf("%d requested node(s) have no topology record: %s", len(missing), strings.Join(listed, ", "))
+	if len(missing) > len(listed) {
+		summary += ", ..."
+	}
+	return summary
+}
+
 // validateTopology enforces that switch and accelerator domain IDs identify
 // one resource across the matched inventory.
-func (s *requestedSet) validateTopology(matched map[string]*record) *httperr.Error {
+func (s requestedSet) validateTopology(matched map[string]*record) *httperr.Error {
 	type switchInfo struct {
 		parent   string
 		region   string
@@ -137,7 +140,7 @@ func (s *requestedSet) validateTopology(matched map[string]*record) *httperr.Err
 
 	for _, id := range slices.Sorted(maps.Keys(matched)) {
 		rec := matched[id]
-		region := s.byInstance[id].region
+		region := s[id].region
 		path := rec.networkPath
 		inPath := make(map[string]struct{}, len(path))
 		for i, sw := range path {
@@ -148,7 +151,7 @@ func (s *requestedSet) validateTopology(matched map[string]*record) *httperr.Err
 				return badGateway("instance %q: switch %q appears more than once in its network path", id, sw)
 			}
 			inPath[sw] = struct{}{}
-			if _, isInstance := s.byInstance[sw]; isInstance {
+			if _, isInstance := s[sw]; isInstance {
 				return badGateway("instance %q: switch ID %q is also a requested instance ID", id, sw)
 			}
 			parent := ""
@@ -177,9 +180,9 @@ func (s *requestedSet) validateTopology(matched map[string]*record) *httperr.Err
 	return nil
 }
 
-func (s *requestedSet) missing(matched map[string]*record) []string {
+func (s requestedSet) missing(matched map[string]*record) []string {
 	var nodes []string
-	for id, req := range s.byInstance {
+	for id, req := range s {
 		if _, ok := matched[id]; !ok {
 			nodes = append(nodes, req.node)
 		}

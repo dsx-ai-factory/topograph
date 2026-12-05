@@ -92,6 +92,7 @@ network call.
 | `missingNodes` | No | `error` | `error` fails when a requested node has no record. `warn` logs up to 10 missing node names and places them under the `no-topology` branch. |
 | `trimTiers` | No | `0` | Remove this many outermost fabric tiers. Accepts any nonnegative integer; values larger than the fabric depth remove all fabric tiers. |
 | `timeout` | No | `5m` | Deadline for one discovery, covering login, every page, and retries. Go duration syntax. |
+| `attemptTimeout` | No | `30s` | Limit for one request attempt, including reading the response body. A request that exceeds it is retried. Raise it when a page near `maxResponseBytes` takes longer to download. It also applies to token and login requests, at its `30s` default. Go duration syntax. |
 | `maxResponseBytes` | No | `33554432` (32 MiB) | Size limit for one page. A larger response fails with HTTP 502 and is not retried. |
 
 Topograph's server-level `pageSize` setting sets the page size (default 100).
@@ -208,14 +209,18 @@ graph without calling the API.
 | Discovery canceled | 408 |
 | `timeout` exceeded | 504 |
 
-The topology request is tried up to five times (one attempt and up to four
-retries) on transport errors, including a connection dropped while a response
-body is read, and on HTTP 429, 502, 503, and 504, with exponential backoff and
-jitter starting at 500 ms, or the `Retry-After` delay when present (capped at
-five minutes). Other statuses are not retried. Token and login requests are not
-retried by the provider. Redirects are never followed, so credentials are sent
-only to the hosts named in the parameters. Errors and logs do not include URLs, query values, response
-bodies, or credentials.
+Each attempt, including reading its response body, is limited by
+`attemptTimeout` (30 seconds by default), and an attempt that times out is
+retried within the overall `timeout`.
+
+The topology request follows the shared HTTP retry policy: up to five attempts
+(one attempt and up to four retries) on transport errors, including a connection
+dropped while a response body is read, and on HTTP 408, 429, 500, 502, 503, and
+504, with exponential backoff starting at 500 ms, or the `Retry-After` delay when
+present (capped at five minutes). Other statuses are not retried. Token and login
+requests are not retried by the provider. Redirects are never followed, so
+credentials are sent only to the hosts named in the parameters. Errors and logs
+do not include URLs, query values, response bodies, or credentials.
 
 The whole inventory is collected and validated before the graph is built. A
 failure never produces a partial topology.

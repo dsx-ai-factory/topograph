@@ -718,6 +718,45 @@ func TestRequestOptionsPreserveClientAndRedactRetries(t *testing.T) {
 	}
 }
 
+func TestRequestOptionsBackoffOverridesDelay(t *testing.T) {
+	calls := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	var attempts []int
+	opts := RequestOptions{Client: server.Client(), Redact: true, Backoff: func(_ *http.Response, attempt int) time.Duration {
+		attempts = append(attempts, attempt)
+		return time.Millisecond
+	}}
+	_, err := DoRequestWithRetriesAndOptions(func() (*http.Request, *httperr.Error) {
+		req, reqErr := http.NewRequest(http.MethodGet, server.URL, nil)
+		require.NoError(t, reqErr)
+		return req, nil
+	}, false, opts)
+	require.NotNil(t, err)
+	require.Equal(t, maxRetries, calls)
+	require.Equal(t, []int{0, 1, 2, 3}, attempts)
+}
+
+func TestStopOnBuildError(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		c := &callback{status: http.StatusServiceUnavailable}
+		_, err := DoRequestWithRetriesAndOptions(c.Inc, false, RequestOptions{
+			StopOnBuildError: stop,
+			Backoff:          func(*http.Response, int) time.Duration { return time.Millisecond },
+		})
+		require.NotNil(t, err)
+		require.Equal(t, http.StatusServiceUnavailable, err.Code())
+		if stop {
+			require.Equal(t, 1, c.attempts)
+		} else {
+			require.Equal(t, maxRetries, c.attempts)
+		}
+	}
+}
+
 func TestRequestOptionsRedactFactoryErrors(t *testing.T) {
 	_, _, err := DoRequestWithOptions(func() (*http.Request, *httperr.Error) {
 		return nil, httperr.NewError(http.StatusBadRequest, "fake-secret")

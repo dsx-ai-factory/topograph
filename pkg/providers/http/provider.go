@@ -34,6 +34,7 @@ type Provider struct {
 	cfg     *config
 	client  *nethttp.Client
 	newAuth func() authenticator
+	// backoff overrides the shared retry backoff; nil keeps the default.
 	backoff func(resp *nethttp.Response, attempt int) time.Duration
 }
 
@@ -47,9 +48,12 @@ func Loader(_ context.Context, cfg providers.Config) (providers.Provider, *httpe
 
 // newHTTPClient returns a client with verified TLS that never follows redirects,
 // so credentials are only sent to the configured hosts. Clients share the
-// default transport and its connection pool across provider loads.
+// default transport and its connection pool across provider loads. The timeout
+// bounds one request, including reading its body, so token and login requests
+// are limited even before the provider settings are parsed.
 func newHTTPClient() *nethttp.Client {
 	return &nethttp.Client{
+		Timeout:   defaultAttemptTimeout,
 		Transport: nethttp.DefaultTransport,
 		CheckRedirect: func(*nethttp.Request, []*nethttp.Request) error {
 			return nethttp.ErrUseLastResponse
@@ -74,7 +78,11 @@ func newProvider(cfg providers.Config, client *nethttp.Client) (*Provider, *http
 	if err != nil {
 		return nil, err
 	}
-	return &Provider{cfg: c, client: client, newAuth: newAuth, backoff: defaultBackoff}, nil
+	// Topology requests use the configured per-attempt limit, so a stalled
+	// upstream is retried instead of consuming the whole deadline.
+	topologyClient := *client
+	topologyClient.Timeout = c.attemptTimeout
+	return &Provider{cfg: c, client: &topologyClient, newAuth: newAuth}, nil
 }
 
 func (p *Provider) GenerateTopologyConfig(ctx context.Context, pageSize *int, instances []topology.ComputeInstances) (*topology.Graph, *httperr.Error) {
@@ -83,7 +91,7 @@ func (p *Provider) GenerateTopologyConfig(ctx context.Context, pageSize *int, in
 		return nil, err
 	}
 	cluster := topology.NewClusterTopology()
-	if len(requested.byInstance) == 0 {
+	if len(requested) == 0 {
 		return cluster.ToGraph(NAME, instances, p.cfg.trimTiers, false), nil
 	}
 

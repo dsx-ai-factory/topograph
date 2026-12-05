@@ -34,6 +34,7 @@ const (
 	defaultPageSize         = 100
 	defaultMaxPages         = 1000
 	defaultTimeout          = 5 * time.Minute
+	defaultAttemptTimeout   = 30 * time.Second
 	defaultMaxResponseBytes = 32 << 20 // 32 MiB per page
 
 	missingNodesError = "error"
@@ -61,6 +62,7 @@ type Params struct {
 	MissingNodes     string           `mapstructure:"missingNodes"`
 	TrimTiers        int              `mapstructure:"trimTiers"`
 	Timeout          string           `mapstructure:"timeout"`
+	AttemptTimeout   string           `mapstructure:"attemptTimeout"`
 	MaxResponseBytes int64            `mapstructure:"maxResponseBytes"`
 }
 
@@ -107,7 +109,9 @@ type FieldsConfig struct {
 
 // config is the validated, ready-to-use provider configuration.
 type config struct {
-	url              *url.URL
+	url *url.URL
+	// authHeader names the header set from the authenticator; empty for none.
+	authHeader       string
 	headers          nethttp.Header
 	query            url.Values
 	pagination       *PaginationConfig
@@ -115,6 +119,7 @@ type config struct {
 	missingNodes     string
 	trimTiers        int
 	timeout          time.Duration
+	attemptTimeout   time.Duration
 	maxResponseBytes int64
 }
 
@@ -137,6 +142,18 @@ func decodeStrict(input, output any) error {
 	return decoder.Decode(input)
 }
 
+// parseDuration parses an optional positive duration, returning def when unset.
+func parseDuration(name, raw string, def time.Duration, example string) (time.Duration, *httperr.Error) {
+	if raw == "" {
+		return def, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, badRequest("'%s' must be a positive duration such as %q", name, example)
+	}
+	return d, nil
+}
+
 // parseConfig validates decoded provider parameters without network I/O.
 // authHeader names the header the authenticator sets, which static headers
 // must not set.
@@ -147,8 +164,8 @@ func parseConfig(params *Params, authHeader string) (*config, *httperr.Error) {
 	}
 	cfg := &config{
 		url:              endpoint,
+		authHeader:       authHeader,
 		missingNodes:     missingNodesError,
-		timeout:          defaultTimeout,
 		maxResponseBytes: defaultMaxResponseBytes,
 	}
 
@@ -177,12 +194,11 @@ func parseConfig(params *Params, authHeader string) (*config, *httperr.Error) {
 	}
 	cfg.trimTiers = params.TrimTiers
 
-	if params.Timeout != "" {
-		d, err := time.ParseDuration(params.Timeout)
-		if err != nil || d <= 0 {
-			return nil, badRequest("'timeout' must be a positive duration such as \"5m\"")
-		}
-		cfg.timeout = d
+	if cfg.timeout, err = parseDuration("timeout", params.Timeout, defaultTimeout, "5m"); err != nil {
+		return nil, err
+	}
+	if cfg.attemptTimeout, err = parseDuration("attemptTimeout", params.AttemptTimeout, defaultAttemptTimeout, "30s"); err != nil {
+		return nil, err
 	}
 	if params.MaxResponseBytes < 0 {
 		return nil, badRequest("'maxResponseBytes' must not be negative")

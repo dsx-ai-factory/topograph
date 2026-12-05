@@ -20,8 +20,8 @@ The implementation resolves the earlier open decisions as follows:
   size is not sent when it is unset.
 - Only GET and body cursors are supported; POST, header cursors and mTLS remain
   follow-ups. A repeated cursor fails with 502.
-- Retries: five attempts, exponential backoff from 500 ms capped at 30 s with
-  jitter in [d/2, d], or `Retry-After` (capped at five minutes by `httpreq`).
+- Retries: the shared `httpreq` policy, five attempts with exponential backoff
+  from 500 ms, or `Retry-After` (capped at five minutes), with no jitter.
 - Upstream topology HTTP failures, including 401 and 404, return 502; only the
   token and login endpoints preserve upstream statuses.
 - `missingNodes: error` fails with 502.
@@ -327,12 +327,10 @@ all network calls and retry waits honor cancellation. Supply an explicit HTTP
 client and use bounded, redacted HTTP execution. Logs and errors omit credentials,
 query values and response bodies.
 
-Retry transient transport errors and GET responses 429/502/503/504 with bounded
-backoff, jitter and `Retry-After`. Return parsing, matching and authentication
+Retry transient transport errors and GET responses 408/429/500/502/503/504 with
+bounded backoff and `Retry-After`, using the shared `httpreq` retry policy. Return parsing, matching and authentication
 failures without local retries. Custom login and OAuth2 token calls are not retried
 locally. The existing server retry policy still applies to returned errors.
-The shared HTTP retry policy differs from this proposal (it also retries 408 and
-500 and has no jitter); the HTTP API provider must implement the policy above.
 Response size violations are not retried.
 
 Validate configuration in the loader before network I/O. Return `*httperr.Error`:

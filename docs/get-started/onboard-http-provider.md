@@ -107,9 +107,9 @@ Requirements:
     parameter, and return an empty `items` array after the last page.
 - **Size:** keep each page under 32 MiB (customers can raise the limit).
 - **Rate limiting:** answer `429`, `503`, or `504` with a `Retry-After` header.
-  Topograph makes up to five attempts (four retries) on `429`, `502`, `503`,
-  `504`, and dropped connections. Other `4xx` and `5xx` statuses are not
-  retried.
+  Topograph makes up to five attempts (four retries) on `408`, `429`, `500`,
+  `502`, `503`, `504`, dropped connections, and requests that take longer than
+  30 seconds. Other `4xx` and `5xx` statuses are not retried.
 - **Consistency:** Topograph reads all pages in one pass, within a deadline
   (5 minutes by default). Use a snapshot or a stable sort order so an instance
   is not returned twice or skipped while pages are being read. Duplicates fail
