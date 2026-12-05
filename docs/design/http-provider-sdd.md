@@ -2,10 +2,29 @@
 
 ## Status
 
-Proposed. The HTTP API provider configuration and interfaces below are not currently
-supported features. Implementation follows review. The existing
-`internal/httpauth` package supplies the shared authentication helpers described
-below.
+Implemented in `pkg/providers/http/` (provider name `http`). The user-facing
+reference is [docs/providers/http.md](../providers/http.md) and the onboarding
+guide is [docs/get-started/onboard-http-provider.md](../get-started/onboard-http-provider.md).
+The implementation resolves the earlier open decisions as follows:
+
+- Defaults: page size 100 (Topograph `pageSize`), `pagination.maxPages` 1000,
+  `maxResponseBytes` 32 MiB per page, and a 5-minute `timeout` per discovery.
+  There is no separate record limit, and page size is only a request hint, so
+  the records held in memory are bounded by `maxPages` times what the upstream
+  returns per page (each at most `maxResponseBytes`).
+- Page completion policy: `pagination.completion` is `empty` (default) or
+  `short` (stop at a page with fewer items than the page size; requires
+  `sizeParam`). It applies to page and offset modes.
+- `initialPage` defaults to 1; `pageParam`, `offsetParam` and `cursorParam`
+  default to `page`, `offset` and `cursor`; `sizeParam` has no default and the
+  size is not sent when it is unset.
+- Only GET and body cursors are supported; POST, header cursors and mTLS remain
+  follow-ups. A repeated cursor fails with 502.
+- Retries: the shared `httpreq` policy, five attempts with exponential backoff
+  from 500 ms, or `Retry-After` (capped at five minutes), with no jitter.
+- Upstream topology HTTP failures, including 401 and 404, return 502; only the
+  token and login endpoints preserve upstream statuses.
+- `missingNodes: error` fails with 502.
 
 Feature issue: [dsx-ai-factory/topograph#697](https://github.com/dsx-ai-factory/topograph/issues/697).
 
@@ -27,7 +46,7 @@ The provider must support:
 - Unpaginated, page-number, offset/limit, and cursor-based APIs.
 - A documented default JSON response and configurable field mappings.
 - Explicit instance/node matching with deterministic ambiguity handling.
-- Existing engines and graph contracts, with no changes to `pkg/topology/`.
+- Existing engines and graph contracts, with no changes to the `pkg/topology/` graph types.
 
 Out of scope for the initial implementation: arbitrary endpoint orchestration,
 dynamic Go plugin loading, external parser processes, scheduler-specific
@@ -38,8 +57,7 @@ discovery, and changes to node labels or identity annotations.
 Implement `pkg/providers/http/` with a `NamedLoader` registered in
 `pkg/registry/registry.go`. Extension factories stay local to this provider; the
 shared provider interface is unchanged. Reuse `internal/httpauth` for authentication
-mechanics. Its typed configuration and error semantics are the baseline below;
-the HTTP API provider and its configuration decoding remain proposed. See
+mechanics. Its typed configuration and error semantics are the baseline below. See
 [shared HTTP authentication](../architecture.md#shared-http-authentication) for
 the implemented helpers and existing-provider integrations.
 
@@ -120,12 +138,22 @@ Reject unknown fields and types, mismatched flow blocks, missing required fields
 and conflicting static authentication headers at load time. Custom Go factories
 require rebuilding Topograph; runtime plugins are outside scope.
 
-Credentials come from `providers.Config.Creds`: the server selects a nonempty
-request `provider.creds` map when supplied, otherwise the `credentialsPath` YAML
-file. These maps are not merged. Convert to `httpauth.Credentials`, rejecting
-non-string values. Credentials stay separate from authentication parameters and
-never appear in URLs or logs. For custom bearer login, the complete credentials
-map becomes the JSON or form body, preserving its field names and string values.
+### Parameters and credentials
+
+The parameters hold the endpoint `request.url` and the `auth` block; the
+credentials hold only the secrets, as a flat map of strings. The two always come
+from the same source. When both request provider and engine sections are empty,
+the API server selects its configured `provider.params`, credentials loaded from
+`credentialsPath`, and engine together. Otherwise, the request must supply both
+names and all required parameters and credentials; missing fields never fall
+back to server configuration. This selection applies to all providers and keeps
+saved credentials paired with the configured endpoint. See
+[Provider and engine selection](../api.md#provider-and-engine-selection).
+
+Reject unknown parameter keys, naming the key and never the value. Convert the
+credentials to `httpauth.Credentials`, rejecting non-string values. Secrets never
+appear in URLs or logs. For custom bearer login, the complete credentials map
+becomes the JSON or form body, preserving its field names and string values.
 
 Keep one OAuth2 token source per discovery invocation for reuse and expiry
 renewal. Acquire a custom bearer token once per invocation and reuse it across
@@ -136,11 +164,13 @@ decision.
 
 ## Request construction and pagination
 
-The topology request is described by one `request` block:
+The endpoint is `request.url`: an absolute `https` URL without query
+string, fragment, or user information. The rest of the topology request is
+described by the same `request` block in the parameters:
 
 | Field | Meaning | Initial implementation |
 |---|---|---|
-| `url` | Absolute `https` URL of the topology endpoint, without query string | Required |
+| `url` | Topology endpoint | Required; absolute `https` URL |
 | `method` | HTTP method | Optional; only `GET` (the default) is accepted |
 | `headers` | Static request headers | Optional |
 | `query` | Static query parameters | Optional |
@@ -177,7 +207,7 @@ including the next cursor, belongs to the parser (see
 preventing unbounded pagination. Each successful page response counts, including
 an empty terminal page; retries do not count as additional pages. If pagination
 would require another page after the limit, discovery fails with HTTP 502 and
-returns no partial graph. The default limit remains an open decision.
+returns no partial graph. The default limit is 1000.
 
 ## Response customization
 
@@ -241,10 +271,9 @@ Within one region, nodes with the same accelerator domain ID belong
 to the same domain. Domain and switch IDs may share a name because they are stored
 separately. Conflicting topology records fail with 502 before graph conversion.
 
-## Proposed configuration
+## Configuration
 
-Provider-specific names are illustrative and subject to review; the authentication
-flow blocks follow `httpauth.AuthConfig`.
+The authentication flow blocks follow `httpauth.AuthConfig`.
 
 ```yaml
 pageSize: 100
@@ -298,12 +327,10 @@ all network calls and retry waits honor cancellation. Supply an explicit HTTP
 client and use bounded, redacted HTTP execution. Logs and errors omit credentials,
 query values and response bodies.
 
-Retry transient transport errors and GET responses 429/502/503/504 with bounded
-backoff, jitter and `Retry-After`. Return parsing, matching and authentication
+Retry transient transport errors and GET responses 408/429/500/502/503/504 with
+bounded backoff and `Retry-After`, using the shared `httpreq` retry policy. Return parsing, matching and authentication
 failures without local retries. Custom login and OAuth2 token calls are not retried
 locally. The existing server retry policy still applies to returned errors.
-The shared HTTP retry policy differs from this proposal (it also retries 408 and
-500 and has no jitter); the HTTP API provider must implement the policy above.
 Response size violations are not retried.
 
 Validate configuration in the loader before network I/O. Return `*httperr.Error`:
@@ -328,10 +355,9 @@ policies. Include upstream failures, cancellation, timeouts, redaction, redirect
 rejection, response limits, preserved authentication statuses, and existing server
 retry behavior. Shared authentication mechanics are tested in `internal/httpauth`.
 
-## Open decisions
+## Remaining decisions
 
-- Set default page, record, response-size and discovery-time limits.
-- Decide whether target APIs need POST requests with filter bodies initially;
-  the `request` block reserves `method` and `body` for this.
-- Decide whether header cursors are required initially. mTLS remains a follow-up
-  scope decision.
+- Decide whether target APIs need POST requests with filter bodies; the
+  `request` block reserves `method` and `body` for this.
+- Decide whether header cursors are required. mTLS remains a follow-up scope
+  decision.
