@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Shared internal HTTP authentication helpers, including reusable `AuthConfig` and separate `Credentials` maps with arbitrary string keys, typed `auth.oauth2` and `auth.bearer` configuration blocks and `AcquireToken` returning a token string for OAuth2 client credentials and custom JSON/form bearer-login token acquisition, with isolated token caches, expiry renewal, and redacted `httperr.Error` results that preserve upstream HTTP failure statuses. Firebird and NetQ delegate token HTTP execution and extraction to shared helpers; bearer acquisition shares token validation without provider adapters; NetQ retains its multi-step sequencing and reads premises metadata after acquisition. Custom bearer login ignores unselected response metadata, including Firebird's `tokenType` and `expiresIn`. Authentication returns shared HTTP errors directly with redacted messages. Token responses are limited to 1 MiB and redirects are rejected; invalid NetQ access tokens return HTTP 502.
+- `welcome.yaml` comments once on a first-time author's first issue, pointing to the issue-first rule and `/assign`, and on a first-time contributor's first pull request, pointing to the DCO sign-off, `git commit -s -S` and the PR template. Both comments give the 5-business-day turnaround target. Bots, owners, org members and collaborators get no comment.
 
 ### Changed
 
