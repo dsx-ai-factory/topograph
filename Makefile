@@ -38,18 +38,28 @@ IMAGE_REPO ?=$(RELEASE_IMAGE_REPO)
 #   3. the short commit SHA, for any other detached checkout;
 #   4. "unknown" when git or the .git directory is unavailable, for example
 #      when building from a source tarball.
-# A GIT_REF from the command line or environment takes precedence. The second
-# assignment evaluates the git commands once instead of on every reference.
+# A GIT_REF from the command line or environment takes precedence and is kept
+# literally: make would otherwise expand a ref such as feature/$(id) again,
+# including in the sub-makes started by build-% and image-push. For a ref found
+# here, the second assignment evaluates the git commands once.
 GIT_REF ?=$(shell git describe --tags --exact-match --dirty --match 'v[0-9]*' 2>/dev/null || \
   { ref=$$(git rev-parse --abbrev-ref HEAD 2>/dev/null) && [ "$$ref" != HEAD ] && echo "$$ref"; } || \
   git rev-parse --short HEAD 2>/dev/null || \
   echo unknown)
+ifneq ($(filter environment command,$(firstword $(origin GIT_REF))),)
+override GIT_REF := $(value GIT_REF)
+else
 GIT_REF := $(GIT_REF)
+endif
 # Recipes read GIT_REF from the environment as "$$GIT_REF" instead of having make
 # paste it into the command line, so a ref such as feature/$(id) stays data.
 export GIT_REF
+# IMAGE_TAG defaults to the ref, so recipes read it as "$$IMAGE_TAG" too. An
+# explicit IMAGE_TAG is kept literally, like GIT_REF.
+ifneq ($(filter environment command,$(firstword $(origin IMAGE_TAG))),)
+override IMAGE_TAG := $(value IMAGE_TAG)
+endif
 IMAGE_TAG ?=$(GIT_REF)
-# IMAGE_TAG defaults to the ref, so recipes read it as "$$IMAGE_TAG" too.
 export IMAGE_TAG
 
 # Recipe guard for image-push and docker-buildx: on a release tag checkout
