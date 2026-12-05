@@ -37,6 +37,9 @@ import (
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
+// maxAttempts is the shared retry policy's attempt limit.
+const maxAttempts = 5
+
 // Placeholder credentials that cannot authenticate against anything real.
 const (
 	fakeClientID     = "fake-client-id"
@@ -121,6 +124,13 @@ func item(id string, path []string, domain string) map[string]any {
 	if domain != "" {
 		m["accelerator_domain"] = domain
 	}
+	return m
+}
+
+// regionItem is item with a response region.
+func regionItem(id, region string, path []string, domain string) map[string]any {
+	m := item(id, path, domain)
+	m["region"] = region
 	return m
 }
 
@@ -325,12 +335,13 @@ func TestMaxPages(t *testing.T) {
 		writeJSON(w, map[string]any{"items": []any{item("x"+r.URL.Query().Get("page"), []string{"l"}, "")}})
 	})
 	p := f.provider(map[string]any{
-		"pagination": map[string]any{"mode": "page", "maxPages": 3},
+		"pagination": map[string]any{"mode": "page"},
 	}, conn(f.url("/nodes"), nil, nil))
+	p.cfg.maxPages = 3
 	_, err := p.GenerateTopologyConfig(context.Background(), nil, instances("", "i-1", "n1"))
 	require.NotNil(t, err)
 	require.Equal(t, nethttp.StatusBadGateway, err.Code())
-	require.Contains(t, err.Error(), "maxPages")
+	require.Contains(t, err.Error(), "exceeded 3 pages")
 }
 
 func TestStaticAuth(t *testing.T) {
@@ -429,6 +440,58 @@ func TestBearerLoginOncePerInvocation(t *testing.T) {
 	require.EqualValues(t, 2, logins.Load())
 }
 
+// seqAuth issues a new token on every call, like a source that renews tokens
+// that expired during a retry wait. failOn, when positive, makes that call fail.
+type seqAuth struct {
+	calls  int
+	failOn int
+	err    *httperr.Error
+}
+
+func (a *seqAuth) header(context.Context) (string, *httperr.Error) {
+	a.calls++
+	if a.failOn == a.calls {
+		return "", a.err
+	}
+	return fmt.Sprintf("Bearer tok-%d", a.calls), nil
+}
+
+func TestAuthHeaderResolvedBeforeEachAttempt(t *testing.T) {
+	f := newFixture(t)
+	var seen []string
+	f.mux.HandleFunc("/nodes", func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		seen = append(seen, r.Header.Get("Authorization"))
+		if len(seen) == 1 {
+			w.WriteHeader(nethttp.StatusServiceUnavailable)
+			return
+		}
+		writeJSON(w, map[string]any{"items": []any{}})
+	})
+	p := f.provider(nil, conn(f.url("/nodes"), nil, nil))
+	p.cfg.authHeader = "Authorization"
+	auth := &seqAuth{}
+	_, err := p.get(context.Background(), auth, "")
+	require.Nil(t, err)
+	require.Equal(t, []string{"Bearer tok-1", "Bearer tok-2"}, seen)
+}
+
+func TestAuthFailureOnRetryIsNotRetried(t *testing.T) {
+	f := newFixture(t)
+	var gets atomic.Int32
+	f.mux.HandleFunc("/nodes", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		gets.Add(1)
+		w.WriteHeader(nethttp.StatusServiceUnavailable)
+	})
+	p := f.provider(nil, conn(f.url("/nodes"), nil, nil))
+	auth := &seqAuth{failOn: 2, err: httperr.NewError(nethttp.StatusServiceUnavailable, "token endpoint unavailable")}
+	_, err := p.get(context.Background(), auth, "")
+	require.NotNil(t, err)
+	require.Equal(t, nethttp.StatusServiceUnavailable, err.Code())
+	require.Equal(t, "token endpoint unavailable", err.Error())
+	require.Equal(t, 2, auth.calls, "the failed refresh is not retried")
+	require.EqualValues(t, 1, gets.Load())
+}
+
 func TestAuthFailurePreservesStatus(t *testing.T) {
 	f := newFixture(t)
 	var nodes atomic.Int32
@@ -461,10 +524,13 @@ func TestUpstreamFailures(t *testing.T) {
 			}
 			writeJSON(w, map[string]any{"items": []any{item("i-1", []string{"leaf"}, "")}})
 		}, 0, 3},
+		// Upstream statuses are passed through.
 		{"no retry on 404", func(_ int32, w nethttp.ResponseWriter) { w.WriteHeader(nethttp.StatusNotFound) },
-			nethttp.StatusBadGateway, 1},
-		{"no retry on 500", func(_ int32, w nethttp.ResponseWriter) { w.WriteHeader(nethttp.StatusInternalServerError) },
-			nethttp.StatusBadGateway, 1},
+			nethttp.StatusNotFound, 1},
+		{"retries 500", func(_ int32, w nethttp.ResponseWriter) { w.WriteHeader(nethttp.StatusInternalServerError) },
+			nethttp.StatusInternalServerError, maxAttempts},
+		{"upstream 504 retried", func(_ int32, w nethttp.ResponseWriter) { w.WriteHeader(nethttp.StatusGatewayTimeout) },
+			nethttp.StatusGatewayTimeout, maxAttempts},
 		{"retries exhausted", func(_ int32, w nethttp.ResponseWriter) { w.WriteHeader(nethttp.StatusBadGateway) },
 			nethttp.StatusBadGateway, maxAttempts},
 		{"interrupted body then succeed", func(calls int32, w nethttp.ResponseWriter) {
@@ -479,7 +545,7 @@ func TestUpstreamFailures(t *testing.T) {
 		{"redirect rejected", func(_ int32, w nethttp.ResponseWriter) {
 			w.Header().Set("Location", "https://elsewhere.invalid/")
 			w.WriteHeader(nethttp.StatusFound)
-		}, nethttp.StatusBadGateway, 1},
+		}, nethttp.StatusFound, 1},
 		{"invalid JSON", func(_ int32, w nethttp.ResponseWriter) { _, _ = io.WriteString(w, "not json") },
 			nethttp.StatusBadGateway, 1},
 		{"items not array", func(_ int32, w nethttp.ResponseWriter) { writeJSON(w, map[string]any{"items": "x"}) },
@@ -494,7 +560,8 @@ func TestUpstreamFailures(t *testing.T) {
 			f.mux.HandleFunc("/nodes", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
 				tc.handler(calls.Add(1), w)
 			})
-			p := f.provider(map[string]any{"maxResponseBytes": 1024}, conn(f.url("/nodes"), nil, nil))
+			p := f.provider(nil, conn(f.url("/nodes"), nil, nil))
+			p.cfg.maxResponseBytes = 1024
 			_, err := p.GenerateTopologyConfig(context.Background(), nil, instances("", "i-1", "n1"))
 			if tc.wantCode == 0 {
 				require.Nil(t, err)
@@ -516,6 +583,26 @@ func writeTruncated(w nethttp.ResponseWriter) {
 	_, _ = io.WriteString(w, `{"items":[`)
 }
 
+func TestAttemptTimeoutIsRetried(t *testing.T) {
+	f := newFixture(t)
+	var gets atomic.Int32
+	f.mux.HandleFunc("/nodes", func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		if gets.Add(1) == 1 {
+			<-r.Context().Done()
+			return
+		}
+		writeJSON(w, map[string]any{"items": []any{item("i-1", []string{"l"}, "")}})
+	})
+	p := f.provider(nil, conn(f.url("/nodes"), nil, nil))
+	client := *p.client
+	client.Timeout = 300 * time.Millisecond
+	p.client = &client
+	g, err := p.GenerateTopologyConfig(context.Background(), nil, instances("", "i-1", "n1"))
+	require.Nil(t, err)
+	require.ElementsMatch(t, []string{"n1"}, leafNodes(t, g, "l"))
+	require.EqualValues(t, 2, gets.Load())
+}
+
 func TestCancellationAndTimeout(t *testing.T) {
 	f := newFixture(t)
 	release := make(chan struct{})
@@ -527,7 +614,8 @@ func TestCancellationAndTimeout(t *testing.T) {
 		}
 	})
 
-	p := f.provider(map[string]any{"timeout": "50ms"}, conn(f.url("/nodes"), nil, nil))
+	p := f.provider(nil, conn(f.url("/nodes"), nil, nil))
+	p.cfg.timeout = 50 * time.Millisecond
 	_, err := p.GenerateTopologyConfig(context.Background(), nil, instances("", "i-1", "n1"))
 	require.NotNil(t, err)
 	require.Equal(t, nethttp.StatusGatewayTimeout, err.Code())
@@ -598,6 +686,10 @@ func TestMatchingAndTopologyValidation(t *testing.T) {
 			append(instances("r1", "i-1", "n1"), instances("r2", "i-2", "n2")...), "regions"},
 		{"domain across regions", []any{item("i-1", nil, "d"), item("i-2", nil, "d")},
 			append(instances("r1", "i-1", "n1"), instances("r2", "i-2", "n2")...), "regions"},
+		{"switch across response regions", []any{regionItem("i-1", "r1", []string{"leaf"}, ""), regionItem("i-2", "r2", []string{"leaf"}, "")},
+			instances("", "i-1", "n1", "i-2", "n2"), "regions"},
+		{"domain across response regions", []any{regionItem("i-1", "r1", nil, "d"), regionItem("i-2", "r2", nil, "d")},
+			instances("", "i-1", "n1", "i-2", "n2"), "regions"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -736,7 +828,9 @@ func TestLoaderValidation(t *testing.T) {
 			"type": "mapping", "itemsPointer": "", "fields": map[string]any{"identity": "/id", "networkPath": "/p", "nextCursor": "/n"},
 		}}, plain, "nextCursor"},
 		{"missingNodes bad", map[string]any{"missingNodes": "ignore"}, plain, "missingNodes"},
-		{"timeout bad", map[string]any{"timeout": "soon"}, plain, "timeout"},
+		{"timeout not a parameter", map[string]any{"timeout": "5m"}, plain, "timeout"},
+		{"maxResponseBytes not a parameter", map[string]any{"maxResponseBytes": 1024}, plain, "maxResponseBytes"},
+		{"maxPages not a parameter", map[string]any{"pagination": map[string]any{"mode": "page", "maxPages": 5}}, plain, "maxPages"},
 		{"trimTiers above two", map[string]any{"trimTiers": 5}, plain, ""},
 		{"trimTiers negative", map[string]any{"trimTiers": -1}, plain, "trimTiers"},
 	} {
@@ -767,9 +861,8 @@ func TestLoaderAcceptsJSONAndYAML(t *testing.T) {
 	const jsonParams = `{
 	  "request": {"url": "https://topology.example.invalid/v1/nodes", "headers": {"Accept": "application/json"}},
 	  "auth": {"type": "oauth2", "oauth2": {"tokenUrl": "https://id.example.invalid/token", "scopes": ["topology.read"]}},
-	  "pagination": {"mode": "page", "initialPage": 0, "sizeParam": "limit", "maxPages": 50},
+	  "pagination": {"mode": "page", "initialPage": 0, "sizeParam": "limit"},
 	  "parsing": {"type": "mapping", "itemsPointer": "/data", "fields": {"identity": "/id", "networkPath": "/path"}},
-	  "maxResponseBytes": 1048576,
 	  "trimTiers": 5
 	}`
 	const jsonCreds = `{"clientId": "` + fakeClientID + `", "clientSecret": "` + fakeClientSecret + `"}`
@@ -781,8 +874,6 @@ func TestLoaderAcceptsJSONAndYAML(t *testing.T) {
 	cfg := p.(*Provider).cfg
 	require.Equal(t, "https://topology.example.invalid/v1/nodes", cfg.url.String())
 	require.Equal(t, 0, *cfg.pagination.InitialPage)
-	require.Equal(t, 50, cfg.pagination.MaxPages)
-	require.EqualValues(t, 1048576, cfg.maxResponseBytes)
 	require.Equal(t, 5, cfg.trimTiers)
 
 	const yamlParams = `
