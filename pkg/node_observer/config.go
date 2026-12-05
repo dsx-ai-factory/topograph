@@ -42,8 +42,7 @@ type Config struct {
 	HealthzPort int               `yaml:"healthzPort,omitempty"`
 	Trigger     Trigger           `yaml:"trigger"`
 	APIServer   APIServer         `yaml:"apiServer,omitempty"`
-	Provider    topology.Provider `yaml:"provider"`
-	Engine      topology.Engine   `yaml:"engine"`
+	Provider    topology.Provider `yaml:"provider"` // Used only to derive resource watches.
 	RetryDelay  metav1.Duration   `yaml:"retryDelay"`
 }
 

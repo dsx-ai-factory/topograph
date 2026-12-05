@@ -44,6 +44,10 @@ Within a provider, network-fabric and accelerator-domain discovery may be compos
 independently through `pkg/accelerator`; the provider remains responsible for
 combining both dimensions into the canonical graph.
 
+The Node Observer sends empty topology requests so provider, credentials, and engine
+are selected together from the API server config. Its local provider settings only
+inform resource watches; they are not sent as request overrides.
+
 This separation is load-bearing. If you find yourself reading the fabric in an
 engine, or emitting scheduler-specific output from a provider, stop and reconsider.
 

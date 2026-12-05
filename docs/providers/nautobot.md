@@ -22,8 +22,10 @@ canonical format to the configured engine.
 
 ## Credentials
 
-Provide the required token in `provider.creds.token` in a request or through the
-credentials file referenced by `credentialsPath`. A credentials file contains a
+Provide the required token in `provider.creds.token` in a request that also names
+the provider and engine, or through the credentials file referenced by
+`credentialsPath`, which applies only to an empty request that uses the server
+config. A credentials file contains a
 top-level `token` field and can be mounted from a Kubernetes Secret. The provider
 does not read tokens from environment variables. Do not put a working token in
 repository configuration files.

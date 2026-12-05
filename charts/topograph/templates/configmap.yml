@@ -26,11 +26,21 @@ data:
     http:
       port: {{ .Values.service.port }}
       ssl: false
+    provider:
+      {{- omit .Values.provider "creds" | toYaml | nindent 6 }}
+    engine:
+      {{- .Values.engine | toYaml | nindent 6 }}
     requestAggregationDelay: {{ .Values.config.requestAggregationDelay }}
     {{- if ne .Values.config.nodeMetadata nil }}
     nodeMetadata:
       {{- toYaml .Values.config.nodeMetadata | nindent 6 }}
     {{- end }}
-    {{- if .Values.config.credentialsSecret }}
+    {{- if .Values.provider.creds }}
+    credentialsPath: /etc/topograph/provider-credentials.yaml
+    {{- else if .Values.config.credentialsSecret }}
     credentialsPath: /etc/topograph/credentials/credentials.yaml
     {{- end }}
+  {{- with .Values.provider.creds }}
+  provider-credentials.yaml: |-
+    {{- toYaml . | nindent 4 }}
+  {{- end }}

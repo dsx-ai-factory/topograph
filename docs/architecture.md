@@ -143,6 +143,8 @@ The API Server receives topology generation requests and returns results asynchr
 
 The Node Observer is used in Kubernetes deployments. It is a controller that monitors configured node and pod changes, and it also watches the Topograph API pod. When the node-data-broker is enabled, it additionally watches the broker DaemonSet's lifecycle, desired replica count, and readiness. Relevant events enqueue one cluster-wide topology key in a rate-limited work queue, coalescing bursts into idempotent reconciliation. Reconciliation waits for the broker DaemonSet's ready replica count to match its desired count before asking the API Server to generate a new topology configuration, and it requeues failed requests.
 
+The observer sends `{}` to `/v1/generate`. The API Server selects the provider, credentials, and engine together from its own configuration. The observer retains local provider settings only to derive resource watches; the observer config has no engine field.
+
 ### 3. Node Data Broker
 
 The Node Data Broker is also used when Topograph is deployed in a Kubernetes cluster. It collects relevant node attributes and stores them as node annotations.
@@ -231,7 +233,7 @@ When updates seem slow, this is usually why:
 
 - The floor on end-to-end latency is `requestAggregationDelay` measured from the **last** identical request, plus the provider's own query time. With `15s`, a result is never available sooner than 15 seconds after node churn stops.
 - Continuous churn starves the queue. If events arrive faster than the delay, the timer keeps restarting and nothing is produced. The signature in the logs is many `Submit request; delay processing by <delay>` lines with no matching `Processing request ID <hash>` line.
-- The request hash covers only the provider name and parameters and the engine name and parameters. Requests that agree on those collapse into one, even when their node lists or credentials differ. The Node Observer always sends the same body (the provider and engine from its own config), which is what makes coalescing effective in Kubernetes.
+- The request hash covers only the provider name and parameters and the engine name and parameters. Requests that agree on those collapse into one, even when their node lists or credentials differ. The Node Observer always sends `{}`; the API Server resolves its configured provider, credentials, and engine before computing the hash, which makes coalescing effective in Kubernetes.
 - Results are kept in an LRU of the last 100 request IDs. Polling an older ID returns `404`.
 
 ### Where each engine writes its output

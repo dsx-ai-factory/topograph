@@ -30,15 +30,19 @@ type Request struct {
 	Nodes    []ComputeInstances `json:"nodes"`
 }
 
+// Provider selects a provider in a topology request (JSON) and in the server
+// configuration file (YAML). The configuration file does not accept Creds.
 type Provider struct {
-	Name   string         `json:"name"`
-	Creds  map[string]any `json:"creds"` // access credentials
-	Params map[string]any `json:"params"`
+	Name   string         `json:"name" yaml:"name"`
+	Creds  map[string]any `json:"creds" yaml:"creds,omitempty"` // access credentials
+	Params map[string]any `json:"params" yaml:"params,omitempty"`
 }
 
+// Engine selects an engine in a topology request (JSON) and in the server
+// configuration file (YAML).
 type Engine struct {
-	Name   string         `json:"name"`
-	Params map[string]any `json:"params"`
+	Name   string         `json:"name" yaml:"name"`
+	Params map[string]any `json:"params" yaml:"params,omitempty"`
 }
 
 type ComputeInstances struct {
