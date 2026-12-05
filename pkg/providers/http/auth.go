@@ -41,11 +41,12 @@ type AuthParams struct {
 	HeaderName string                      `mapstructure:"headerName"`
 }
 
-// authenticator supplies the authentication header for one outgoing request.
-// A new authenticator is created for every discovery invocation, so tokens are
-// reused across pages and retries but never across invocations.
+// authenticator supplies the value of the authentication header for one
+// outgoing request; parseAuth names the header. A new authenticator is created
+// for every discovery invocation, so tokens are reused across pages and retries
+// but never across invocations.
 type authenticator interface {
-	header(ctx context.Context) (name, value string, err *httperr.Error)
+	header(ctx context.Context) (value string, err *httperr.Error)
 }
 
 // parseAuth validates provider.params.auth and credentials without network
@@ -71,7 +72,7 @@ func parseAuth(params *AuthParams, creds httpauth.Credentials, client *nethttp.C
 	}
 
 	static := func(name, value string) (string, func() authenticator, *httperr.Error) {
-		return name, func() authenticator { return &staticAuth{name: name, value: value} }, nil
+		return name, func() authenticator { return staticAuth(value) }, nil
 	}
 
 	switch params.Type {
@@ -133,11 +134,11 @@ func requireCreds(creds httpauth.Credentials, flow string, keys ...string) *http
 	return nil
 }
 
-// staticAuth sets a fixed header value.
-type staticAuth struct{ name, value string }
+// staticAuth is a fixed header value.
+type staticAuth string
 
-func (a *staticAuth) header(context.Context) (string, string, *httperr.Error) {
-	return a.name, a.value, nil
+func (a staticAuth) header(context.Context) (string, *httperr.Error) {
+	return string(a), nil
 }
 
 // oauth2Auth creates its token source on first use. The source renews the
@@ -150,19 +151,19 @@ type oauth2Auth struct {
 	source *httpauth.TokenSource
 }
 
-func (a *oauth2Auth) header(ctx context.Context) (string, string, *httperr.Error) {
+func (a *oauth2Auth) header(ctx context.Context) (string, *httperr.Error) {
 	if a.source == nil {
 		source, err := httpauth.NewClientCredentialsSource(a.cfg, a.creds, a.client)
 		if err != nil {
-			return "", "", err
+			return "", err
 		}
 		a.source = source
 	}
 	token, err := a.source.Token(ctx)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	return "Authorization", httpauth.BearerHeader(token.AccessToken), nil
+	return httpauth.BearerHeader(token.AccessToken), nil
 }
 
 // bearerAuth acquires a custom login token once per invocation and reuses it
@@ -175,13 +176,13 @@ type bearerAuth struct {
 	token string
 }
 
-func (a *bearerAuth) header(ctx context.Context) (string, string, *httperr.Error) {
+func (a *bearerAuth) header(ctx context.Context) (string, *httperr.Error) {
 	if a.token == "" {
 		token, err := httpauth.AcquireToken(ctx, a.cfg, a.creds, a.client)
 		if err != nil {
-			return "", "", err
+			return "", err
 		}
 		a.token = token
 	}
-	return "Authorization", httpauth.BearerHeader(a.token), nil
+	return httpauth.BearerHeader(a.token), nil
 }

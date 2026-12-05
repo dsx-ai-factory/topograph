@@ -7,11 +7,11 @@ reference is [docs/providers/http.md](../providers/http.md) and the onboarding
 guide is [docs/get-started/onboard-http-provider.md](../get-started/onboard-http-provider.md).
 The implementation resolves the earlier open decisions as follows:
 
-- Defaults: page size 100 (Topograph `pageSize`), `pagination.maxPages` 1000,
-  `maxResponseBytes` 32 MiB per page, and a 5-minute `timeout` per discovery.
-  There is no separate record limit, and page size is only a request hint, so
-  the records held in memory are bounded by `maxPages` times what the upstream
-  returns per page (each at most `maxResponseBytes`).
+- Defaults: page size 100 (Topograph `pageSize`). Fixed limits, not yet
+  configurable: 1000 pages and 32 MiB per page, a 30-second limit per request
+  attempt, and a 5-minute deadline per discovery. There is no separate record
+  limit, and page size is only a request hint, so the records held in memory
+  are bounded by 1000 pages of at most 32 MiB each.
 - Page completion policy: `pagination.completion` is `empty` (default) or
   `short` (stop at a page with fewer items than the page size; requires
   `sizeParam`). It applies to page and offset modes.
@@ -20,10 +20,10 @@ The implementation resolves the earlier open decisions as follows:
   size is not sent when it is unset.
 - Only GET and body cursors are supported; POST, header cursors and mTLS remain
   follow-ups. A repeated cursor fails with 502.
-- Retries: five attempts, exponential backoff from 500 ms capped at 30 s with
-  jitter in [d/2, d], or `Retry-After` (capped at five minutes by `httpreq`).
-- Upstream topology HTTP failures, including 401 and 404, return 502; only the
-  token and login endpoints preserve upstream statuses.
+- Retries: the shared `httpreq` policy, five attempts with exponential backoff
+  from 500 ms, or `Retry-After` (capped at five minutes), with no jitter.
+- Upstream HTTP statuses, from the topology endpoint and from the token and
+  login endpoints, are preserved; unreachable endpoints return 502.
 - `missingNodes: error` fails with 502.
 
 Feature issue: [dsx-ai-factory/topograph#697](https://github.com/dsx-ai-factory/topograph/issues/697).
@@ -203,11 +203,11 @@ including the next cursor, belongs to the parser (see
 | `offset` | Start at configured offset; advance by returned item count | Empty page |
 | `cursor` | Omit cursor initially; use the next cursor extracted by the parser (`next_cursor` for the default parser, `fields.nextCursor` for the mapping parser) | Cursor is missing, null or empty |
 
-`maxPages` limits the number of topology pages fetched in one discovery invocation,
+A fixed limit of 1000 pages per discovery invocation applies,
 preventing unbounded pagination. Each successful page response counts, including
 an empty terminal page; retries do not count as additional pages. If pagination
 would require another page after the limit, discovery fails with HTTP 502 and
-returns no partial graph. The default limit is 1000.
+returns no partial graph.
 
 ## Response customization
 
@@ -298,7 +298,6 @@ provider:
       mode: cursor
       sizeParam: limit
       cursorParam: cursor
-      maxPages: 1000
     parsing:
       type: mapping            # or "default"
       itemsPointer: /items
@@ -327,12 +326,10 @@ all network calls and retry waits honor cancellation. Supply an explicit HTTP
 client and use bounded, redacted HTTP execution. Logs and errors omit credentials,
 query values and response bodies.
 
-Retry transient transport errors and GET responses 429/502/503/504 with bounded
-backoff, jitter and `Retry-After`. Return parsing, matching and authentication
+Retry transient transport errors and GET responses 408/429/500/502/503/504 with
+bounded backoff and `Retry-After`, using the shared `httpreq` retry policy. Return parsing, matching and authentication
 failures without local retries. Custom login and OAuth2 token calls are not retried
 locally. The existing server retry policy still applies to returned errors.
-The shared HTTP retry policy differs from this proposal (it also retries 408 and
-500 and has no jitter); the HTTP API provider must implement the policy above.
 Response size violations are not retried.
 
 Validate configuration in the loader before network I/O. Return `*httperr.Error`:
@@ -340,8 +337,8 @@ Validate configuration in the loader before network I/O. Return `*httperr.Error`
 | Failure | Status |
 |---|---|
 | Invalid request input or provider configuration | 400 |
-| Authentication endpoint HTTP failure | Preserve the shared helper's upstream 4xx/5xx status |
-| Other upstream, protocol, parsing or matching failure; malformed token or rejected redirect | 502 |
+| Topology, authentication, or login endpoint HTTP failure, including a rejected redirect | Preserve the shared helper's upstream status |
+| Unreachable endpoint, oversize response, protocol, parsing or matching failure; malformed token | 502 |
 | Invocation canceled | 408 |
 | Upstream timeout or invocation deadline exceeded | 504 |
 

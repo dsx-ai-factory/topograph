@@ -1,36 +1,25 @@
 # Onboard Your Cloud with the HTTP Provider
 
 This guide is for GPU cloud operators (neoclouds) who want Topograph to place
-workloads on their infrastructure according to its physical network topology.
-Instead of contributing a provider written in Go, you expose one HTTPS endpoint
-that returns your topology as JSON, and your customers configure Topograph's
-generic [`http` provider](../providers/http.md) to read it.
-
-When you finish, Topograph running in your customers' Slurm or Kubernetes
-clusters can:
-
-- Label Kubernetes nodes with their fabric tiers and NVLink domain, for use by
-  topology-aware schedulers such as KAI Scheduler and Kueue.
-- Generate Slurm `topology.conf` with `topology/tree` or `topology/block`.
+workloads according to their physical network topology. Instead of writing a Go
+provider, you expose one HTTPS endpoint that returns topology as JSON, and your
+customers point Topograph's generic [`http` provider](../providers/http.md) at
+it. Topograph can then label Kubernetes nodes with fabric tiers and NVLink
+domains for topology-aware schedulers such as KAI Scheduler and Kueue, and
+generate Slurm `topology.conf` with `topology/tree` or `topology/block`.
 
 ## How it works
 
 ```text
 Your inventory ──► Topology API (HTTPS, JSON) ◄── Topograph `http` provider
                                                         │
-                                       canonical topology graph
-                                                        │
                                  Kubernetes labels / Slurm topology.conf
 ```
 
-1. Topograph learns which instances it must describe: the instance ID of each
-   cluster node, from a Kubernetes node label or a Slurm node list.
-2. It calls your API, following pagination until the inventory is complete.
-3. It matches records to those instance IDs, validates the topology, and passes
-   it to the scheduler engine.
-
-Your API does not need to know cluster node names; Topograph maps instance IDs
-to node names itself.
+Topograph learns the instance ID of each cluster node (from a Kubernetes node
+label or the Slurm request), reads every page of your API, matches records to
+those IDs, validates the topology, and passes it to the scheduler engine. Your
+API never needs to know cluster node names.
 
 ## Step 1: Decide what to expose
 
@@ -38,31 +27,34 @@ For each customer-visible compute instance, return:
 
 | Data | Example | Notes |
 |---|---|---|
-| Instance ID | `i-0a12` | The same ID your customers can see on the machine, for example in a node label or the instance metadata service. |
-| Network path | `["leaf-07", "spine-2", "core-1"]` | IDs of the switches above the instance in the compute (east-west) fabric, closest first. Any depth. |
-| Accelerator domain | `nvl72-rack-14` | Optional. The NVLink domain or partition the instance's GPUs belong to. |
-| Region | `us-east-2` | Optional. Used as a consistency check. |
+| Instance ID | `i-0a12` | The ID customers can see on the machine, for example in a node label or the instance metadata service. |
+| Network path | `["leaf-07", "spine-2", "core-1"]` | Switches above the instance in the compute (east-west) fabric, closest first, any depth. |
+| Accelerator domain | `nvl72-rack-14` | Optional. The NVLink domain or partition of the instance's GPUs. |
+| Region | `us-east-2` | Optional consistency check. |
 
 Guidelines:
 
-- **Use stable, unique switch IDs.** Two instances under the same leaf switch
-  must report the same leaf ID. The same ID must always have the same parent
-  switch: if `leaf-07` sits under `spine-2` in one record, it must do so in every
-  record.
-- **Make IDs unique across regions.** Topograph rejects a switch or domain ID
-  that appears in two regions. Prefix IDs with the region or site if they repeat.
-- **Report only the fabric used for GPU-to-GPU traffic** (InfiniBand or
-  RoCE/Ethernet), not the management or storage network.
-- **Report only what you know.** A record may have a network path, an accelerator
-  domain, or both. Omit a field rather than inventing a value.
-- **Hide what you must.** IDs can be opaque (for example, hashed) as long as they
-  are consistent. Topograph uses them only to group instances.
-- **Strings only.** Numeric IDs must be sent as JSON strings.
+- **Stable, consistent switch IDs.** Instances under the same leaf report the
+  same leaf ID, and a switch always has the same parent: if `leaf-07` is under
+  `spine-2` in one record, it is in every record.
+- **Unique across regions.** A switch or domain ID used in two regions is
+  rejected; prefix IDs with the region or site if needed.
+- **GPU-to-GPU fabric only** (InfiniBand or RoCE/Ethernet), not management or
+  storage networks.
+- **Only what you know.** A record needs a network path, an accelerator domain,
+  or both; omit a field rather than invent a value. IDs may be opaque (for
+  example, hashed) as long as they are consistent.
+- **Strings only.** Send numeric IDs as JSON strings.
+- **Label-safe IDs preferred.** Kubernetes label values allow at most 63
+  letters, digits, `-`, `_` and `.`, starting and ending with a letter or digit.
+  Other IDs, such as `leaf/07` or `rack:14`, still work, but node labels carry
+  their hash instead (see
+  [Label value behavior](../reference/node-labels.md#label-value-behavior)).
 
 ## Step 2: Build the endpoint
 
-The simplest path is to return the provider's default format. Then your
-customers need no parsing configuration at all.
+Returning the provider's default format means customers need no parsing
+configuration:
 
 ```http
 GET /v1/topology/instances?limit=100 HTTP/1.1
@@ -93,33 +85,24 @@ Accept: application/json
 
 Requirements:
 
-- **HTTPS** with a certificate from a public or customer-trusted CA. Topograph
-  does not follow redirects.
-- **GET** request with no body. You may require static query parameters or
-  headers; customers set them in `request.query` and `request.headers`.
-- **Scope the response to the caller.** Return only instances the authenticated
-  customer owns. Topograph ignores records for instances it did not ask about,
+- **HTTPS** with a publicly or customer-trusted certificate, and no redirects.
+- **GET** with no body. Customers can add static query parameters and headers.
+- **Return only the caller's instances.** Topograph ignores unrequested records,
   but other tenants' data should never leave your API.
-- **Pagination** (recommended above a few hundred instances). Pick one:
-  - Cursor: return `next_cursor`, accept it back as a query parameter, and
-    return `null` or omit it on the last page.
-  - Page number or offset: accept a page or offset parameter and a size
-    parameter, and return an empty `items` array after the last page.
-- **Size:** keep each page under 32 MiB (customers can raise the limit).
-- **Rate limiting:** answer `429`, `503`, or `504` with a `Retry-After` header.
-  Topograph makes up to five attempts (four retries) on `429`, `502`, `503`,
-  `504`, and dropped connections. Other `4xx` and `5xx` statuses are not
-  retried.
-- **Consistency:** Topograph reads all pages in one pass, within a deadline
-  (5 minutes by default). Use a snapshot or a stable sort order so an instance
-  is not returned twice or skipped while pages are being read. Duplicates fail
-  the discovery.
+- **Pagination** above a few hundred instances: either a cursor (return
+  `next_cursor`, accept it as a query parameter, and return `null` or omit it on
+  the last page), or a page number or offset with a size parameter (return empty
+  `items` after the last page).
+- **Pages under 32 MiB.**
+- **Rate limiting** with `429`, `503`, or `504` and a `Retry-After` header.
+  Topograph retries transient failures; see
+  [Errors and retries](../providers/http.md#errors-and-retries).
+- **A consistent snapshot.** All pages are read in one pass within 5 minutes. Use a snapshot or stable sort order so no instance is skipped or
+  returned twice; duplicates fail the discovery.
 
 ### Already have an API?
 
-If your existing inventory API returns the same information under different
-field names, customers can map it with JSON Pointers instead of you building a
-new endpoint:
+Customers can map an existing response shape with JSON Pointers instead:
 
 ```json
 {
@@ -146,51 +129,48 @@ parsing:
     networkPath: /net/uplinks
     acceleratorDomain: /gpu/nvlink_domain
     nextCursor: /data/page_token
+pagination:
+  mode: cursor
+  cursorParam: page_token
 ```
 
-Mappings only select fields. The network path must already be a single array
-ordered closest first. If your API orders switches root first, splits them
-into separate `leaf`, `spine`, and `core` fields, or needs several calls to
-assemble a record, add a small endpoint in the default format instead.
+Mappings only select fields: the network path must already be one closest-first
+array. If your API orders switches root first, splits them into `leaf`, `spine`,
+and `core` fields, or needs several calls per record, add a small endpoint in the
+default format instead.
 
 ## Step 3: Choose authentication
 
-Pick the scheme your API already supports. Customers configure the endpoint URL
-(`request.url`) and the `auth` settings as
-[parameters](../providers/http.md#parameters-and-credentials), and supply the
-secrets separately as credentials. Topograph always takes the two from the same
-place, so the secrets never appear in configuration files or URLs and are only
-ever sent to the endpoints named in their parameters.
+Use the scheme your API already supports. Customers set the endpoint and `auth`
+settings as [parameters](../providers/http.md#parameters-and-credentials) and
+supply secrets separately as credentials, which are sent only to the configured
+endpoints.
 
-| Your API uses | `auth` settings | Credentials the customer provides |
+| Your API uses | `auth` settings | Customer credentials |
 |---|---|---|
 | OAuth2 client credentials | `type: oauth2`, `oauth2.tokenUrl`, optional `scopes` | `clientId`, `clientSecret` |
-| A login call that returns a token | `type: bearer`, `bearer.url`, `bearer.tokenPointer` (for example `/access_token`) | The exact fields your login body expects, for example `username` and `password` |
+| A login call that returns a token | `type: bearer`, `bearer.url`, `bearer.tokenPointer` (such as `/access_token`) | The fields your login body expects, such as `username` and `password` |
 | A static API key in a header | `type: apiKey`, `headerName` | `apiKey` |
 | HTTP Basic | `type: basic` | `username`, `password` |
 
-Issue customers a read-only credential that can reach only the topology
-endpoint. OAuth2 is preferred: tokens are short-lived and Topograph renews them
-automatically.
+Issue read-only credentials scoped to the topology endpoint. OAuth2 is
+preferred: tokens are short-lived and renewed automatically.
 
-## Step 4: Tell Topograph which instance each node is
+## Step 4: Map nodes to instances
 
-Topograph needs the instance ID of each cluster node, and it must equal
-`instance_id` in your API.
+Topograph needs each node's instance ID, equal to `instance_id` in your API.
 
-- **Kubernetes.** Put the instance ID on each Node as a label or annotation
-  during provisioning, for example `example-cloud.com/instance-id: i-0a12`, and
-  the region in `topology.kubernetes.io/region`. Topograph reads them through
-  `nodeMetadata`.
-- **Slurm.** The topology request lists instance-to-node mappings explicitly;
-  see [Install on Slurm](./quickstart-slurm.md). Publishing the instance ID in
-  your instance metadata service makes that mapping easy to script.
+- **Kubernetes.** Label or annotate each Node during provisioning, for example
+  `example-cloud.com/instance-id: i-0a12`, and set
+  `topology.kubernetes.io/region`. Topograph reads them through `nodeMetadata`.
+- **Slurm.** The topology request lists instance-to-node mappings; see
+  [Install on Slurm](./quickstart-slurm.md). Publishing the instance ID in your
+  instance metadata service makes the mapping easy to script.
 
 ## Step 5: Test it
 
-Run Topograph locally against your API with the `graph` engine. Create
-`payload.json`, replacing the placeholders. Use test credentials, and do not
-commit them.
+Run Topograph locally with the `graph` engine and a `payload.json` like this,
+using test credentials you do not commit:
 
 ```json
 {
@@ -216,70 +196,29 @@ commit them.
 ```bash
 ./bin/topograph -c config/topograph-config.yaml -v 4 &
 id=$(curl -s -X POST -H "Content-Type: application/json" -d @payload.json http://localhost:49021/v1/generate)
-curl -s "http://localhost:49021/v1/topology?uid=$id"
+curl -s -w '\nHTTP %{http_code}\n' "http://localhost:49021/v1/topology?uid=$id"
 ```
 
-Repeat the last request while it returns HTTP 202. Check that:
+Repeat the last request while it prints `HTTP 202`, then check that:
 
-- Instances under the same leaf switch are grouped together, and each
-  instance's `network_layers` starts at its leaf switch.
+- Every requested instance appears, and its `network_layers` starts at its leaf
+  switch. Instances under the same leaf are grouped together. An empty
+  `network_layers` is valid only for a record with an accelerator domain.
 - Instances in the same NVLink domain share the same
   `accelerator.topograph.run/domain` value in `labels`.
-- No instance appears under `no-topology`.
 
-If the request fails, the error states the cause, for example `switch "leaf-07"
-has conflicting paths toward the fabric root` or `2 requested node(s) have no
-topology record: gpu-node-3, gpu-node-4`. See
-[Validation](../providers/http.md#validation) and
-[Errors and retries](../providers/http.md#errors-and-retries).
+A failure states its cause, for example `switch "leaf-07" has conflicting paths
+toward the fabric root` or `2 requested node(s) have no topology record:
+gpu-node-3, gpu-node-4`. See [Validation](../providers/http.md#validation).
 
 ## Step 6: Publish customer instructions
 
-Give customers a short page with their Helm values. For a Kubernetes cluster:
-
-```yaml
-provider:
-  name: http
-  params:
-    request:
-      url: https://api.example-cloud.com/v1/topology/instances
-    auth:
-      type: oauth2
-      oauth2:
-        tokenUrl: https://auth.example-cloud.com/oauth/token
-    pagination:
-      mode: cursor
-      sizeParam: limit
-engine:
-  name: k8s
-config:
-  credentialsSecret: topograph-credentials
-  nodeMetadata:
-    instanceID:
-      type: label
-      key: example-cloud.com/instance-id
-    region:
-      type: label
-      key: topology.kubernetes.io/region
-nodeDataBroker:
-  enabled: false
-```
-
-and the secret, created from a `credentials.yaml` file holding the secrets:
-
-```yaml
-clientId: <CLIENT_ID>
-clientSecret: <CLIENT_SECRET>
-```
-
-```bash
-kubectl create secret generic topograph-credentials --from-file=credentials.yaml=<path>
-```
-
-Then follow [Install on Kubernetes](./quickstart-k8s.md) with these values.
-Topograph labels each node with `fabric.topograph.run/tier-N` and
-`accelerator.topograph.run/domain`; see
-[Node Labels and Annotations](../reference/node-labels.md).
+Give customers their Helm values and secret instructions, modeled on the
+[Kubernetes example](../providers/http.md#kubernetes) with your endpoint, `auth`
+settings, pagination, and instance ID label. They then follow
+[Install on Kubernetes](./quickstart-k8s.md), and Topograph labels each node with
+`fabric.topograph.run/tier-N` and `accelerator.topograph.run/domain` (see
+[Node Labels and Annotations](../reference/node-labels.md)).
 
 ## When to write a dedicated provider instead
 
@@ -290,7 +229,7 @@ if you need:
 
 - Several API calls per discovery, or POST requests with filter bodies.
 - Derived values, such as switch IDs computed from rack positions.
-- Automatic instance ID discovery on the node itself (the Node Data Broker).
+- Automatic instance ID discovery on the node (the Node Data Broker).
 - Accelerator sub-domains, or mTLS authentication.
 
 ## Onboarding checklist
@@ -299,9 +238,9 @@ if you need:
       optional accelerator domain, as strings.
 - [ ] Switch IDs are stable, unique across regions, and have one parent each.
 - [ ] Response is scoped to the authenticated customer.
-- [ ] Pagination terminates with an empty page or an empty cursor.
+- [ ] Pagination ends with an empty page or an empty cursor.
 - [ ] `429` and `503` responses include `Retry-After`.
-- [ ] Read-only credentials are available to customers.
+- [ ] Customers can get read-only credentials.
 - [ ] Each node carries its instance ID (Kubernetes label or Slurm mapping).
 - [ ] A test with the `graph` engine shows the expected grouping.
 - [ ] Customer-facing Helm values and secret instructions are published.

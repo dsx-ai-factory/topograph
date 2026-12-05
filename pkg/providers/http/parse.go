@@ -26,14 +26,14 @@ import (
 	"github.com/dsx-ai-factory/topograph/internal/jsonptr"
 )
 
-// record is a provider-local normalized API record. Only Identity is
+// record is a provider-local normalized API record. Only identity is
 // validated for every record; the other fields are validated after matching.
 type record struct {
 	identity          string
 	region            string
 	networkPath       []string
 	acceleratorDomain string
-	// index locates the record in the response for diagnostics.
+	// page and item locate the record in the response for diagnostics.
 	page, item int
 	// err holds a deferred validation error for non-identity fields, reported
 	// only when the record matches a requested instance.
@@ -64,18 +64,17 @@ func newParser(cfg *ParsingConfig, cursor bool) (*parser, *httperr.Error) {
 		if cfg.ItemsPointer != nil || cfg.Fields != nil {
 			return nil, badRequest("'parsing.itemsPointer' and 'parsing.fields' require 'parsing.type: mapping'")
 		}
-		p := &parser{
-			items:             jsonptr.Pointer{"items"},
-			identity:          jsonptr.Pointer{"instance_id"},
-			region:            jsonptr.Pointer{"region"},
-			networkPath:       jsonptr.Pointer{"network_path"},
-			acceleratorDomain: jsonptr.Pointer{"accelerator_domain"},
-		}
+		// The default response is a mapping with fixed pointers.
+		items := "/items"
+		cfg = &ParsingConfig{ItemsPointer: &items, Fields: &FieldsConfig{
+			Identity:          "/instance_id",
+			Region:            "/region",
+			NetworkPath:       "/network_path",
+			AcceleratorDomain: "/accelerator_domain",
+		}}
 		if cursor {
-			p.nextCursor = jsonptr.Pointer{"next_cursor"}
+			cfg.Fields.NextCursor = "/next_cursor"
 		}
-		return p, nil
-
 	case parsingMapping:
 		if cfg.ItemsPointer == nil {
 			return nil, badRequest("'parsing.itemsPointer' is required with 'parsing.type: mapping' (use \"\" for a top-level array)")
@@ -83,61 +82,49 @@ func newParser(cfg *ParsingConfig, cursor bool) (*parser, *httperr.Error) {
 		if cfg.Fields == nil {
 			return nil, badRequest("'parsing.fields' is required with 'parsing.type: mapping'")
 		}
-		f := cfg.Fields
-		p := &parser{}
-		var err *httperr.Error
-		if p.items, err = parsePointer("itemsPointer", *cfg.ItemsPointer, true); err != nil {
-			return nil, err
-		}
-		if f.Identity == "" {
-			return nil, badRequest("'parsing.fields.identity' is required")
-		}
-		if f.NetworkPath == "" && f.AcceleratorDomain == "" {
-			return nil, badRequest("'parsing.fields' requires 'networkPath', 'acceleratorDomain', or both")
-		}
-		for _, field := range []struct {
-			name  string
-			value string
-			dst   *jsonptr.Pointer
-		}{
-			{"fields.identity", f.Identity, &p.identity},
-			{"fields.region", f.Region, &p.region},
-			{"fields.networkPath", f.NetworkPath, &p.networkPath},
-			{"fields.acceleratorDomain", f.AcceleratorDomain, &p.acceleratorDomain},
-		} {
-			if field.value == "" {
-				continue
-			}
-			if *field.dst, err = parsePointer(field.name, field.value, false); err != nil {
-				return nil, err
-			}
-		}
-		switch {
-		case cursor && f.NextCursor == "":
-			return nil, badRequest("'parsing.fields.nextCursor' is required with 'pagination.mode: cursor'")
-		case !cursor && f.NextCursor != "":
-			return nil, badRequest("'parsing.fields.nextCursor' is only valid with 'pagination.mode: cursor'")
-		case cursor:
-			if p.nextCursor, err = parsePointer("fields.nextCursor", f.NextCursor, false); err != nil {
-				return nil, err
-			}
-		}
-		return p, nil
-
 	default:
 		return nil, badRequest("'parsing.type' must be %q or %q", parsingDefault, parsingMapping)
 	}
-}
 
-// parsePointer parses a configured JSON Pointer. The empty pointer selects the
-// whole document and is accepted only when allowRoot is set.
-func parsePointer(name, value string, allowRoot bool) (jsonptr.Pointer, *httperr.Error) {
-	if value == "" && !allowRoot {
-		return nil, badRequest("'parsing.%s' must be a nonempty JSON Pointer", name)
-	}
-	p, ok := jsonptr.Parse(value)
+	f := cfg.Fields
+	p := &parser{}
+	// The empty itemsPointer selects a top-level array.
+	items, ok := jsonptr.Parse(*cfg.ItemsPointer)
 	if !ok {
-		return nil, badRequest("'parsing.%s' must be a valid JSON Pointer starting with '/'", name)
+		return nil, badRequest("'parsing.itemsPointer' must be a valid JSON Pointer starting with '/'")
+	}
+	p.items = items
+	if f.Identity == "" {
+		return nil, badRequest("'parsing.fields.identity' is required")
+	}
+	if f.NetworkPath == "" && f.AcceleratorDomain == "" {
+		return nil, badRequest("'parsing.fields' requires 'networkPath', 'acceleratorDomain', or both")
+	}
+	switch {
+	case cursor && f.NextCursor == "":
+		return nil, badRequest("'parsing.fields.nextCursor' is required with 'pagination.mode: cursor'")
+	case !cursor && f.NextCursor != "":
+		return nil, badRequest("'parsing.fields.nextCursor' is only valid with 'pagination.mode: cursor'")
+	}
+	for _, field := range []struct {
+		name  string
+		value string
+		dst   *jsonptr.Pointer
+	}{
+		{"fields.identity", f.Identity, &p.identity},
+		{"fields.region", f.Region, &p.region},
+		{"fields.networkPath", f.NetworkPath, &p.networkPath},
+		{"fields.acceleratorDomain", f.AcceleratorDomain, &p.acceleratorDomain},
+		{"fields.nextCursor", f.NextCursor, &p.nextCursor},
+	} {
+		if field.value == "" {
+			continue
+		}
+		ptr, ok := jsonptr.Parse(field.value)
+		if !ok {
+			return nil, badRequest("'parsing.%s' must be a valid JSON Pointer starting with '/'", field.name)
+		}
+		*field.dst = ptr
 	}
 	return p, nil
 }
@@ -204,10 +191,8 @@ func (p *parser) parseItem(item any, pageIndex, itemIndex int) (*record, *httper
 // fill sets the optional record fields and returns a message for the first
 // invalid one. Absent and null values are left unset.
 func (p *parser) fill(rec *record, item any) string {
-	if v, ok := optional(p.region, item); ok {
-		if rec.region, ok = nonEmptyString(v); !ok {
-			return fmt.Sprintf("region %s must be a nonempty string", p.region)
-		}
+	if msg := optionalString(&rec.region, p.region, "region", item); msg != "" {
+		return msg
 	}
 	if v, ok := optional(p.networkPath, item); ok {
 		arr, isArray := v.([]any)
@@ -223,10 +208,18 @@ func (p *parser) fill(rec *record, item any) string {
 			rec.networkPath = append(rec.networkPath, s)
 		}
 	}
-	if v, ok := optional(p.acceleratorDomain, item); ok {
-		if rec.acceleratorDomain, ok = nonEmptyString(v); !ok {
-			return fmt.Sprintf("accelerator domain %s must be a nonempty string", p.acceleratorDomain)
-		}
+	return optionalString(&rec.acceleratorDomain, p.acceleratorDomain, "accelerator domain", item)
+}
+
+// optionalString sets *dst from an optional string field and returns a message
+// when the value is present but not a nonempty string.
+func optionalString(dst *string, ptr jsonptr.Pointer, label string, item any) string {
+	v, ok := optional(ptr, item)
+	if !ok {
+		return ""
+	}
+	if *dst, ok = nonEmptyString(v); !ok {
+		return fmt.Sprintf("%s %s must be a nonempty string", label, ptr)
 	}
 	return ""
 }

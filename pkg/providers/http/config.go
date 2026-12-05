@@ -31,10 +31,14 @@ import (
 )
 
 const (
-	defaultPageSize         = 100
-	defaultMaxPages         = 1000
-	defaultTimeout          = 5 * time.Minute
-	defaultMaxResponseBytes = 32 << 20 // 32 MiB per page
+	defaultPageSize = 100
+
+	// Fixed limits. They may become parameters if a deployment needs to tune
+	// them.
+	maxPages         = 1000
+	timeout          = 5 * time.Minute  // one discovery, including login and retries
+	attemptTimeout   = 30 * time.Second // one request, including reading its body
+	maxResponseBytes = 32 << 20         // 32 MiB per page
 
 	missingNodesError = "error"
 	missingNodesWarn  = "warn"
@@ -54,14 +58,12 @@ const (
 // Params is the decoded provider.params (providerParams) block. Unknown fields
 // are rejected so that misplaced settings and credentials fail at load time.
 type Params struct {
-	Request          RequestConfig    `mapstructure:"request"`
-	Auth             *AuthParams      `mapstructure:"auth"`
-	Pagination       PaginationConfig `mapstructure:"pagination"`
-	Parsing          ParsingConfig    `mapstructure:"parsing"`
-	MissingNodes     string           `mapstructure:"missingNodes"`
-	TrimTiers        int              `mapstructure:"trimTiers"`
-	Timeout          string           `mapstructure:"timeout"`
-	MaxResponseBytes int64            `mapstructure:"maxResponseBytes"`
+	Request      RequestConfig    `mapstructure:"request"`
+	Auth         *AuthParams      `mapstructure:"auth"`
+	Pagination   PaginationConfig `mapstructure:"pagination"`
+	Parsing      ParsingConfig    `mapstructure:"parsing"`
+	MissingNodes string           `mapstructure:"missingNodes"`
+	TrimTiers    int              `mapstructure:"trimTiers"`
 }
 
 // RequestConfig describes the topology request: the endpoint URL and its static
@@ -85,7 +87,6 @@ type PaginationConfig struct {
 	InitialOffset *int   `mapstructure:"initialOffset"`
 	CursorParam   string `mapstructure:"cursorParam"`
 	Completion    string `mapstructure:"completion"`
-	MaxPages      int    `mapstructure:"maxPages"`
 }
 
 // ParsingConfig selects the default parser or JSON Pointer field mappings.
@@ -107,13 +108,17 @@ type FieldsConfig struct {
 
 // config is the validated, ready-to-use provider configuration.
 type config struct {
-	url              *url.URL
-	headers          nethttp.Header
-	query            url.Values
-	pagination       *PaginationConfig
-	parser           *parser
-	missingNodes     string
-	trimTiers        int
+	url *url.URL
+	// authHeader names the header set from the authenticator; empty for none.
+	authHeader   string
+	headers      nethttp.Header
+	query        url.Values
+	pagination   *PaginationConfig
+	parser       *parser
+	missingNodes string
+	trimTiers    int
+	// Limits are fixed constants, held here so tests can lower them.
+	maxPages         int
 	timeout          time.Duration
 	maxResponseBytes int64
 }
@@ -147,9 +152,11 @@ func parseConfig(params *Params, authHeader string) (*config, *httperr.Error) {
 	}
 	cfg := &config{
 		url:              endpoint,
+		authHeader:       authHeader,
 		missingNodes:     missingNodesError,
-		timeout:          defaultTimeout,
-		maxResponseBytes: defaultMaxResponseBytes,
+		maxPages:         maxPages,
+		timeout:          timeout,
+		maxResponseBytes: maxResponseBytes,
 	}
 
 	if err := cfg.setRequest(&params.Request, authHeader); err != nil {
@@ -176,20 +183,6 @@ func parseConfig(params *Params, authHeader string) (*config, *httperr.Error) {
 		return nil, badRequest("'trimTiers' must be nonnegative")
 	}
 	cfg.trimTiers = params.TrimTiers
-
-	if params.Timeout != "" {
-		d, err := time.ParseDuration(params.Timeout)
-		if err != nil || d <= 0 {
-			return nil, badRequest("'timeout' must be a positive duration such as \"5m\"")
-		}
-		cfg.timeout = d
-	}
-	if params.MaxResponseBytes < 0 {
-		return nil, badRequest("'maxResponseBytes' must not be negative")
-	}
-	if params.MaxResponseBytes > 0 {
-		cfg.maxResponseBytes = params.MaxResponseBytes
-	}
 
 	return cfg, nil
 }
@@ -251,9 +244,9 @@ func (cfg *config) setRequest(req *RequestConfig, authHeader string) *httperr.Er
 // allowedPagination lists the pagination settings each mode accepts.
 var allowedPagination = map[string][]string{
 	paginationNone:   {},
-	paginationPage:   {"sizeParam", "pageParam", "initialPage", "completion", "maxPages"},
-	paginationOffset: {"sizeParam", "offsetParam", "initialOffset", "completion", "maxPages"},
-	paginationCursor: {"sizeParam", "cursorParam", "maxPages"},
+	paginationPage:   {"sizeParam", "pageParam", "initialPage", "completion"},
+	paginationOffset: {"sizeParam", "offsetParam", "initialOffset", "completion"},
+	paginationCursor: {"sizeParam", "cursorParam"},
 }
 
 func (cfg *config) setPagination(p *PaginationConfig) *httperr.Error {
@@ -268,19 +261,12 @@ func (cfg *config) setPagination(p *PaginationConfig) *httperr.Error {
 	}{
 		{"sizeParam", p.SizeParam != ""}, {"pageParam", p.PageParam != ""}, {"initialPage", p.InitialPage != nil},
 		{"offsetParam", p.OffsetParam != ""}, {"initialOffset", p.InitialOffset != nil},
-		{"cursorParam", p.CursorParam != ""}, {"completion", p.Completion != ""}, {"maxPages", p.MaxPages != 0},
+		{"cursorParam", p.CursorParam != ""}, {"completion", p.Completion != ""},
 	} {
 		if f.set && !slices.Contains(allowed, f.name) {
 			return badRequest("'pagination.%s' is not valid with pagination mode %q", f.name, p.Mode)
 		}
 	}
-	if p.MaxPages < 0 {
-		return badRequest("'pagination.maxPages' must not be negative")
-	}
-	if p.MaxPages == 0 {
-		p.MaxPages = defaultMaxPages
-	}
-
 	switch p.Mode {
 	case paginationPage:
 		p.PageParam = cmp.Or(p.PageParam, "page")

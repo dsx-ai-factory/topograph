@@ -18,21 +18,13 @@ package http
 import (
 	"context"
 	"maps"
-	"math/rand/v2"
 	nethttp "net/http"
 	"strconv"
-	"time"
 
 	"k8s.io/klog/v2"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/internal/httpreq"
-)
-
-const (
-	maxAttempts    = 5
-	initialBackoff = 500 * time.Millisecond
-	maxBackoff     = 30 * time.Second
 )
 
 // fetchAll collects every page before returning. Any failure discards all
@@ -46,8 +38,8 @@ func (p *Provider) fetchAll(ctx context.Context, auth authenticator, pageSize in
 	usedCursors := map[string]bool{}
 
 	for pageIndex := 0; ; pageIndex++ {
-		if pageIndex >= pc.MaxPages {
-			return nil, badGateway("pagination exceeded 'maxPages' (%d) without reaching the last page", pc.MaxPages)
+		if pageIndex >= p.cfg.maxPages {
+			return nil, badGateway("pagination exceeded %d pages without reaching the last page", p.cfg.maxPages)
 		}
 
 		query := maps.Clone(p.cfg.query)
@@ -89,7 +81,7 @@ func (p *Provider) fetchAll(ctx context.Context, auth authenticator, pageSize in
 			if pg.nextCursor == "" {
 				return records, nil
 			}
-			if pg.nextCursor == cursor || usedCursors[pg.nextCursor] {
+			if usedCursors[pg.nextCursor] {
 				return nil, badGateway("page %d: upstream returned a cursor it already returned", pageIndex)
 			}
 			usedCursors[pg.nextCursor] = true
@@ -98,101 +90,52 @@ func (p *Provider) fetchAll(ctx context.Context, auth authenticator, pageSize in
 	}
 }
 
-// get performs one topology GET with authentication applied to every attempt
-// and bounded retries. Errors never contain URLs, query values, or bodies.
+// get performs one topology GET with bounded retries under the shared HTTP
+// retry policy. The authentication header is resolved before every attempt, so
+// a renewed token is used after a long retry wait. A failure to obtain the
+// header or build the request is returned at once with its own status, never
+// retried here. Errors never contain URLs, query values, or bodies.
 func (p *Provider) get(ctx context.Context, auth authenticator, rawQuery string) ([]byte, *httperr.Error) {
 	u := *p.cfg.url
 	u.RawQuery = rawQuery
 	target := u.String()
 
-	opts := httpreq.RequestOptions{Client: p.client, MaxResponseBytes: p.cfg.maxResponseBytes, Redact: true}
-
-	for attempt := 1; ; attempt++ {
-		// Authentication errors are returned directly, preserving their status.
-		name, value, authErr := auth.header(ctx)
-		if authErr != nil {
-			return nil, authErr
-		}
-
-		resp, body, err := httpreq.DoRequestWithOptions(func() (*nethttp.Request, *httperr.Error) {
-			req, reqErr := nethttp.NewRequestWithContext(ctx, nethttp.MethodGet, target, nil)
-			if reqErr != nil {
-				return nil, httperr.NewError(nethttp.StatusBadRequest, "invalid topology request")
-			}
-			req.Header = p.cfg.headers.Clone()
-			if name != "" {
-				req.Header.Set(name, value)
-			}
-			return req, nil
-		}, false, opts)
-
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			code, _ := httpreq.CancellationStatus(ctxErr)
-			return nil, httperr.NewError(code, "topology request canceled or timed out")
-		}
-		if err == nil {
-			return body, nil
-		}
-		if httpreq.IsResponseTooLarge(err) {
-			return nil, badGateway("topology response exceeds 'maxResponseBytes' (%d)", p.cfg.maxResponseBytes)
-		}
-
-		// A 2xx response that still failed lost its connection while the body
-		// was read: classify it as a transport error so it is retried.
-		status := 0
-		if resp != nil && (resp.StatusCode < 200 || resp.StatusCode >= 300) {
-			status = resp.StatusCode
-		}
-		var final *httperr.Error
-		switch {
-		case status == 0 && (err.Code() == nethttp.StatusRequestTimeout || err.Code() == nethttp.StatusGatewayTimeout):
-			// Client-side timeout of a single attempt; treat as transient.
-			final = httperr.NewError(nethttp.StatusGatewayTimeout, "topology request timed out")
-		case status == 0:
-			final = badGateway("topology request failed")
-		case status >= 300 && status < 400:
-			return nil, badGateway("topology request was redirected (HTTP %d); redirects are not followed", status)
-		default:
-			final = badGateway("topology request failed with upstream HTTP %d", status)
-		}
-
-		if attempt >= maxAttempts || !retryable(status) {
-			return nil, final
-		}
-		wait := p.backoff(resp, attempt)
-		klog.Infof("http provider: topology request attempt %d failed (%s); retrying in %s", attempt, final.Error(), wait)
-		timer := time.NewTimer(wait)
-		select {
-		case <-timer.C:
-		case <-ctx.Done():
-			timer.Stop()
-			code, _ := httpreq.CancellationStatus(ctx.Err())
-			return nil, httperr.NewError(code, "topology request canceled or timed out")
-		}
+	// buildErr is an authentication or request-construction failure, reported
+	// with its own status. The request function returns a 400 instead, which
+	// the shared retry policy never retries, so the failure ends the loop.
+	var buildErr *httperr.Error
+	stop := func(err *httperr.Error) (*nethttp.Request, *httperr.Error) {
+		buildErr = err
+		return nil, httperr.NewError(nethttp.StatusBadRequest, "request not sent")
 	}
-}
+	opts := httpreq.RequestOptions{
+		Client:           p.client,
+		MaxResponseBytes: p.cfg.maxResponseBytes,
+		Redact:           true,
+		Backoff:          p.backoff,
+	}
+	body, err := httpreq.DoRequestWithRetriesAndOptions(func() (*nethttp.Request, *httperr.Error) {
+		value, aerr := auth.header(ctx)
+		if aerr != nil {
+			return stop(aerr)
+		}
+		req, reqErr := nethttp.NewRequestWithContext(ctx, nethttp.MethodGet, target, nil)
+		if reqErr != nil {
+			return stop(httperr.NewError(nethttp.StatusInternalServerError, "invalid topology request"))
+		}
+		req.Header = p.cfg.headers.Clone()
+		if p.cfg.authHeader != "" {
+			req.Header.Set(p.cfg.authHeader, value)
+		}
+		return req, nil
+	}, false, opts)
+	if err == nil {
+		return body, nil
+	}
+	if buildErr != nil {
+		return nil, buildErr
+	}
 
-// retryable reports transient failures: transport errors (status 0) and
-// 429/502/503/504 responses.
-func retryable(status int) bool {
-	switch status {
-	case 0, nethttp.StatusTooManyRequests, nethttp.StatusBadGateway,
-		nethttp.StatusServiceUnavailable, nethttp.StatusGatewayTimeout:
-		return true
-	}
-	return false
-}
-
-// defaultBackoff honors Retry-After (capped by httpreq) and otherwise uses
-// exponential backoff with jitter in [d/2, d].
-func defaultBackoff(resp *nethttp.Response, attempt int) time.Duration {
-	if wait, ok := httpreq.ParseRetryAfter(resp); ok {
-		return wait
-	}
-	d := initialBackoff << (attempt - 1)
-	if d > maxBackoff || d <= 0 {
-		d = maxBackoff
-	}
-	half := d / 2
-	return half + rand.N(half+1) //nolint:gosec // jitter does not need a CSPRNG
+	// The shared helper has already redacted the error; keep its status.
+	return nil, httperr.NewError(err.Code(), "topology endpoint: "+err.Error())
 }
