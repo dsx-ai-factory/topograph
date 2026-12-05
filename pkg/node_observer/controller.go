@@ -17,8 +17,6 @@ package node_observer
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 
@@ -26,7 +24,6 @@ import (
 	"k8s.io/klog/v2"
 
 	"github.com/dsx-ai-factory/topograph/internal/httpreq"
-	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
 const (
@@ -46,18 +43,14 @@ func NewController(ctx context.Context, client kubernetes.Interface, cfg *Config
 		return nil, err
 	}
 	headers := map[string]string{"Content-Type": "application/json"}
-	payload := topology.NewRequest(cfg.Provider, cfg.Engine)
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal payload: %v", err)
-	}
 
 	healthURL, err := healthCheckURL(cfg.GenerateTopologyURL)
 	if err != nil {
 		return nil, err
 	}
 
-	f := httpreq.GetRequestFunc(ctx, http.MethodPost, headers, nil, data, cfg.GenerateTopologyURL)
+	// The API server owns the complete provider, credentials, and engine selection.
+	f := httpreq.GetRequestFunc(ctx, http.MethodPost, headers, nil, []byte("{}"), cfg.GenerateTopologyURL)
 	statusInformer, err := NewStatusInformer(
 		ctx,
 		client,

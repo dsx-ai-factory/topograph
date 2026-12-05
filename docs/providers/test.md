@@ -13,8 +13,10 @@ http:
   port: 49021
   ssl: false
 
-provider: test
-engine: slurm
+provider:
+  name: test
+engine:
+  name: slurm
 
 requestAggregationDelay: 2s
 ```

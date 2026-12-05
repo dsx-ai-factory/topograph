@@ -82,8 +82,10 @@ The package installs the service but does not start it. Set at least the provide
 ```yaml
 http:
   port: 49021
-provider: aws
-engine: slurm
+provider:
+  name: aws
+engine:
+  name: slurm
 requestAggregationDelay: 15s
 ```
 
