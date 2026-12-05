@@ -28,7 +28,10 @@ fi
 SCRIPT_PATH="update-topology-config.sh"
 PROVIDER=""
 TOPOLOGY_CONFIG_PATH=""
-SUPPORTED_PROVIDERS=(aws gcp oci nebius netq nscale lambdai firebird infiniband-bm)
+# Providers accepted by -p. A request that names the provider carries no credentials or
+# provider params, so only providers that work without them belong here. netq, nscale,
+# lambdai, and firebird need credentials and an API URL from the server config.
+SUPPORTED_PROVIDERS=(aws gcp oci nebius infiniband-bm)
 if [[ ! -z "$SLURM_CONF" ]]; then 
   TOPOLOGY_CONFIG_PATH="$(dirname $SLURM_CONF)/topology.conf"
 fi
@@ -45,8 +48,19 @@ Options:
     Default: $SCRIPT_PATH
   -c <path to the topology config>
     Default: $TOPOLOGY_CONFIG_PATH
+    Used only with -p; otherwise set engine.params.topologyConfigPath in the server config.
   -p <provider>
     Options: ${SUPPORTED_PROVIDERS[*]}
+    Optional. When set, the script sends a request that names the provider and the slurm
+    engine, and the server uses only the values in that request, not its own provider,
+    credentials, or params. This works only for providers that need no credentials or
+    provider params from the server config. Use other providers without -p.
+    The request carries no engine params other than topologyConfigPath and reconfigure, so
+    the engine plugin, blockSizes, and topologies from the server config are not applied and
+    Slurm gets the default topology/tree. Omit -p to keep them.
+    When omitted, the script sends an empty request and the server uses the provider,
+    credentials, engine, and params from its config (topograph-config.yaml), which must set
+    engine.name: slurm and engine.params with topologyConfigPath and reconfigure: true.
   -h
     Print this message
 EOF
@@ -76,39 +90,49 @@ while getopts 's:c:p:h' opt; do
   esac
 done
 
-if [[ -z "$TOPOLOGY_CONFIG_PATH" ]]; then
-  echo "topology config file is not set"
-  usage
-  exit 1
-fi
-
-if [[ -z "$PROVIDER" ]]; then
-  echo "provider is not set"
-  usage
-  exit 1
-fi
-
-provider_supported=false
-for supported_provider in "${SUPPORTED_PROVIDERS[@]}"; do
-  if [[ "$PROVIDER" == "$supported_provider" ]]; then
-    provider_supported=true
-    break
+if [[ -n "$PROVIDER" ]]; then
+  if [[ -z "$TOPOLOGY_CONFIG_PATH" ]]; then
+    echo "topology config file is not set"
+    usage
+    exit 1
   fi
-done
 
-if [[ "$provider_supported" != true ]]; then
-  echo "unsupported provider $PROVIDER"
-  usage
-  exit 1
+  provider_supported=false
+  for supported_provider in "${SUPPORTED_PROVIDERS[@]}"; do
+    if [[ "$PROVIDER" == "$supported_provider" ]]; then
+      provider_supported=true
+      break
+    fi
+  done
+
+  if [[ "$provider_supported" != true ]]; then
+    echo "provider $PROVIDER is not supported with -p: a request that names it carries no"
+    echo "credentials or provider params. Omit -p to use the server configuration."
+    usage
+    exit 1
+  fi
+
+  # A request that names a provider or engine is used as-is: the server does not fill in
+  # credentials or params from its config. This payload therefore carries only
+  # topologyConfigPath and reconfigure; engine params such as plugin, blockSizes, and
+  # topologies are not applied and Slurm output defaults to topology/tree.
+  PAYLOAD="{\"provider\":{\"name\":\"$PROVIDER\"},\"engine\":{\"name\":\"slurm\",\"params\":{\"topologyConfigPath\":\"$TOPOLOGY_CONFIG_PATH\",\"reconfigure\":true}}}"
+  echo "Creating $SCRIPT_PATH to update topology config $TOPOLOGY_CONFIG_PATH with provider $PROVIDER"
+  echo "Note: the request carries no engine plugin, blockSizes, or topologies, so the output defaults to topology/tree."
+  echo "To use the engine params from the server config, rerun without -p."
+else
+  # An empty request makes the server use the provider, credentials, engine, and params
+  # from its own config.
+  PAYLOAD="{}"
+  echo "Creating $SCRIPT_PATH to update topology using the topograph server configuration"
+  echo "The server config must set engine.name: slurm and engine.params (topologyConfigPath, reconfigure: true)"
 fi
-
-echo "Creating $SCRIPT_PATH to update topology config $TOPOLOGY_CONFIG_PATH"
 echo ""
 
 cat <<EOF > $SCRIPT_PATH
 #!/bin/bash
 
-curl -X POST -H "Content-Type: application/json" -d '{"provider":{"name":"$PROVIDER"},"engine":{"name":"slurm","params":{"topologyConfigPath":"$TOPOLOGY_CONFIG_PATH","reconfigure":true}}}' http://localhost:49021/v1/generate
+curl -X POST -H "Content-Type: application/json" -d '$PAYLOAD' http://localhost:49021/v1/generate
 EOF
 
 chmod 755 $SCRIPT_PATH

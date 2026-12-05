@@ -53,6 +53,10 @@ jobs:
         with:
           cluster_name: topograph
           wait: 120s
+          # The Slinky stack can leave the kind node container unkillable, so
+          # `kind delete cluster` in the post step fails after the test passed.
+          # The runner is ephemeral; do not fail the job on cleanup.
+          ignore_failed_clean: true
 
       - name: Build test image
         run: |

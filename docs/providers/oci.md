@@ -65,19 +65,22 @@ http:
   port: 49021
   ssl: false
 
-provider: oci
-engine: slurm
+provider:
+  name: oci
+engine:
+  name: slurm
 
 credentialsPath: /path/to/credentials.yaml
 ```
 
 #### Credentials via API Request Payload
 
-Pass credentials directly in the topology request payload:
+Pass credentials directly in the topology request payload. The request must also name the provider and engine:
 
 ```json
 {
   "provider": {
+    "name": "oci",
     "creds": {
       "tenancyId": "<OCI_TENANCY_ID>",
       "userId": "<OCI_USER_ID>",
@@ -86,6 +89,9 @@ Pass credentials directly in the topology request payload:
       "privateKey": "<PRIVATE_KEY>",
       "passphrase": "<OPTIONAL_PASSPHRASE>"
     }
+  },
+  "engine": {
+    "name": "slurm"
   }
 }
 ```

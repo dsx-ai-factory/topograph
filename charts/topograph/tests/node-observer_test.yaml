@@ -289,3 +289,30 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "at '/nodeObserver/port': maximum: got 65,536, want 65,535"
+
+  - it: retains provider settings for watches and leaves credentials and engine to the API
+    templates:
+      - templates/nodeObserver/configmap.yml
+    set:
+      provider:
+        name: k8s-node-labels
+        params:
+          topologyLabels:
+            - example.com/rack
+          requireReady: true
+      provider.creds:
+        workspaceId: example-workspace
+      engine.name: k8s
+    asserts:
+      - notMatchRegex:
+          path: data["node-observer-config.yaml"]
+          pattern: 'creds:|workspaceId:'
+      - matchRegex:
+          path: data["node-observer-config.yaml"]
+          pattern: 'provider:\s+name: k8s-node-labels'
+      - matchRegex:
+          path: data["node-observer-config.yaml"]
+          pattern: 'topologyLabels:\s+- example.com/rack'
+      - notMatchRegex:
+          path: data["node-observer-config.yaml"]
+          pattern: 'engine:'

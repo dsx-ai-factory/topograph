@@ -16,7 +16,10 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -26,23 +29,22 @@ import (
 	"github.com/dsx-ai-factory/topograph/internal/files"
 	"github.com/dsx-ai-factory/topograph/internal/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/registry"
+	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
 type Config struct {
 	NodeMetadata            *k8s.NodeMetadata `yaml:"nodeMetadata,omitempty"`
 	HTTP                    Endpoint          `yaml:"http"`
 	RequestAggregationDelay time.Duration     `yaml:"requestAggregationDelay"`
-	Provider                string            `yaml:"provider,omitempty"`
-	ProviderParams          map[string]any    `yaml:"providerParams,omitempty"`
-	Engine                  string            `yaml:"engine,omitempty"`
-	EngineParams            map[string]any    `yaml:"engineParams,omitempty"`
+	Provider                topology.Provider `yaml:"provider,omitempty"` // creds are not accepted here; use CredsPath
+	Engine                  topology.Engine   `yaml:"engine,omitempty"`
 	PageSize                *int              `yaml:"pageSize,omitempty"`
 	SSL                     *SSL              `yaml:"ssl,omitempty"`
 	CredsPath               *string           `yaml:"credentialsPath,omitempty"`
 	Env                     map[string]string `yaml:"env"`
 
 	// derived
-	Credentials map[string]any
+	Credentials map[string]any `yaml:"-"`
 }
 
 type Endpoint struct {
@@ -62,9 +64,12 @@ func NewFromFile(fname string) (*Config, error) {
 		return nil, fmt.Errorf("failed to read %s: %v", fname, err)
 	}
 
+	// Unknown keys are errors, so a legacy key such as providerParams or a
+	// misspelled key under provider/engine is not silently ignored.
 	var cfg Config
-	err = yaml.Unmarshal(data, &cfg)
-	if err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err = dec.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) { // io.EOF: empty file
 		return nil, fmt.Errorf("failed to parse %s: %v", fname, err)
 	}
 
@@ -88,17 +93,21 @@ func (cfg *Config) validate() error {
 		return fmt.Errorf("port is not set")
 	}
 
-	if cfg.Provider != "" {
-		_, ok := registry.Providers[cfg.Provider]
+	if cfg.Provider.Creds != nil {
+		return fmt.Errorf("provider.creds is not supported in the config file; use credentialsPath")
+	}
+
+	if cfg.Provider.Name != "" {
+		_, ok := registry.Providers[cfg.Provider.Name]
 		if !ok {
-			return fmt.Errorf("unsupported provider %s", cfg.Provider)
+			return fmt.Errorf("unsupported provider %s", cfg.Provider.Name)
 		}
 	}
 
-	if cfg.Engine != "" {
-		_, ok := registry.Engines[cfg.Engine]
+	if cfg.Engine.Name != "" {
+		_, ok := registry.Engines[cfg.Engine.Name]
 		if !ok {
-			return fmt.Errorf("unsupported engine %s", cfg.Engine)
+			return fmt.Errorf("unsupported engine %s", cfg.Engine.Name)
 		}
 	}
 
