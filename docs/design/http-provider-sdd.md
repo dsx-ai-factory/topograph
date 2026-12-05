@@ -104,8 +104,8 @@ Basic/Bearer headers. Keep the authenticator interface, factory registry, and
 behavior are documented in
 [shared HTTP authentication](../architecture.md#shared-http-authentication).
 
-Authentication is configured in `provider.params.auth` (or `providerParams.auth`
-in the config file). Token flows follow `httpauth.AuthConfig`:
+Authentication is configured in `provider.params.auth` (in the request or the
+config file). Token flows follow `httpauth.AuthConfig`:
 
 | `auth.type` | Authentication configuration | Required credentials |
 |---|---|---|
@@ -247,38 +247,39 @@ Provider-specific names are illustrative and subject to review; the authenticati
 flow blocks follow `httpauth.AuthConfig`.
 
 ```yaml
-provider: http
 pageSize: 100
 credentialsPath: /etc/topograph/credentials.yaml
-providerParams:
-  request:
-    url: https://topology.example.invalid/v1/nodes
-    method: GET              # only GET in the initial implementation
-    headers:
-      Accept: application/json
-    query:
-      status: active
-  auth:
-    type: oauth2
-    oauth2:
-      tokenUrl: https://identity.example.invalid/oauth/token
-      scopes:
-        - api.read
-  pagination:
-    mode: cursor
-    sizeParam: limit
-    cursorParam: cursor
-    maxPages: 1000
-  parsing:
-    type: mapping            # or "default"
-    itemsPointer: /items
-    fields:
-      identity: /instance_id
-      region: /region
-      networkPath: /network_path
-      acceleratorDomain: /accelerator_domain
-      nextCursor: /next_cursor   # cursor mode only
-  missingNodes: error
+provider:
+  name: http
+  params:
+    request:
+      url: https://topology.example.invalid/v1/nodes
+      method: GET              # only GET in the initial implementation
+      headers:
+        Accept: application/json
+      query:
+        status: active
+    auth:
+      type: oauth2
+      oauth2:
+        tokenUrl: https://identity.example.invalid/oauth/token
+        scopes:
+          - api.read
+    pagination:
+      mode: cursor
+      sizeParam: limit
+      cursorParam: cursor
+      maxPages: 1000
+    parsing:
+      type: mapping            # or "default"
+      itemsPointer: /items
+      fields:
+        identity: /instance_id
+        region: /region
+        networkPath: /network_path
+        acceleratorDomain: /accelerator_domain
+        nextCursor: /next_cursor   # cursor mode only
+    missingNodes: error
 ```
 
 Page mode adds `pageParam`, `initialPage` and a completion policy; offset mode
