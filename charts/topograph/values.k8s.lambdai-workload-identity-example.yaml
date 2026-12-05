@@ -18,7 +18,7 @@ provider:
   params:
     url: https://cloud.lambda.ai
   creds:
-    # workspaceId is an identifier, not a secret. The Node Observer forwards it
+    # workspaceId is an identifier, not a secret. The API server loads it
     # as a provider credential; workload identity supplies only the API token.
     workspaceId: "<WORKSPACE_ID>"
 

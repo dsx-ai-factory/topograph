@@ -196,14 +196,17 @@ When calling the GCP API, the project ID is provided to specify the scope of the
 By default, when using ADC, the project ID is fetched from the service account key.
 When running on a GCP compute node, the project ID is extracted from the node metadata.
 
-You can override the project ID by setting `project_id` provider parameter in the topology request payload:
-```
+You can override the project ID by setting the `project_id` provider parameter, either in `provider.params` of the server config or in the topology request payload. A request that names a provider must also name the engine and does not inherit server config:
+```json
 {
   "provider": {
     "name": "gcp",
     "params": {
       "project_id": "your-project-id"
     }
+  },
+  "engine": {
+    "name": "slurm"
   }
 }
 ```
