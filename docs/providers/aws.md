@@ -6,6 +6,8 @@ These IDs describe a path through the three-tier network, from the leaf up to th
 physical switches that share similar characteristics and connectivity patterns. Additionally, a record might include a
 `CapacityBlockId`, which corresponds to the node’s NVLink domain.
 
+Requests are batched by `InstanceIds` using `min(pageSize, 100)` IDs per call (default `100`, matching EC2's `InstanceIds` cap), so Topograph only queries the requested instances rather than scanning the entire region.
+
 Access to this API requires the following IAM permission:
 
 ```json
@@ -28,7 +30,7 @@ AWS credentials consist of:
 * `secretAccessKey`
 * (Optional) `token`
 
-Credentials in an API request take precedence over credentials loaded from `credentialsPath`. Both take precedence over the AWS SDK default credential chain.
+A request supplying provider or engine information must supply both sections and uses only its own explicit credentials; it does not inherit credentials loaded from `credentialsPath`. Only requests with both sections empty or omitted use the configured provider, parameters, credentials, and engine together. When the selected configuration has no explicit credentials, the AWS SDK default credential chain applies.
 
 You can provide explicit credentials in two ways:
 
@@ -49,24 +51,30 @@ http:
   port: 49021
   ssl: false
 
-provider: aws
-engine: slurm
+provider:
+  name: aws
+engine:
+  name: slurm
 
 credentialsPath: /path/to/credentials.yaml
 ```
 
 ### Credentials via API Request Payload
 
-Pass credentials directly in the topology request payload:
+Pass credentials directly in the topology request payload. The request must also name the provider and engine:
 
 ```json
 {
   "provider": {
+    "name": "aws",
     "creds": {
       "accessKeyId": "<ACCESS_KEY_ID>",
       "secretAccessKey": "<SECRET_ACCESS_KEY>",
       "token": "<OPTIONAL_TOKEN>"
     }
+  },
+  "engine": {
+    "name": "slurm"
   }
 }
 ```

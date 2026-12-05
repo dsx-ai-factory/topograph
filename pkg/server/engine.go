@@ -98,7 +98,7 @@ func processTopologyRequest(tr *topology.Request) ([]byte, *httperr.Error) {
 	}
 
 	prv, err := prvLoader(ctx, providers.Config{
-		Creds:  checkCredentials(tr.Provider.Creds, srv.cfg.Credentials),
+		Creds:  tr.Provider.Creds,
 		Params: tr.Provider.Params,
 	})
 	if err != nil {
@@ -117,13 +117,6 @@ func processTopologyRequest(tr *topology.Request) ([]byte, *httperr.Error) {
 	}
 
 	return eng.GenerateOutput(ctx, graph, tr.Engine.Params)
-}
-
-func checkCredentials(payloadCreds, cfgCreds map[string]any) map[string]any {
-	if len(payloadCreds) != 0 {
-		return payloadCreds
-	}
-	return cfgCreds
 }
 
 func resolveComputeInstances(ctx context.Context, eng engines.Engine, prv providers.Provider, requested []topology.ComputeInstances) ([]topology.ComputeInstances, *httperr.Error) {

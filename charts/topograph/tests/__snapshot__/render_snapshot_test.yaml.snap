@@ -8,6 +8,9 @@ renders default values.yaml:
         kubectl --namespace topograph port-forward $POD_NAME 8080:$CONTAINER_PORT
 
         NOTE: node-data-broker applies node annotations once when each broker pod starts.
+
+      Topology configuration: provider and engine settings are loaded by the API server.
+      The Node Observer sends empty topology requests to use that configuration.
   2: |
     apiVersion: v1
     data:
@@ -15,6 +18,10 @@ renders default values.yaml:
         http:
           port: 49021
           ssl: false
+        provider:
+          name: test
+        engine:
+          name: k8s
         requestAggregationDelay: 15s
     kind: ConfigMap
     metadata:
@@ -47,7 +54,7 @@ renders default values.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 783f0643aeb7b18608d2eeb5fae26a211f3bddcc6e5c564da5c1f9f5fb03cf74
+            checksum/config: 2df655e2b885959a28470c5a67cf0c513d724a37fb718701ebe31d93f7a7cbb0
           labels:
             app.kubernetes.io/component: api-server
             app.kubernetes.io/instance: chart-ci
@@ -268,8 +275,6 @@ renders default values.yaml:
         healthzPort: 8080
         provider:
           name: test
-        engine:
-          name: k8s
         apiServer:
           namespace: topograph
           containerName: topograph
@@ -310,7 +315,7 @@ renders default values.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: e152b74c2332fa6348fa942c97cc4c7df8f6f83a08db935815e03564570f56c5
+            checksum/config: f5cefbd4c4e8a3e3f394cbc5b9b9906b0afe1147a19bbde27cfeadaa3e47c149
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -596,6 +601,9 @@ renders values.k8s.gateway-api-example.yaml:
               it and (if needed) published its listener address in DNS.
 
         NOTE: node-data-broker applies node annotations once when each broker pod starts.
+
+      Topology configuration: provider and engine settings are loaded by the API server.
+      The Node Observer sends empty topology requests to use that configuration.
   2: |
     apiVersion: v1
     data:
@@ -603,6 +611,10 @@ renders values.k8s.gateway-api-example.yaml:
         http:
           port: 49021
           ssl: false
+        provider:
+          name: test
+        engine:
+          name: k8s
         requestAggregationDelay: 15s
     kind: ConfigMap
     metadata:
@@ -635,7 +647,7 @@ renders values.k8s.gateway-api-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 783f0643aeb7b18608d2eeb5fae26a211f3bddcc6e5c564da5c1f9f5fb03cf74
+            checksum/config: 2df655e2b885959a28470c5a67cf0c513d724a37fb718701ebe31d93f7a7cbb0
           labels:
             app.kubernetes.io/component: api-server
             app.kubernetes.io/instance: chart-ci
@@ -878,8 +890,6 @@ renders values.k8s.gateway-api-example.yaml:
         healthzPort: 8080
         provider:
           name: test
-        engine:
-          name: k8s
         apiServer:
           namespace: topograph
           containerName: topograph
@@ -920,7 +930,7 @@ renders values.k8s.gateway-api-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: e152b74c2332fa6348fa942c97cc4c7df8f6f83a08db935815e03564570f56c5
+            checksum/config: f5cefbd4c4e8a3e3f394cbc5b9b9906b0afe1147a19bbde27cfeadaa3e47c149
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -1206,6 +1216,9 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         kubectl --namespace topograph port-forward $POD_NAME 8080:$CONTAINER_PORT
 
         NOTE: node-data-broker applies node annotations once when each broker pod starts.
+
+      Topology configuration: provider and engine settings are loaded by the API server.
+      The Node Observer sends empty topology requests to use that configuration.
   2: |
     apiVersion: v1
     data:
@@ -1213,6 +1226,14 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         http:
           port: 49021
           ssl: false
+        provider:
+          name: gcp
+          params:
+            workloadIdentityFederation:
+              audience: //iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/my-pool/providers/my-workload-provider
+              credentialsConfigmap: gcp-credentials-config
+        engine:
+          name: k8s
         requestAggregationDelay: 15s
     kind: ConfigMap
     metadata:
@@ -1245,7 +1266,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 783f0643aeb7b18608d2eeb5fae26a211f3bddcc6e5c564da5c1f9f5fb03cf74
+            checksum/config: 12cc5e5dbd1a76477b913e3f0191114d18ee8f3bb48b47cb64b5882f29c2bab5
           labels:
             app.kubernetes.io/component: api-server
             app.kubernetes.io/instance: chart-ci
@@ -1494,8 +1515,6 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
             workloadIdentityFederation:
               audience: //iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/my-pool/providers/my-workload-provider
               credentialsConfigmap: gcp-credentials-config
-        engine:
-          name: k8s
         apiServer:
           namespace: topograph
           containerName: topograph
@@ -1537,7 +1556,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: d11bceb712108debbcccc12c33a9953061487007ebe4219a0387fda68b3c6ab0
+            checksum/config: 1843ddf363e759735d952b11691803fc901af5fe50e27ff03b4341d62deeba3d
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -1830,6 +1849,9 @@ renders values.k8s.gcp-service-account-example.yaml:
         kubectl --namespace topograph port-forward $POD_NAME 8080:$CONTAINER_PORT
 
         NOTE: node-data-broker applies node annotations once when each broker pod starts.
+
+      Topology configuration: provider and engine settings are loaded by the API server.
+      The Node Observer sends empty topology requests to use that configuration.
   2: |
     apiVersion: v1
     data:
@@ -1837,6 +1859,12 @@ renders values.k8s.gcp-service-account-example.yaml:
         http:
           port: 49021
           ssl: false
+        provider:
+          name: gcp
+          params:
+            serviceAccountKeysSecret: gcp-service-account-keys-secret
+        engine:
+          name: k8s
         requestAggregationDelay: 15s
     kind: ConfigMap
     metadata:
@@ -1869,7 +1897,7 @@ renders values.k8s.gcp-service-account-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 783f0643aeb7b18608d2eeb5fae26a211f3bddcc6e5c564da5c1f9f5fb03cf74
+            checksum/config: 82cca5073d78a2e84b7f060e68c8b57b08cfcf0130a57ef42cd776f10a630ee7
           labels:
             app.kubernetes.io/component: api-server
             app.kubernetes.io/instance: chart-ci
@@ -2104,8 +2132,6 @@ renders values.k8s.gcp-service-account-example.yaml:
           name: gcp
           params:
             serviceAccountKeysSecret: gcp-service-account-keys-secret
-        engine:
-          name: k8s
         apiServer:
           namespace: topograph
           containerName: topograph
@@ -2147,7 +2173,7 @@ renders values.k8s.gcp-service-account-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 6e8bb23a8ac278333df787a778c1b885905454ebb0742213aebea30e097aa1fe
+            checksum/config: a43ce67896454211bd3c0b936f6fc39611eef21a423a5a5a99cf79a5aef752fc
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -2443,6 +2469,9 @@ renders values.k8s.ib-example.yaml:
 
         NOTE: InfiniBand fabric discovery uses ibnetdiscover; accelerator-domain
               discovery source is kubernetes-label.
+
+      Topology configuration: provider and engine settings are loaded by the API server.
+      The Node Observer sends empty topology requests to use that configuration.
   2: |
     apiVersion: v1
     data:
@@ -2450,6 +2479,15 @@ renders values.k8s.ib-example.yaml:
         http:
           port: 49021
           ssl: false
+        provider:
+          name: infiniband-k8s
+          params:
+            accelerator:
+              kubernetesLabel:
+                key: nvidia.com/gpu.clique
+              source: kubernetes-label
+        engine:
+          name: k8s
         requestAggregationDelay: 15s
     kind: ConfigMap
     metadata:
@@ -2482,7 +2520,7 @@ renders values.k8s.ib-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 783f0643aeb7b18608d2eeb5fae26a211f3bddcc6e5c564da5c1f9f5fb03cf74
+            checksum/config: b5926813b6685561dd5eeb14aaef45138352dd69ba9c20d6d0ae8e29265f9e4f
           labels:
             app.kubernetes.io/component: api-server
             app.kubernetes.io/instance: chart-ci
@@ -2722,8 +2760,6 @@ renders values.k8s.ib-example.yaml:
               kubernetesLabel:
                 key: nvidia.com/gpu.clique
               source: kubernetes-label
-        engine:
-          name: k8s
         apiServer:
           namespace: topograph
           containerName: topograph
@@ -2765,7 +2801,7 @@ renders values.k8s.ib-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: aeaa87c42ebcc74664ae78538c71e6f1215a90f3405713f1861cbadf9cc295e2
+            checksum/config: 93ab8aa037ff3570028040766dd9ab067dab894b9b2a073216d17a7ff617523d
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -3076,6 +3112,9 @@ renders values.slinky.block-example.yaml:
         kubectl --namespace topograph port-forward $POD_NAME 8080:$CONTAINER_PORT
 
         NOTE: node-data-broker applies node annotations once when each broker pod starts.
+
+      Topology configuration: provider and engine settings are loaded by the API server.
+      The Node Observer sends empty topology requests to use that configuration.
   2: |
     apiVersion: v1
     data:
@@ -3083,6 +3122,26 @@ renders values.slinky.block-example.yaml:
         http:
           port: 49021
           ssl: false
+        provider:
+          name: aws
+          params:
+            nodeSelector:
+              slurmCluster: my-cluster
+        engine:
+          name: slinky
+          params:
+            blockSizes:
+            - 4
+            namespace: slurm
+            nodeSelector:
+              slurmCluster: my-cluster
+            plugin: topology/block
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/component: compute
+            topologyConfigPath: topology.conf
+            topologyConfigmapName: slurm-config
+            useDynamicNodes: false
         requestAggregationDelay: 15s
     kind: ConfigMap
     metadata:
@@ -3115,7 +3174,7 @@ renders values.slinky.block-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 783f0643aeb7b18608d2eeb5fae26a211f3bddcc6e5c564da5c1f9f5fb03cf74
+            checksum/config: d3f1b18467e112689898f0bb1470d77b9c62e7a3f0254355c628381c3d87fab7
           labels:
             app.kubernetes.io/component: api-server
             app.kubernetes.io/instance: chart-ci
@@ -3346,21 +3405,6 @@ renders values.slinky.block-example.yaml:
           params:
             nodeSelector:
               slurmCluster: my-cluster
-        engine:
-          name: slinky
-          params:
-            blockSizes:
-            - 4
-            namespace: slurm
-            nodeSelector:
-              slurmCluster: my-cluster
-            plugin: topology/block
-            podSelector:
-              matchLabels:
-                app.kubernetes.io/component: compute
-            topologyConfigPath: topology.conf
-            topologyConfigmapName: slurm-config
-            useDynamicNodes: false
         apiServer:
           namespace: topograph
           containerName: topograph
@@ -3403,7 +3447,7 @@ renders values.slinky.block-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 3e4f9bcbe6ad90ec68ecc01083041bf6ac4f30846c368ea5f384bcd43d2d6f17
+            checksum/config: 8c4a7f5fa9ec9a9e786e7570b593eebad051baa58006f1e10e4c2c533f8a460f
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -3703,6 +3747,9 @@ renders values.slinky.partition-example.yaml:
         kubectl --namespace topograph port-forward $POD_NAME 8080:$CONTAINER_PORT
 
         NOTE: node-data-broker applies node annotations once when each broker pod starts.
+
+      Topology configuration: provider and engine settings are loaded by the API server.
+      The Node Observer sends empty topology requests to use that configuration.
   2: |
     apiVersion: v1
     data:
@@ -3710,6 +3757,43 @@ renders values.slinky.partition-example.yaml:
         http:
           port: 49021
           ssl: false
+        provider:
+          name: aws
+        engine:
+          name: slinky
+          params:
+            configUpdateMode: skeleton-only
+            namespace: slurm
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/component: compute
+            topologies:
+              topo-default:
+                clusterDefault: true
+                plugin: topology/flat
+              topo1:
+                blockSizes:
+                - 2
+                - 4
+                plugin: topology/block
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: compute
+                    slurm.partition: topo1
+              topo2:
+                blockSizes:
+                - 8
+                - 16
+                plugin: topology/block
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: compute
+                    slurm.partition: topo2
+              topo3:
+                plugin: topology/tree
+            topologyConfigPath: topology.conf
+            topologyConfigmapName: slurm-config
+            useDynamicNodes: true
         requestAggregationDelay: 15s
     kind: ConfigMap
     metadata:
@@ -3742,7 +3826,7 @@ renders values.slinky.partition-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 783f0643aeb7b18608d2eeb5fae26a211f3bddcc6e5c564da5c1f9f5fb03cf74
+            checksum/config: e84fe625ad97705aa89f6f413f1d5a2c083a9925d6aee526fd7f9431c89010eb
           labels:
             app.kubernetes.io/component: api-server
             app.kubernetes.io/instance: chart-ci
@@ -3967,41 +4051,6 @@ renders values.slinky.partition-example.yaml:
         healthzPort: 8080
         provider:
           name: aws
-        engine:
-          name: slinky
-          params:
-            configUpdateMode: skeleton-only
-            namespace: slurm
-            podSelector:
-              matchLabels:
-                app.kubernetes.io/component: compute
-            topologies:
-              topo-default:
-                clusterDefault: true
-                plugin: topology/flat
-              topo1:
-                blockSizes:
-                - 2
-                - 4
-                plugin: topology/block
-                podSelector:
-                  matchLabels:
-                    app.kubernetes.io/component: compute
-                    slurm.partition: topo1
-              topo2:
-                blockSizes:
-                - 8
-                - 16
-                plugin: topology/block
-                podSelector:
-                  matchLabels:
-                    app.kubernetes.io/component: compute
-                    slurm.partition: topo2
-              topo3:
-                plugin: topology/tree
-            topologyConfigPath: topology.conf
-            topologyConfigmapName: slurm-config
-            useDynamicNodes: true
         apiServer:
           namespace: topograph
           containerName: topograph
@@ -4044,7 +4093,7 @@ renders values.slinky.partition-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 7f569e5c97079411366edafa3ea22ebdd74bb0def270732cc77af61439e7037b
+            checksum/config: 52cf87144497120d261d0a4b52feb6c78f5e58b3e3bd900bdc52729d2912df45
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -4345,6 +4394,9 @@ renders values.slinky.tree-example.yaml:
         kubectl --namespace topograph port-forward $POD_NAME 8080:$CONTAINER_PORT
 
         NOTE: node-data-broker applies node annotations once when each broker pod starts.
+
+      Topology configuration: provider and engine settings are loaded by the API server.
+      The Node Observer sends empty topology requests to use that configuration.
   2: |
     apiVersion: v1
     data:
@@ -4352,6 +4404,18 @@ renders values.slinky.tree-example.yaml:
         http:
           port: 49021
           ssl: false
+        provider:
+          name: aws
+        engine:
+          name: slinky
+          params:
+            namespace: slurm
+            plugin: topology/tree
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/component: compute
+            topologyConfigPath: topology.conf
+            topologyConfigmapName: slurm-config
         requestAggregationDelay: 15s
     kind: ConfigMap
     metadata:
@@ -4384,7 +4448,7 @@ renders values.slinky.tree-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 783f0643aeb7b18608d2eeb5fae26a211f3bddcc6e5c564da5c1f9f5fb03cf74
+            checksum/config: 5296b9722184f2e0b257055a767cd5212ca6b267900a89df659d65abf3e1ca1e
           labels:
             app.kubernetes.io/component: api-server
             app.kubernetes.io/instance: chart-ci
@@ -4609,16 +4673,6 @@ renders values.slinky.tree-example.yaml:
         healthzPort: 8080
         provider:
           name: aws
-        engine:
-          name: slinky
-          params:
-            namespace: slurm
-            plugin: topology/tree
-            podSelector:
-              matchLabels:
-                app.kubernetes.io/component: compute
-            topologyConfigPath: topology.conf
-            topologyConfigmapName: slurm-config
         apiServer:
           namespace: topograph
           containerName: topograph
@@ -4661,7 +4715,7 @@ renders values.slinky.tree-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 39873cd9b3c7e05569ebd56414b31dec86c22e929b096b276f89c4ef851ee2b3
+            checksum/config: 52cf87144497120d261d0a4b52feb6c78f5e58b3e3bd900bdc52729d2912df45
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm

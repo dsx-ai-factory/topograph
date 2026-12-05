@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/internal/k8s"
+	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
 func TestNodeMetadataConfig(t *testing.T) {
@@ -310,6 +311,58 @@ func TestValidate(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
+		})
+	}
+}
+
+func TestProviderEngineConfig(t *testing.T) {
+	const base = "http:\n  port: 49021\nrequestAggregationDelay: 15s\n"
+	for _, tc := range []struct {
+		name, section, wantError string
+		provider                 topology.Provider
+		engine                   topology.Engine
+	}{
+		{name: "omitted"},
+		{
+			name:     "nested",
+			section:  "provider:\n  name: test\n  params:\n    trimTiers: 1\nengine:\n  name: slurm\n  params:\n    plugin: topology/tree\n",
+			provider: topology.Provider{Name: "test", Params: map[string]any{"trimTiers": 1}},
+			engine:   topology.Engine{Name: "slurm", Params: map[string]any{"plugin": "topology/tree"}},
+		},
+		{
+			name:     "nested name only",
+			section:  "provider:\n  name: test\nengine:\n  name: slurm\n",
+			provider: topology.Provider{Name: "test"},
+			engine:   topology.Engine{Name: "slurm"},
+		},
+		{
+			name:     "nested params without name",
+			section:  "provider:\n  params:\n    a: b\n",
+			provider: topology.Provider{Params: map[string]any{"a": "b"}},
+		},
+		{name: "inline provider creds", section: "provider:\n  name: test\n  creds:\n    key: v\n", wantError: "use credentialsPath"},
+		{name: "unsupported provider", section: "provider:\n  name: nope\n", wantError: "unsupported provider nope"},
+		{name: "unsupported engine", section: "engine:\n  name: nope\n", wantError: "unsupported engine nope"},
+		{name: "invalid params type", section: "provider:\n  name: test\n  params: [a]\n", wantError: "cannot unmarshal"},
+		{name: "scalar provider", section: "provider: test\n", wantError: "cannot unmarshal"},
+		{name: "scalar engine", section: "engine: slurm\n", wantError: "cannot unmarshal"},
+		{name: "sequence provider", section: "provider: [a]\n", wantError: "cannot unmarshal"},
+		{name: "legacy providerParams", section: "provider:\n  name: test\nproviderParams:\n  a: b\n", wantError: "field providerParams not found"},
+		{name: "legacy engineParams", section: "engine:\n  name: slurm\nengineParams:\n  a: b\n", wantError: "field engineParams not found"},
+		{name: "unknown provider key", section: "provider:\n  name: test\n  param:\n    a: b\n", wantError: "field param not found"},
+		{name: "engine creds", section: "engine:\n  name: slurm\n  creds:\n    a: b\n", wantError: "field creds not found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(base+tc.section), 0600))
+			cfg, err := NewFromFile(path)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.provider, cfg.Provider)
+			require.Equal(t, tc.engine, cfg.Engine)
 		})
 	}
 }
