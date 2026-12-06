@@ -33,7 +33,7 @@ RUN if [ -n "${GIT_REF}" ] && [ "${GIT_REF}" != unknown ]; then \
       unset GIT_REF; make build-${TARGETOS}-${TARGETARCH}; \
     fi
 
-FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
+FROM ubuntu:25.10@sha256:7cc5e35f6567ee8c66d2abb4aab0fd866669e6207c237c3a8f0947a5c7f17092
 
 # wget serves the helm test probes. Ubuntu splits the InfiniBand utilities out
 # of rdma-core.
