@@ -130,31 +130,6 @@ jobs:
               .replace(/\r\n/g, '\n')
               .replace(/<!--[\s\S]*?-->/g, '');
 
-            // A section runs from its "## " heading to the next one; a "###"
-            // line, or a "##" line with no name, is text inside it. Headings
-            // compare case-insensitively and may come in any order; a section
-            // with another name is ignored, a repeated heading adds to the
-            // same section, and text before the first heading belongs to
-            // none.
-            // The heading name is cut with slice and trim rather than a
-            // capturing pattern: quantifiers that can share a run of spaces
-            // make a crafted line take minutes to reject, and anyone can
-            // start this job.
-            const sections = new Map();
-            let current = null;
-            for (const line of body.split('\n')) {
-              const name = /^##[ \t]/.test(line) ? line.slice(2).trim() : '';
-              if (name) {
-                current = name.toLowerCase();
-              } else if (current !== null) {
-                sections.set(current, `${sections.get(current) ?? ''}${line}\n`);
-              }
-            }
-            // `text` keeps each line's indentation, which decides whether
-            // GitHub renders a line as a task list item.
-            const text = (name) => sections.get(name) ?? '';
-            const section = (name) => text(name).trim();
-
             const issueLink =
               /^(fixes|related):\s*(#\d+|dsx-ai-factory\/topograph#\d+|https:\/\/github\.com\/dsx-ai-factory\/topograph\/issues\/\d+)\b/im;
             // The list item whose marker starts at index `i` of `line`, at
@@ -246,8 +221,12 @@ jobs:
               return rule;
             }
 
-            // The text of every ticked task list item in `text`, as GitHub
-            // renders them. At the top level a marker may be indented up to
+            // A scanner that takes the lines of a section in order and finds
+            // every ticked task list item, as GitHub renders them. `feed` takes
+            // the next line and returns the text of each ticked item that line
+            // starts. `inTopLevelFence` says whether a fence outside every
+            // list item is open, in which case a line at column 0 is code.
+            // At the top level a marker may be indented up to
             // three columns; more makes a code block or paragraph text. Under
             // an open item it may sit up to three columns past where that
             // item's text starts, so a nested box counts at any depth
@@ -271,8 +250,7 @@ jobs:
             // indented less than that item's text ends the item and the fence.
             // Lines are scanned character by character, not with a pattern,
             // so a crafted body has nothing to backtrack over.
-            function tickedItems(text) {
-              const found = [];
+            function blockScanner() {
               // The column where each open item's text starts, outermost first.
               const open = [];
               // The open fence: its character, its length, and the column where
@@ -280,7 +258,8 @@ jobs:
               let fence = null;
               // Whether the line before was paragraph text.
               let paragraph = false;
-              for (const line of text.split('\n')) {
+              function feed(line) {
+                const found = [];
                 let i = 0;
                 let column = 0;
                 while (i < line.length && (line[i] === ' ' || line[i] === '\t')) {
@@ -289,7 +268,7 @@ jobs:
                 }
                 if (i === line.length) {
                   paragraph = false;
-                  continue;
+                  return found;
                 }
                 if (fence !== null && column >= fence.container) {
                   const run = fenceRun(line, i);
@@ -302,7 +281,7 @@ jobs:
                   ) {
                     fence = null;
                   }
-                  continue;
+                  return found;
                 }
                 fence = null;
                 // The deepest open item this line could belong to. Each open
@@ -366,21 +345,60 @@ jobs:
                   // continue a paragraph starts indented code.
                   paragraph = paragraph || column - container < 4;
                 }
+                return found;
               }
-              return found;
+              return { feed, inTopLevelFence: () => fence !== null && fence.container === 0 };
             }
+
+            // A section runs from its "## " heading to the next one; a "###"
+            // line, or a "##" line with no name, is text inside it. Headings
+            // compare case-insensitively and may come in any order; a section
+            // with another name is ignored, a repeated heading adds to the
+            // same section, and text before the first heading belongs to
+            // none. A "## " line inside a fenced code block is code, not a
+            // heading. Only a fence outside every list item can hold one,
+            // because a line at column 0 ends a fence that a list item holds,
+            // so the description is scanned once, in order, and a "## " line
+            // is a heading unless the scanner has such a fence open. Each
+            // heading starts a new scanner, because a heading also ends every
+            // list item before it; a fence left open runs to the end of the
+            // description.
+            // The heading name is cut with slice and trim rather than a
+            // capturing pattern: quantifiers that can share a run of spaces
+            // make a crafted line take minutes to reject, and anyone can
+            // start this job.
+            const sections = new Map();
+            let current = null;
+            let scanner = blockScanner();
+            for (const line of body.split('\n')) {
+              const name = /^##[ \t]/.test(line) && !scanner.inTopLevelFence() ? line.slice(2).trim() : '';
+              if (name) {
+                current = name.toLowerCase();
+                if (!sections.has(current)) sections.set(current, { text: '', ticked: [] });
+                scanner = blockScanner();
+              } else {
+                const ticked = scanner.feed(line);
+                if (current !== null) {
+                  const part = sections.get(current);
+                  part.text += `${line}\n`;
+                  part.ticked.push(...ticked);
+                }
+              }
+            }
+            const section = (name) => (sections.get(name)?.text ?? '').trim();
+            const ticked = (name) => sections.get(name)?.ticked ?? [];
 
             const failures = [];
             if (!section('summary')) {
               failures.push('Summary is empty or missing.');
             }
-            const trivialFix = tickedItems(text('linked issue')).some((item) => item.startsWith('Trivial fix'));
+            const trivialFix = ticked('linked issue').some((item) => item.startsWith('Trivial fix'));
             if (!issueLink.test(section('linked issue')) && !trivialFix) {
               failures.push(
                 'Linked issue: add "Fixes: #N" or "Related: #N", or tick "Trivial fix" when CONTRIBUTING.md exempts the change.',
               );
             }
-            if (tickedItems(text('type of change')).length === 0) {
+            if (ticked('type of change').length === 0) {
               failures.push('Type of change: tick at least one box.');
             }
             if (!section('testing')) {
