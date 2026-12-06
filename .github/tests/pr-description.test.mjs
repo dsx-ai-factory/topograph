@@ -393,7 +393,6 @@ const FENCE_REJECTED = [
   '```\n~~~\n- [x] Build or CI\n```\n',
   '```\n```x\n- [x] Build or CI\n```\n',
   '```\n    ```\n- [x] Build or CI\n```\n',
-  '```\n- [x] Build or CI\n',
   '   ```\n- [x] Build or CI\n```\n',
   '- ```\n  - [x] Build or CI\n  ```\n',
   '- Code\n  - CI\n```\nx\n```\n    - [x] Build or CI\n',
@@ -435,11 +434,21 @@ test('type of change ignores a ticked box inside fenced code', async (t) => {
       assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
     });
   }
+  // A fence left open runs to the end of the description, so the headings
+  // after it are code as well and Testing is missing too, as GitHub rendered
+  // the whole description on 2026-12-06.
+  await t.test('rejects a fence left open, and every section after it', async () => {
+    const log = await check(edit(complete, list, '```\n- [x] Build or CI\n'));
+    assert.deepEqual(log.error, [TYPE_OF_CHANGE, TESTING]);
+  });
 });
 
 test('trivial fix ignores a ticked box inside fenced code', async (t) => {
   const trivial = fixture('trivial-fix.md');
-  for (const lines of ['- Exemption\n    ~~~text\n    - [x] Trivial fix\n    ~~~', '```\n- [x] Trivial fix\n```']) {
+  // The rest of the fixture's line follows the replaced text. A closing fence
+  // takes nothing after it, so the backtick fence ends with a line break and
+  // closes before that text; without it the fence would stay open to the end.
+  for (const lines of ['- Exemption\n    ~~~text\n    - [x] Trivial fix\n    ~~~', '```\n- [x] Trivial fix\n```\n']) {
     await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
       const log = await check(edit(trivial, '- [x] Trivial fix', lines));
       assert.deepEqual(log.error, [LINKED_ISSUE]);
@@ -575,6 +584,50 @@ test('sections are read by heading', async (t) => {
       '### Why\n',
     );
     assert.deepEqual(await check(body), PASS_LOG);
+  });
+});
+
+// A "## " line inside a fenced code block is code, not a heading, so it
+// neither starts a section nor fills one. A fence that a list item holds ends
+// at the first line indented less than the item's text, so a heading at
+// column 0 after it is a heading. A fence left open at the top level runs to
+// the end of the description. Each expectation is what GitHub's renderer did
+// with the whole description (POST /markdown, mode gfm, on 2026-12-06).
+test('a heading inside fenced code is not a heading', async (t) => {
+  const complete = fixture('complete.md');
+  const summary = 'reviewer can read the change without opening the diff first.\n';
+  const example = (body, lines) => edit(body, summary, `${summary}\n${lines}`);
+
+  const hidden = [
+    '```markdown\n## Type of change\n- [ ] Bug fix\n```\n',
+    '~~~\n## Type of change\n- [ ] Bug fix\n~~~\n',
+    '   ```\n## Type of change\n- [ ] Bug fix\n   ```\n',
+    '````\n```\n## Type of change\n- [ ] Bug fix\n````\n',
+  ];
+  for (const lines of hidden) {
+    await t.test(`an example section leaves the real one alone: ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(example(complete, lines)), PASS_LOG);
+    });
+  }
+
+  await t.test('an example section does not fill a missing one', async () => {
+    const noTesting = edit(complete, "`node --test '.github/tests/**/*.test.mjs'` passes.\n", '');
+    let log = await check(example(noTesting, '```markdown\n## Testing\nRan the tests.\n```\n'));
+    assert.deepEqual(log.error, [TESTING]);
+    const noIssue = edit(complete, 'Fixes: #612 <!-- #123 if this PR closes the issue -->\n', '');
+    log = await check(example(noIssue, '```\n## Linked issue\nFixes: #612\n```\n'));
+    assert.deepEqual(log.error, [LINKED_ISSUE]);
+  });
+
+  for (const lines of ['- Example:\n  ```\n  - [ ] Bug fix\n', '- Example:\n\n   ```\n', '    ```\n']) {
+    await t.test(`a fence a list item holds, or indented code, ends at a heading: ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(example(complete, lines)), PASS_LOG);
+    });
+  }
+
+  await t.test('a fence left open hides every heading after it', async () => {
+    const log = await check(example(complete, '```\n'));
+    assert.deepEqual(log.error, [LINKED_ISSUE, TYPE_OF_CHANGE, TESTING]);
   });
 });
 
