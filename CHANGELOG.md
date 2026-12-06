@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - AWS topology provider batches `DescribeInstanceTopology` requests by `InstanceIds` in chunks of up to `min(pageSize, 100)` instead of dropping `InstanceIds` and scanning the entire region when more than 100 instances are requested. See [#711](https://github.com/dsx-ai-factory/topograph/issues/711).
 - `make image-build` and `make docker-buildx` pass `GIT_REF` to the Dockerfile as a build argument, so the binaries in the image report the version resolved on the host. Before, `GIT_REF=...` changed only the image tag, and builds from a git worktree stamped no usable version. See [#606](https://github.com/dsx-ai-factory/topograph/issues/606).
+- `conflict-check.yaml` checks only open, non-draft pull requests that target `main`. Before, a pull request that targets another branch was checked against that branch but told to update from `main`. A pull request whose mergeability GitHub has not computed yet is read again after 5 seconds and after 10 more; if it is still unknown, the run leaves it unchanged. A pull request that kept `needs-rebase` without the comment, because posting it failed, gets the comment from the next run that still finds it conflicting.
 
 ## [v1.2.0] - 2026-11-23
 
