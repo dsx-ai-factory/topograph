@@ -252,7 +252,9 @@ func TestConfiguredRefreshMetrics(t *testing.T) {
 	backOff = time.Millisecond
 
 	ctx := context.Background()
-	client := fake.NewSimpleClientset(&corev1.Node{Name: "worker-a", Labels: map[string]string{"rack": "r1"}})
+	client := fake.NewSimpleClientset(&corev1.Node{
+		ObjectMeta: metav1.ObjectMeta{Name: "worker-a", Labels: map[string]string{"rack": "r1"}},
+	})
 	prv, err := nodelabels.New(client, map[string]any{"topologyLabels": []string{"rack"}})
 	require.NoError(t, err)
 	registry.Providers["test-refresh"] = func(context.Context, providers.Config) (providers.Provider, *httperr.Error) {
