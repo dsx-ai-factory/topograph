@@ -366,9 +366,10 @@ auto-populates the body with eight sections: Summary, Linked issue, Type of chan
 Area, Testing, Documentation impact, Risk, and Checklist. The guidance in each section
 is an HTML comment, which does not render: left as they are, Summary, Testing,
 Documentation impact and Risk read as empty, and the other sections show only
-`Fixes:`, `Related:` and unticked boxes. Write each section below its comment, put the
-issue number after `Fixes:` or `Related:` under Linked issue (or tick its trivial-fix
-box), and tick the boxes that apply; do not delete or replace the template wholesale.
+`Fixes`, `Related:` and unticked boxes. Write each section below its comment.
+Under Linked issue, use `Fixes #123` or `Closes #123` to close the issue, use
+`Related: #123` for partial work, or tick the trivial-fix box if no issue is needed.
+Keep the template structure and tick the boxes that apply.
 
 - [ ] `make qualify` passes (runs fmt, vet, lint, test)
 - [ ] `make chart-test` passes when `charts/topograph/` changed
