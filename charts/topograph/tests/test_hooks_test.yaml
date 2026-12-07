@@ -41,6 +41,12 @@ tests:
           path: metadata.annotations["helm.sh/hook"]
           value: test
 
+  - it: retains both probe pods for logs until the next test run
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation
+
   - it: disables service account token automount on both probe pods
     asserts:
       - equal:
