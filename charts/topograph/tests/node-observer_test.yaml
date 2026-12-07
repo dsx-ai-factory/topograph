@@ -20,6 +20,41 @@ release:
   name: chart-ci
   namespace: topograph
 tests:
+  - it: omits all observer resources when disabled
+    templates:
+      - templates/nodeObserver/deployment.yaml
+      - templates/nodeObserver/configmap.yml
+      - templates/nodeObserver/serviceaccount.yaml
+      - templates/nodeObserver/rbac.yaml
+    set:
+      nodeObserver.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: retains the API and its probe hooks when the observer and broker are disabled
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+      - templates/tests/test-healthz.yaml
+      - templates/tests/test-metrics.yaml
+    set:
+      nodeObserver.enabled: false
+      nodeDataBroker.enabled: false
+    asserts:
+      - isKind:
+          of: Deployment
+        template: templates/deployment.yaml
+      - isKind:
+          of: Service
+        template: templates/service.yaml
+      - isKind:
+          of: Pod
+        template: templates/tests/test-healthz.yaml
+      - isKind:
+          of: Pod
+        template: templates/tests/test-metrics.yaml
+
   - it: derives its name from the root fullname override
     templates:
       - templates/nodeObserver/deployment.yaml

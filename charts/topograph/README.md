@@ -133,7 +133,24 @@ The main chart directly manages all three runtime workloads:
 - **`node-data-broker`** — DaemonSet that collects per-node attributes (NVLink clique IDs, etc.) as node annotations for the Kubernetes engine
 - **`node-observer`** — watches configured node/pod changes and Topograph API readiness, waits for desired node-data-broker replicas when the broker is enabled, then triggers topology regeneration
 
-The component templates live under `templates/nodeDataBroker` and `templates/nodeObserver`. Their settings use the top-level `nodeDataBroker` and `nodeObserver` values keys; the broker is enabled by default.
+The component templates live under `templates/nodeDataBroker` and `templates/nodeObserver`. Their settings use the top-level `nodeDataBroker` and `nodeObserver` values keys. Both components are enabled by default.
+
+Set `nodeObserver.enabled=false` to submit topology generation requests directly to
+`POST /v1/generate`. The chart omits the Node Observer Deployment, ConfigMap,
+ServiceAccount, and RBAC. The API server and its Helm tests remain available.
+Keep the observer enabled if you rely on automatic topology regeneration. If you
+disable it in a scheduler integration, arrange for another caller to refresh the
+topology when nodes change.
+
+The broker is configured separately. For request-driven deployments whose
+provider and engine can use existing node metadata, you can disable both.
+
+```yaml
+nodeObserver:
+  enabled: false
+nodeDataBroker:
+  enabled: false
+```
 
 The API server, node-observer, and node-data-broker containers all support `env`, `initContainers`, and `lifecycle` overrides for deployment-specific integration hooks.
 

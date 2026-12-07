@@ -367,6 +367,8 @@ tests:
 # Node Observer watches configured node/pod changes and Topograph API readiness,
 # then triggers topology regeneration.
 nodeObserver:
+  # Disable for deployments that submit topology generation requests directly to the API.
+  enabled: true
   replicaCount: 1
 
   # Port serving the /healthz endpoint that the liveness and readiness probes
