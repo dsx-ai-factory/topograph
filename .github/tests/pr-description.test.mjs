@@ -376,6 +376,112 @@ test('type of change counts a ticked box nested in a list', async (t) => {
   }
 });
 
+// A ticked box inside a block quote renders too. A quote marker is > where a
+// list item could start, or as an item's text. One column of space after it
+// belongs to the marker; a tab there keeps the rest of its width as
+// indentation, measured to the next tab stop. Inside the quote, columns count
+// from there, and the quote holds lists, fences and quotes as the top level
+// does. A line without > ends the quote unless it continues paragraph text
+// inside it, and a blank line ends it. Each expectation is what GitHub's
+// renderer did with the lines on their own (POST /markdown, mode gfm, on
+// 2026-12-07).
+const QUOTE_ACCEPTED = [
+  '> - [x] Build or CI\n',
+  '>- [x] Build or CI\n',
+  '> > - [x] Build or CI\n',
+  '>> - [x] Build or CI\n',
+  '   > - [x] Build or CI\n',
+  '> 1. [x] Build or CI\n',
+  '> - [ ] Bug fix\n> - [x] Build or CI\n',
+  '> > > > > - [x] Build or CI\n',
+  '>\t- [x] Build or CI\n',
+  '> \t- [x] Build or CI\n',
+  '  >\t- [x] Build or CI\n',
+  '>\t - [x] Build or CI\n',
+  // Tab stops are those of the whole line, also after a list marker inside a
+  // quote.
+  '> -\t  [x] Build or CI\n',
+  // A quote inside a list item, on the item's line or under it, and a list
+  // inside a quote.
+  '- Code changes\n  > - [x] Build or CI\n',
+  '- > - [x] Build or CI\n',
+  '> - Code changes\n>     - [x] Build or CI\n',
+  '   > - Code\n>      - [x] Build or CI\n',
+  // A lazy line continues the item's text, so the quote and the item stay
+  // open.
+  '> - Code changes\nmore text\n>     - [x] Build or CI\n',
+  // A line without > that does not continue paragraph text is outside the
+  // quote, and a fence inside the quote ends with it.
+  '- Code changes\n> - [x] Build or CI\n',
+  '> Some text\n- [x] Build or CI\n',
+  '> ```\n- [x] Build or CI\n',
+  '> ```\nx\n> - [x] Build or CI\n',
+  '> ```\n> x\n> ```\n> - [x] Build or CI\n',
+  '> * * *\n> - [x] Build or CI\n',
+  '> > Some text\n> - [x] Build or CI\n',
+  // A > outside the item that held the quote starts a new quote; the old one
+  // ended with the item, and so did the fence in it.
+  '- > ```\n> - [x] Build or CI\n',
+];
+const QUOTE_REJECTED = [
+  // Four columns of indentation make code, before the marker or after its
+  // one column of space, with tab stops measured on the whole line.
+  '    > - [x] Build or CI\n',
+  '>     - [x] Build or CI\n',
+  '>\t\t- [x] Build or CI\n',
+  ' >\t\t- [x] Build or CI\n',
+  '>\t  - [x] Build or CI\n',
+  '> - Code\n>       - [x] Build or CI\n',
+  '> - -\t  [x] Build or CI\n',
+  '> - >\t  - [x] Build or CI\n',
+  // A blank line ends the quote, so the next one starts with no list open.
+  '> - Code changes\n\n>     - [x] Build or CI\n',
+  // A fence inside a quote holds the quoted lines after it; a quote inside a
+  // fence is code.
+  '> ```\n> - [x] Build or CI\n> ```\n',
+  '- > ```\n  > - [x] Build or CI\n  > ```\n',
+  '```\n> - [x] Build or CI\n```\n',
+  // After paragraph text, deeper indentation continues the text, inside the
+  // quote or lazily after it.
+  '> Some text\n>     - [x] Build or CI\n',
+  '> Some text\n    - [x] Build or CI\n',
+  '> > Some text\n>     - [x] Build or CI\n',
+  '> - Code\n> lazy\n    - [x] Build or CI\n',
+  // A quote ends the list before it, so the indented line continues the
+  // quote's text rather than nesting in the item.
+  '- Code changes\n> Some text\n    - [x] Build or CI\n',
+  '> [x] Build or CI\n',
+];
+
+test('type of change counts a ticked box in a block quote', async (t) => {
+  const complete = fixture('complete.md');
+  const list =
+    '- [ ] Bug fix\n- [ ] New feature\n- [ ] Breaking change\n- [ ] Documentation\n' +
+    '- [ ] Refactoring (no behavior change)\n- [x] Build or CI\n';
+  for (const lines of QUOTE_ACCEPTED) {
+    await t.test(`accepts ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
+    });
+  }
+  for (const lines of QUOTE_REJECTED) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(complete, list, lines));
+      assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+});
+
+test('trivial fix counts a ticked box in a block quote', async (t) => {
+  const trivial = fixture('trivial-fix.md');
+  await t.test('accepts the box in a quote', async () => {
+    assert.deepEqual(await check(edit(trivial, '- [x] Trivial fix', '> - [x] Trivial fix')), PASS_LOG);
+  });
+  await t.test('rejects the box four columns into a quote', async () => {
+    const log = await check(edit(trivial, '- [x] Trivial fix', '>     - [x] Trivial fix'));
+    assert.deepEqual(log.error, [LINKED_ISSUE]);
+  });
+});
+
 // A ticked box inside a fenced code block is code, not a task: GitHub renders
 // no box for it, at the top level or inside a list item. A fence opens with
 // three or more backticks or tildes, indented no more than a list item could
@@ -691,6 +797,23 @@ test('long line of nested markers finishes fast', { timeout: 5000 }, async () =>
   // rest of the line at each marker took about 1100 ms on this body, against
   // 10 to 20 ms for the scan (measured on 2026-12-04).
   const body = `## Summary\nx\n## Type of change\n${'- '.repeat(16000)}x\n${'y\n'.repeat(16000)}`;
+
+  const { ms, log, calls } = await checkWithDeadline(body, 500);
+
+  assert.ok(ms < 500, `the check took ${ms} ms`);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(log.error, [LINKED_ISSUE, TYPE_OF_CHANGE, TESTING]);
+});
+
+test('long line of nested quotes finishes fast', { timeout: 5000 }, async () => {
+  // Two lines of 30000 nested quotes each, about 60000 characters; the
+  // second line runs through the quotes the first one opened. A scan that
+  // called itself once per quote would exhaust the stack on this body, and
+  // one that rescanned the line for rules per quote would repeat 30000
+  // passes over it. It ticks no box: GitHub's renderer stops nesting near 100
+  // levels (it rendered a box under 98 quotes and none under 99 on
+  // 2026-12-07), which the scan does not model.
+  const body = `## Summary\nx\n## Type of change\n${'>'.repeat(30000)} x\n${'>'.repeat(30000)} y\n`;
 
   const { ms, log, calls } = await checkWithDeadline(body, 500);
 

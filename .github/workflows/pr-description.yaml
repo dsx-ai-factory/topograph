@@ -248,40 +248,86 @@ jobs:
             // as many of the same character, indented up to three columns past
             // the text of the item holding it, with only spaces after. A line
             // indented less than that item's text ends the item and the fence.
+            // A block quote opens with > where a list item could start, or as
+            // an item's text, and holds lists, fences and quotes as the top
+            // level does, in a scanner of its own. One column of space after
+            // the > belongs to the marker; a tab wider than one column keeps
+            // the rest as indentation. Inside the quote, columns count from
+            // there on each line, while tab stops stay those of the whole
+            // line. A line goes on in the quote when its > sits in the same
+            // item. A blank line ends the quote, and so does a line without >
+            // unless it continues paragraph text inside the quote (a lazy
+            // line); a fence or list inside the quote ends with it. GitHub
+            // also stops nesting quotes near 100 levels, which the scan does
+            // not model.
             // Lines are scanned character by character, not with a pattern,
             // so a crafted body has nothing to backtrack over.
             function blockScanner() {
-              // The column where each open item's text starts, outermost first.
+              // The column where each open item's text starts, outermost
+              // first, counted from where this scanner's text starts.
               const open = [];
               // The open fence: its character, its length, and the column where
               // the text of the item holding it starts (0 at the top level).
               let fence = null;
               // Whether the line before was paragraph text.
               let paragraph = false;
-              function feed(line) {
+              // The open block quote: the column where the text of the item
+              // holding it starts (0 at the top level), and the scanner for
+              // what is inside it.
+              let quote = null;
+
+              // Opens the quote whose > is at index `at` of `line`, at column
+              // `column` of the whole line, in the item whose text starts at
+              // `container`, or goes on in `held`, the quote the line before
+              // was in, when it sits in the same item. Returns where the line
+              // goes on: the quote's scanner, and the index and column of the
+              // line where the quote's text starts.
+              function enterQuote(held, line, at, column, container) {
+                quote = held !== null && held.container === container ? held : { container, scanner: blockScanner() };
+                let from = at + 1;
+                let start = column + 1;
+                if (line[from] === ' ' || line[from] === '\t') {
+                  if (line[from] === ' ' || start % 4 === 3) from += 1;
+                  start += 1;
+                }
+                return { scanner: quote.scanner, from, start };
+              }
+
+              // Reads `line` from index `from`, which is column `start` of the
+              // whole line: where this scanner's text starts, after the > of
+              // every quote around it. `rules` is ruleStarts(line). Returns the
+              // text of each ticked item the line starts at this level and,
+              // when the line goes on inside a quote, where (see enterQuote),
+              // or null.
+              function step(line, from, start, rules) {
                 const found = [];
-                let i = 0;
-                let column = 0;
+                const held = quote;
+                quote = null;
+                let i = from;
+                let column = start;
                 while (i < line.length && (line[i] === ' ' || line[i] === '\t')) {
                   column = line[i] === '\t' ? column + 4 - (column % 4) : column + 1;
                   i += 1;
                 }
                 if (i === line.length) {
                   paragraph = false;
-                  return found;
+                  return { found, next: null };
                 }
-                if (fence !== null && column >= fence.container) {
+                // Tab stops above are those of the whole line; structure is
+                // measured from where this scanner's text starts.
+                const indent = column - start;
+                if (fence !== null && indent >= fence.container) {
                   const run = fenceRun(line, i);
                   if (
                     run !== null &&
                     run.char === fence.char &&
                     run.length >= fence.length &&
-                    column - fence.container <= 3 &&
+                    indent - fence.container <= 3 &&
                     blankFrom(line, run.end)
                   ) {
                     fence = null;
                   }
-                  return found;
+                  return { found, next: null };
                 }
                 fence = null;
                 // The deepest open item this line could belong to. Each open
@@ -292,7 +338,7 @@ jobs:
                 let high = open.length - 1;
                 while (low <= high) {
                   const middle = (low + high) >> 1;
-                  if (open[middle] <= column) {
+                  if (open[middle] <= indent) {
                     parent = middle;
                     low = middle + 1;
                   } else {
@@ -301,22 +347,24 @@ jobs:
                 }
                 const container = parent >= 0 ? open[parent] : 0;
                 const limit = container + 3;
-                const rules = ruleStarts(line);
-                const run = column <= limit ? fenceRun(line, i) : null;
+                const run = indent <= limit ? fenceRun(line, i) : null;
                 const item = run === null && !rules[i] ? listItem(line, i, column) : null;
-                if (column <= limit && rules[i]) {
+                if (indent <= limit && line[i] === '>') {
+                  open.length = parent + 1;
+                  return { found, next: enterQuote(held, line, i, column, container) };
+                } else if (indent <= limit && rules[i]) {
                   open.length = parent + 1;
                   paragraph = false;
                 } else if (run !== null) {
                   open.length = parent + 1;
                   fence = { char: run.char, length: run.length, container };
                   paragraph = false;
-                } else if (item && column <= limit) {
+                } else if (item && indent <= limit) {
                   open.length = parent + 1;
-                  // An item's text can open a fence, be a rule, or start
-                  // another list item, which nests on the same line.
+                  // An item's text can open a fence or a quote, be a rule, or
+                  // start another list item, which nests on the same line.
                   let current = item;
-                  let at = column;
+                  let at = indent;
                   for (;;) {
                     const content = at + current.width;
                     open.push(content);
@@ -325,13 +373,16 @@ jobs:
                       paragraph = false;
                       break;
                     }
+                    if (line[current.text] === '>') {
+                      return { found, next: enterQuote(held, line, current.text, start + content, content) };
+                    }
                     const inner = fenceRun(line, current.text);
                     if (inner !== null) {
                       fence = { char: inner.char, length: inner.length, container: content };
                       paragraph = false;
                       break;
                     }
-                    const nested = rules[current.text] ? null : listItem(line, current.text, content);
+                    const nested = rules[current.text] ? null : listItem(line, current.text, start + content);
                     if (nested === null) {
                       paragraph = !rules[current.text];
                       break;
@@ -341,13 +392,46 @@ jobs:
                   }
                 } else {
                   if (!paragraph) open.length = parent + 1;
+                  // A lazy line continues the paragraph inside the quote the
+                  // line before was in, so that quote stays open.
+                  if (paragraph) quote = held;
                   // Four columns past the item's text, a line that does not
                   // continue a paragraph starts indented code.
-                  paragraph = paragraph || column - container < 4;
+                  paragraph = paragraph || indent - container < 4;
                 }
-                return found;
+                return { found, next: null };
               }
-              return { feed, inTopLevelFence: () => fence !== null && fence.container === 0 };
+
+              const scanner = {
+                step,
+                isParagraph: () => paragraph,
+                setParagraph: (value) => {
+                  paragraph = value;
+                },
+                inTopLevelFence: () => fence !== null && fence.container === 0,
+                // Reads the next line through each quote it opens or goes on
+                // in, outermost first, in a loop rather than by recursion, so
+                // a line of many nested quotes cannot exhaust the stack, and
+                // with ruleStarts run once for the line. A lazy line continues
+                // paragraph text at the innermost level, so every level the
+                // line reached takes that level's paragraph state.
+                feed(line) {
+                  const rules = ruleStarts(line);
+                  const found = [];
+                  const levels = [];
+                  let next = { scanner, from: 0, start: 0 };
+                  while (next !== null) {
+                    levels.push(next.scanner);
+                    const result = next.scanner.step(line, next.from, next.start, rules);
+                    for (const text of result.found) found.push(text);
+                    next = result.next;
+                  }
+                  const innermost = levels[levels.length - 1].isParagraph();
+                  for (const level of levels) level.setParagraph(innermost);
+                  return found;
+                },
+              };
+              return scanner;
             }
 
             // A section runs from its "## " heading to the next one; a "###"
