@@ -140,11 +140,25 @@ func ldflags(t *testing.T, recorded []string) string {
 	return ""
 }
 
+// adjacent reports whether b directly follows a in the recorded arguments, as
+// in "push", "<image>" for docker push.
+func adjacent(recorded []string, a, b string) bool {
+	for i := 0; i+1 < len(recorded); i++ {
+		if recorded[i] == a && recorded[i+1] == b {
+			return true
+		}
+	}
+	return false
+}
+
 // A ref with make or shell syntax must reach the recipes verbatim, including
 // through the recursive make started by build-% and image-push.
 func TestMakefileKeepsRefLiteral(t *testing.T) {
+	// A branch name cannot contain a space; the other values do, so a recipe
+	// that dropped the quotes around "$$GIT_REF" or "$$IMAGE_TAG" would split
+	// them.
 	const ref = "x$(id)x"
-	const version = "internal/version.Version=" + ref
+	const spaced = "x$(id) x"
 
 	for _, tc := range []struct {
 		name   string
@@ -152,20 +166,20 @@ func TestMakefileKeepsRefLiteral(t *testing.T) {
 		env    []string
 		args   []string
 	}{
-		{name: "build, environment", env: []string{"GIT_REF=" + ref}, args: []string{"build"}},
-		{name: "build, command line", args: []string{"build", "GIT_REF=" + ref}},
+		{name: "build, environment", env: []string{"GIT_REF=" + spaced}, args: []string{"build"}},
+		{name: "build, command line", args: []string{"build", "GIT_REF=" + spaced}},
 		{name: "build, discovered branch", branch: true, args: []string{"build"}},
-		{name: "build-%, environment", env: []string{"GIT_REF=" + ref}, args: []string{"build-linux-amd64"}},
-		{name: "build-%, command line", args: []string{"build-linux-amd64", "GIT_REF=" + ref}},
+		{name: "build-%, environment", env: []string{"GIT_REF=" + spaced}, args: []string{"build-linux-amd64"}},
+		{name: "build-%, command line", args: []string{"build-linux-amd64", "GIT_REF=" + spaced}},
 		{name: "build-%, discovered branch", branch: true, args: []string{"build-linux-amd64"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := tc.env
+			env, version := tc.env, spaced
 			if tc.branch {
-				env = gitBranch(t, ref)
+				env, version = gitBranch(t, ref), ref
 			}
 			flags := ldflags(t, runMake(t, env, tc.args...))
-			require.Truef(t, strings.HasSuffix(flags, version), "%s", flags)
+			require.Truef(t, strings.HasSuffix(flags, "internal/version.Version="+version), "%s", flags)
 		})
 	}
 
@@ -180,7 +194,7 @@ func TestMakefileKeepsRefLiteral(t *testing.T) {
 	makefile, err := filepath.Abs(filepath.Join("..", "Makefile"))
 	require.NoError(t, err)
 	for _, target := range []string{"deb", "rpm"} {
-		for _, tc := range []struct{ name, version string }{{"", ref}, {", unknown", "unknown"}} {
+		for _, tc := range []struct{ name, version string }{{"", spaced}, {", unknown", "unknown"}} {
 			t.Run(target+tc.name, func(t *testing.T) {
 				fixture := t.TempDir()
 				require.NoError(t, os.Mkdir(filepath.Join(fixture, "scripts"), 0o755))
@@ -203,15 +217,15 @@ func TestMakefileKeepsRefLiteral(t *testing.T) {
 	// The image cases use a release-like ref, so they also go through the
 	// guard that keeps image-push and docker-buildx from pushing a default
 	// vX.Y.Z tag to the release repository.
-	const release = "v1$(id)x"
+	const release = "v1$(id) x"
 	const releaseRepo = "ghcr.io/dsx-ai-factory/topograph"
-	const tag = "v2$(id)y"
+	const tag = "v2$(id) y"
 
 	for _, tc := range []struct {
 		name string
 		env  []string // in addition to GIT_REF=release
 		args []string
-		want string // the only image reference pushed or built
+		want string // the only image reference built and pushed
 	}{
 		{
 			name: "image-push, default tag, other repository",
@@ -238,7 +252,13 @@ func TestMakefileKeepsRefLiteral(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			recorded := runMake(t, append([]string{"GIT_REF=" + release}, tc.env...), tc.args...)
 			require.Contains(t, recorded, "GIT_REF="+release)
-			require.Contains(t, recorded, tc.want)
+			require.True(t, adjacent(recorded, "-t", tc.want), "build tag in %q", recorded)
+			switch tc.args[0] {
+			case "image-push":
+				require.True(t, adjacent(recorded, "push", tc.want), "docker push in %q", recorded)
+			case "docker-buildx":
+				require.Contains(t, recorded, "--push")
+			}
 			repo, _, _ := strings.Cut(tc.want, ":")
 			for _, a := range recorded {
 				if strings.HasPrefix(a, repo+":") {
