@@ -58,12 +58,16 @@ func loadTestProvider(t *testing.T, server *httptest.Server, trustServer, insecu
 	return p.(*Provider)
 }
 
-func TestAuthenticationFlow(t *testing.T) {
+// newNetqServer starts a self-signed TLS server that serves the NetQ login,
+// premises selection, topology and NVLink Management endpoints, and records the
+// request paths in the order they arrive.
+func newNetqServer(t *testing.T) (*httptest.Server, *[]string) {
+	t.Helper()
 	graphData, err := os.ReadFile("../../../tests/output/netq/topologyGraph.json")
 	require.NoError(t, err)
-	var paths []string
+	paths := &[]string{}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.URL.Path)
+		*paths = append(*paths, r.URL.Path)
 		switch r.URL.Path {
 		case "/" + LoginURL:
 			assert.Equal(t, http.MethodPost, r.Method)
@@ -94,14 +98,25 @@ func TestAuthenticationFlow(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	defer server.Close()
-	p := newTestProvider(t, server, true)
+	t.Cleanup(server.Close)
+	return server, paths
+}
+
+// requireFullTopology runs a topology request and checks that all four NetQ
+// requests succeeded, in order.
+func requireFullTopology(t *testing.T, p *Provider, paths *[]string) {
+	t.Helper()
 	graph, httpErr := p.GenerateTopologyConfig(context.Background(), nil,
 		[]topology.ComputeInstances{{Instances: map[string]string{"node21": "dgx-01"}}})
 	require.Nil(t, httpErr)
 	require.NotEmpty(t, graph.Tiers.Vertices)
-	require.NotEmpty(t, graph.Domains)
-	require.Equal(t, []string{"/" + LoginURL, "/" + OpIdURL + "/7", "/" + TopologyURL, "/" + ComputeURL}, paths)
+	require.NotEmpty(t, graph.Domains, "NVLink domain discovery must succeed")
+	require.Equal(t, []string{"/" + LoginURL, "/" + OpIdURL + "/7", "/" + TopologyURL, "/" + ComputeURL}, *paths)
+}
+
+func TestAuthenticationFlow(t *testing.T) {
+	server, paths := newNetqServer(t)
+	requireFullTopology(t, newTestProvider(t, server, true), paths)
 }
 
 func TestAuthenticationErrorStatusPreserved(t *testing.T) {
@@ -203,18 +218,13 @@ func TestUntrustedCertificateRejected(t *testing.T) {
 	require.Zero(t, calls, "no request may reach a server with an untrusted certificate")
 }
 
-// TestInsecureSkipVerify checks that the insecureSkipVerify credential lets
-// requests reach a server whose certificate is not trusted.
+// TestInsecureSkipVerify checks that the insecureSkipVerify credential reaches
+// every NetQ request: the login and premises selection, which go through the
+// shared bearer helper, and the topology fetch and NVLink Management calls. The
+// server's self-signed certificate is not trusted through caCert.
 func TestInsecureSkipVerify(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/"+ComputeURL, r.URL.Path)
-		_, _ = io.WriteString(w, `[{"Name":"dgx-01","DomainUUID":"domain-1"}]`)
-	}))
-	defer server.Close()
+	server, paths := newNetqServer(t)
 	p := loadTestProvider(t, server, false, true)
 	require.True(t, p.creds.InsecureSkipVerify)
-
-	domains, err := p.getNvlDomains(context.Background())
-	require.Nil(t, err)
-	require.NotEmpty(t, domains)
+	requireFullTopology(t, p, paths)
 }
