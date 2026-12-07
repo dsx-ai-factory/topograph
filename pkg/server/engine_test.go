@@ -296,6 +296,26 @@ func TestConfiguredRefreshMetrics(t *testing.T) {
 	require.Nil(t, herr)
 	require.EqualValues(t, http.StatusServiceUnavailable, value(statusName))
 	require.Equal(t, success, value(successName))
+
+	// Use a retryable error different from the last completed 503 so
+	// recording an intermediate outcome would change the observed status.
+	attempts := 0
+	eng.output = func() ([]byte, *httperr.Error) {
+		attempts++
+		if attempts == 1 {
+			return nil, httperr.NewError(http.StatusInternalServerError, "temporary output failure")
+		}
+		require.EqualValues(t, http.StatusServiceUnavailable, value(statusName))
+		require.Equal(t, success, value(successName))
+		return nil, nil
+	}
+
+	request.configuredRefresh = true
+	_, herr = processRequest(request)
+	require.Nil(t, herr)
+	require.Equal(t, 2, attempts)
+	require.EqualValues(t, http.StatusOK, value(statusName))
+	require.Greater(t, value(successName), success)
 }
 
 func TestProcessRequestWithRetries(t *testing.T) {
