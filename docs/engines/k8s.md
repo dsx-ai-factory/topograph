@@ -228,8 +228,11 @@ writer's former nodes and output keys.
 3. Confirm that requests using the old selector have finished. For a Helm
    upgrade or uninstall, wait for the old Topograph API server Pods to exit.
    If you cannot confirm that outstanding requests have finished, stop the
-   old writer and wait for it to exit. Then read the affected Nodes again and
-   verify their UIDs and current label values against your inventory.
+   old writer and wait for it to exit. Then read each affected Node again and
+   verify its UID. Re-enumerate the output keys and recheck ownership against
+   the retired configuration. Refresh the inventory with the current values
+   and any new keys you can attribute to that writer. Leave ambiguous keys
+   in place and investigate their ownership before cleanup.
 4. For each verified node and label, test its recorded value and remove it in
    one JSON Patch. This example removes `fabric.topograph.run/tier-0` only
    when the node UID and label value still match the inventory. Replace the
