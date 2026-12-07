@@ -527,7 +527,7 @@ helm repo add topograph https://helm.ngc.nvidia.com/nvidia/topograph
 helm repo update
 helm install topograph topograph/topograph \
   --namespace topograph --create-namespace
-helm test topograph --namespace topograph
+helm test topograph --namespace topograph --logs
 ```
 
 Expected output:
@@ -539,7 +539,14 @@ TEST SUITE:     topograph-test-metrics
 Phase:          Succeeded
 ```
 
-Both pods clean themselves up on success (`helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded`). On failure the pods persist so operators can inspect logs via `kubectl logs -n <ns> <pod-name>`; the next `helm test` invocation replaces the prior pods.
+Both pods remain available after the run so Helm can collect their logs.
+The next `helm test` invocation replaces them (`helm.sh/hook-delete-policy:
+before-hook-creation`). When retiring the release, delete the test Pods
+explicitly. For the release above, run:
+
+```bash
+kubectl -n topograph delete pod topograph-test-healthz topograph-test-metrics --ignore-not-found
+```
 
 The test pods do not mount a service account token (`automountServiceAccountToken: false`) and set small CPU and memory requests and limits (requests `10m` / `16Mi`, limits `100m` / `128Mi`), so the pods are admitted in namespaces whose `ResourceQuota` requires requests and limits. If a namespace `LimitRange` sets a minimum or a `maxLimitRequestRatio`, adjust the values to fit it. Override the defaults with `tests.resources`.
 
