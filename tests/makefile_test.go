@@ -61,6 +61,29 @@ func runMake(t *testing.T, env []string, args ...string) []string {
 	return strings.Split(strings.TrimSpace(string(data)), "\n")
 }
 
+// gitBranch creates a repository with one empty commit on branch and returns
+// the environment that points git at it, so the Makefile finds branch as the
+// ref instead of reading GIT_REF.
+func gitBranch(t *testing.T, branch string) []string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not found")
+	}
+
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", branch},
+		{"-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+			"commit", "-q", "--no-verify", "--allow-empty", "-m", "init"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	return []string{"GIT_DIR=" + filepath.Join(dir, ".git"), "GIT_WORK_TREE=" + dir}
+}
+
 func ldflags(t *testing.T, recorded []string) string {
 	t.Helper()
 	for i, a := range recorded {
@@ -79,17 +102,25 @@ func TestMakefileKeepsRefLiteral(t *testing.T) {
 	const version = "internal/version.Version=" + ref
 
 	for _, tc := range []struct {
-		name string
-		env  []string
-		args []string
+		name   string
+		branch bool // check out ref as a branch instead of setting GIT_REF
+		env    []string
+		args   []string
 	}{
 		{name: "build, environment", env: []string{"GIT_REF=" + ref}, args: []string{"build"}},
 		{name: "build, command line", args: []string{"build", "GIT_REF=" + ref}},
+		{name: "build, discovered branch", branch: true, args: []string{"build"}},
 		{name: "build-%, environment", env: []string{"GIT_REF=" + ref}, args: []string{"build-linux-amd64"}},
 		{name: "build-%, command line", args: []string{"build-linux-amd64", "GIT_REF=" + ref}},
+		{name: "build-%, discovered branch", branch: true, args: []string{"build-linux-amd64"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			require.True(t, strings.HasSuffix(ldflags(t, runMake(t, tc.env, tc.args...)), version))
+			env := tc.env
+			if tc.branch {
+				env = gitBranch(t, ref)
+			}
+			flags := ldflags(t, runMake(t, env, tc.args...))
+			require.Truef(t, strings.HasSuffix(flags, version), "%s", flags)
 		})
 	}
 
