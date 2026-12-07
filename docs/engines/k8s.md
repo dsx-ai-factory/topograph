@@ -215,7 +215,7 @@ Helm uninstall also leaves Node labels in place. A scheduler can continue
 using those labels while they are present.
 
 Before changing selectors or uninstalling, identify the affected nodes and
-record the exact keys and values produced by that release. Include custom
+record their UIDs and the exact keys and values produced by that release. Include custom
 fabric or accelerator keys from the previous configuration. A shared label
 prefix alone cannot establish ownership. Make sure each managed key on each
 node has a single authoritative writer, and keep the cleanup scoped to that
@@ -225,20 +225,26 @@ writer's former nodes and output keys.
 2. Remove the nodes from the release's selector or stop the release that wrote
    the labels. Confirm that no other controller is expected to manage those
    keys on the affected nodes.
-3. For each verified node and label, test its recorded value and remove it in
+3. Confirm that requests using the old selector have finished. For a Helm
+   upgrade or uninstall, wait for the old Topograph API server Pods to exit.
+   If you cannot confirm that outstanding requests have finished, stop the
+   old writer and wait for it to exit. Then read the affected Nodes again and
+   verify their UIDs and current label values against your inventory.
+4. For each verified node and label, test its recorded value and remove it in
    one JSON Patch. This example removes `fabric.topograph.run/tier-0` only
-   when its value still matches the recorded value. Replace the node and value
-   with those from your inventory. In JSON Pointer paths, encode `~` as `~0`
+   when the node UID and label value still match the inventory. Replace the
+   node name, UID and value with those from your inventory. In JSON Pointer paths, encode `~` as `~0`
    and `/` as `~1`.
 
    ```bash
    kubectl patch node worker-a --type=json -p='[
+     {"op":"test","path":"/metadata/uid","value":"00000000-0000-0000-0000-000000000000"},
      {"op":"test","path":"/metadata/labels/fabric.topograph.run~1tier-0","value":"rack-a"},
      {"op":"remove","path":"/metadata/labels/fabric.topograph.run~1tier-0"}
    ]'
    ```
 
-4. Read the node labels again with `kubectl get node worker-a --show-labels`.
+5. Read the node labels again with `kubectl get node worker-a --show-labels`.
    If the patch fails, review the current value and ownership before retrying.
    Confirm the scheduler's remaining eligible topology domains before resuming
    admissions.
