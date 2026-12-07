@@ -40,6 +40,10 @@ project's load-bearing boundaries by accident:
 Trivial fixes (typos, broken links, small doc corrections) don't need an
 issue first — a pull request is fine.
 
+Name the issue in the pull request's **Linked issue** section: `Fixes: #123`
+when the pull request closes it, or `Related: #123` when it is partial work. A
+trivial fix needs neither; tick the template's "Trivial fix" box instead.
+
 ## Issue priority
 
 Topograph doesn't run a formal `P0`/`P1`/`P2` label system or an automated
@@ -314,7 +318,8 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
   DCO bot all run on every push to the PR. When `.github/` changes, workflow
   lint (`workflow-lint.yaml`: actionlint and zizmor) and workflow tests
   (`workflow-tests.yaml`: unit tests for the scripts inside workflows, the
-  workflow security rules, and the label list in `.github/labels.yml`) run too.
+  workflow security rules, the label list in `.github/labels.yml`, and the
+  Dependabot cooldown in `.github/dependabot.yml`) run too.
   The `PR title` check (`pr-title.yaml`) runs when the PR is opened, pushed
   to, or edited.
 - **Labels** are set automatically. The PR Labeler workflow (`labeler.yaml`)

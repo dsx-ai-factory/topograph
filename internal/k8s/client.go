@@ -16,6 +16,7 @@
 package k8s
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"os"
@@ -81,11 +82,5 @@ func envInt(name string) (int, bool, error) {
 }
 
 func normalizedClientRateLimits(qps float32, burst int) (float32, int) {
-	if qps == 0 {
-		qps = rest.DefaultQPS
-	}
-	if burst == 0 {
-		burst = rest.DefaultBurst
-	}
-	return qps, burst
+	return cmp.Or(qps, rest.DefaultQPS), cmp.Or(burst, rest.DefaultBurst)
 }

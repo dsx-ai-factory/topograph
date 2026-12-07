@@ -70,8 +70,7 @@ func tokenRequestError(err error, kind string) *httperr.Error {
 		return httperr.NewError(code, kind+" token request timed out")
 	}
 	code := http.StatusBadGateway
-	var retrieve *oauth2.RetrieveError
-	if errors.As(err, &retrieve) && retrieve.Response != nil &&
+	if retrieve, ok := errors.AsType[*oauth2.RetrieveError](err); ok && retrieve.Response != nil &&
 		retrieve.Response.StatusCode >= 400 && retrieve.Response.StatusCode <= 599 {
 		code = retrieve.Response.StatusCode
 	}

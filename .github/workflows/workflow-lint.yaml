@@ -25,15 +25,14 @@
 # template injection, excessive permissions, persisted credentials, and
 # unpinned actions. Its findings go to the code scanning dashboard as SARIF and
 # do not fail the job, because these accepted findings remain:
-#   - dependabot-cooldown (x3): no cooldown on the gomod, github-actions, and
-#     docker ecosystems in dependabot.yml
 #   - adhoc-packages (x3): `npm install -g fern-api` in fern-docs-ci.yml,
 #     fern-docs-preview-comment.yml, and publish-fern-docs.yml
 #   - dangerous-triggers: the workflow_run trigger in
 #     fern-docs-preview-comment.yml, part of the two-workflow docs preview
-#   - dangerous-triggers: the pull_request_target trigger in labeler.yaml,
-#     which needs the base repository's token to label pull requests from
-#     forks; the job checks out no code and runs nothing from the pull request
+#   - dangerous-triggers (x2): the pull_request_target triggers in labeler.yaml
+#     and welcome.yaml, which need the base repository's token to label and
+#     comment on pull requests from forks; neither job checks out code or
+#     runs anything from the pull request
 #   - superfluous-actions: softprops/action-gh-release in release.yml
 # Make the job blocking once these are resolved or explicitly ignored.
 #

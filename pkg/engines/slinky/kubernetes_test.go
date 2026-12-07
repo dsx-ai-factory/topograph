@@ -19,7 +19,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/dsx-ai-factory/topograph/pkg/engines/slurm"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/nodelabels"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 	"github.com/stretchr/testify/require"
@@ -32,15 +31,15 @@ func TestKubernetesProviderConfigMap(t *testing.T) {
 	ctx := context.Background()
 	client := fake.NewSimpleClientset()
 	for _, name := range []string{"alpha", "bravo"} {
-		_, err := client.CoreV1().Nodes().Create(ctx, &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"rack": "r1", "zone": "z1"}, Annotations: map[string]string{topology.KeyNodeInstance: name, topology.KeyNodeRegion: "local"}}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}, metav1.CreateOptions{})
+		_, err := client.CoreV1().Nodes().Create(ctx, &corev1.Node{Name: name, Labels: map[string]string{"rack": "r1", "zone": "z1"}, Annotations: map[string]string{topology.KeyNodeInstance: name, topology.KeyNodeRegion: "local"}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}, metav1.CreateOptions{})
 		require.NoError(t, err)
-		_, err = client.CoreV1().Pods("slurm").Create(ctx, &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "slurm", Labels: map[string]string{"app": "slurmd"}}, Spec: corev1.PodSpec{NodeName: name, Hostname: name}, Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}, metav1.CreateOptions{})
+		_, err = client.CoreV1().Pods("slurm").Create(ctx, &corev1.Pod{Name: name, Namespace: "slurm", Labels: map[string]string{"app": "slurmd"}, Spec: corev1.PodSpec{NodeName: name, Hostname: name}, Status: corev1.PodStatus{Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}}}, metav1.CreateOptions{})
 		require.NoError(t, err)
 	}
 	p, err := nodelabels.New(client, map[string]any{"topologyLabels": []string{"rack", "zone"}, "requireReady": true})
 	require.NoError(t, err)
 	generate := func() string {
-		eng := &SlinkyEngine{client: client, params: &Params{BaseParams: slurm.BaseParams{Plugin: "topology/tree"}, Namespace: "slurm", ConfigMapName: "topology", ConfigPath: "topology.conf", podListOpt: &metav1.ListOptions{LabelSelector: "app=slurmd"}}}
+		eng := &SlinkyEngine{client: client, params: &Params{Plugin: "topology/tree", Namespace: "slurm", ConfigMapName: "topology", ConfigPath: "topology.conf", podListOpt: &metav1.ListOptions{LabelSelector: "app=slurmd"}}}
 		instances, herr := eng.ResolveComputeInstances(ctx, nil, p)
 		require.Nil(t, herr)
 		graph, herr := p.GenerateTopologyConfig(ctx, nil, instances)

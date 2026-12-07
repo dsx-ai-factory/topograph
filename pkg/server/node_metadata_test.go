@@ -21,7 +21,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
@@ -54,9 +53,9 @@ func (p *metadataProvider) GenerateTopologyConfig(ctx context.Context, _ *int, i
 
 func TestProcessTopologyRequestUsesNodeMetadata(t *testing.T) {
 	// Only existing metadata is present: no broker annotations or DaemonSet.
-	client := fake.NewClientset(&corev1.Node{ObjectMeta: metav1.ObjectMeta{
+	client := fake.NewClientset(&corev1.Node{
 		Name: "worker", Labels: map[string]string{"example.com/id": "instance", "example.com/region": "region"},
-	}})
+	})
 	want := []topology.ComputeInstances{{Region: "region", Instances: map[string]string{"instance": "worker"}}}
 	read := func(ctx context.Context) []topology.ComputeInstances {
 		nodes, err := k8s.GetNodes(ctx, client, nil)

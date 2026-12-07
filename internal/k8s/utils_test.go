@@ -32,8 +32,8 @@ import (
 )
 
 func TestGetNodes(t *testing.T) {
-	node1 := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-1"}}
-	node2 := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node-2"}}
+	node1 := &corev1.Node{Name: "node-1"}
+	node2 := &corev1.Node{Name: "node-2"}
 	client := fake.NewSimpleClientset(node1, node2)
 
 	t.Run("nil options returns all nodes", func(t *testing.T) {
@@ -60,18 +60,14 @@ func TestGetNodes(t *testing.T) {
 
 func TestGetPodsByLabels(t *testing.T) {
 	pod1 := &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "pod-1",
-			Namespace: "default",
-			Labels:    map[string]string{"app": "broker"},
-		},
+		Name:      "pod-1",
+		Namespace: "default",
+		Labels:    map[string]string{"app": "broker"},
 	}
 	pod2 := &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "pod-2",
-			Namespace: "default",
-			Labels:    map[string]string{"app": "other"},
-		},
+		Name:      "pod-2",
+		Namespace: "default",
+		Labels:    map[string]string{"app": "other"},
 	}
 	client := fake.NewSimpleClientset(pod1, pod2)
 
@@ -94,7 +90,7 @@ func TestGetPodsByLabels(t *testing.T) {
 
 func TestGetDaemonSetPods(t *testing.T) {
 	ds := &appsv1.DaemonSet{
-		ObjectMeta: metav1.ObjectMeta{Name: "broker", Namespace: "default"},
+		Name: "broker", Namespace: "default",
 		Spec: appsv1.DaemonSetSpec{
 			Selector: &metav1.LabelSelector{
 				MatchLabels: map[string]string{"app": "broker"},
@@ -102,20 +98,16 @@ func TestGetDaemonSetPods(t *testing.T) {
 		},
 	}
 	pod1 := &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "broker-node-1",
-			Namespace: "default",
-			Labels:    map[string]string{"app": "broker"},
-		},
-		Spec: corev1.PodSpec{NodeName: "node-1"},
+		Name:      "broker-node-1",
+		Namespace: "default",
+		Labels:    map[string]string{"app": "broker"},
+		Spec:      corev1.PodSpec{NodeName: "node-1"},
 	}
 	pod2 := &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "broker-node-2",
-			Namespace: "default",
-			Labels:    map[string]string{"app": "broker"},
-		},
-		Spec: corev1.PodSpec{NodeName: "node-2"},
+		Name:      "broker-node-2",
+		Namespace: "default",
+		Labels:    map[string]string{"app": "broker"},
+		Spec:      corev1.PodSpec{NodeName: "node-2"},
 	}
 	// The fake client does not enforce label/field selectors server-side.
 	// Selector correctness is verified via Actions() inspection below.
@@ -162,30 +154,24 @@ func TestGetComputeInstances(t *testing.T) {
 		nodes := &corev1.NodeList{
 			Items: []corev1.Node{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "node-1",
-						Annotations: map[string]string{
-							topology.KeyNodeInstance: "i-001",
-							topology.KeyNodeRegion:   "us-east-1",
-						},
+					Name: "node-1",
+					Annotations: map[string]string{
+						topology.KeyNodeInstance: "i-001",
+						topology.KeyNodeRegion:   "us-east-1",
 					},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "node-2",
-						Annotations: map[string]string{
-							topology.KeyNodeInstance: "i-002",
-							topology.KeyNodeRegion:   "us-east-1",
-						},
+					Name: "node-2",
+					Annotations: map[string]string{
+						topology.KeyNodeInstance: "i-002",
+						topology.KeyNodeRegion:   "us-east-1",
 					},
 				},
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "node-3",
-						Annotations: map[string]string{
-							topology.KeyNodeInstance: "i-003",
-							topology.KeyNodeRegion:   "us-west-2",
-						},
+					Name: "node-3",
+					Annotations: map[string]string{
+						topology.KeyNodeInstance: "i-003",
+						topology.KeyNodeRegion:   "us-west-2",
 					},
 				},
 			},
@@ -205,27 +191,21 @@ func TestGetComputeInstances(t *testing.T) {
 		nodes := &corev1.NodeList{
 			Items: []corev1.Node{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "good-node",
-						Annotations: map[string]string{
-							topology.KeyNodeInstance: "i-good",
-							topology.KeyNodeRegion:   "us-east-1",
-						},
+					Name: "good-node",
+					Annotations: map[string]string{
+						topology.KeyNodeInstance: "i-good",
+						topology.KeyNodeRegion:   "us-east-1",
 					},
 				},
 				{
 					// missing instance annotation
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "no-instance",
-						Annotations: map[string]string{topology.KeyNodeRegion: "us-east-1"},
-					},
+					Name:        "no-instance",
+					Annotations: map[string]string{topology.KeyNodeRegion: "us-east-1"},
 				},
 				{
 					// missing region annotation
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "no-region",
-						Annotations: map[string]string{topology.KeyNodeInstance: "i-bad"},
-					},
+					Name:        "no-region",
+					Annotations: map[string]string{topology.KeyNodeInstance: "i-bad"},
 				},
 			},
 		}
@@ -239,10 +219,8 @@ func TestGetComputeInstances(t *testing.T) {
 		nodes := &corev1.NodeList{
 			Items: []corev1.Node{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "node-1",
-						Annotations: map[string]string{topology.KeyNodeRegion: "us-east-1"},
-					},
+					Name:        "node-1",
+					Annotations: map[string]string{topology.KeyNodeRegion: "us-east-1"},
 				},
 			},
 		}
@@ -254,10 +232,8 @@ func TestGetComputeInstances(t *testing.T) {
 		nodes := &corev1.NodeList{
 			Items: []corev1.Node{
 				{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "node-1",
-						Annotations: map[string]string{topology.KeyNodeInstance: "i-001"},
-					},
+					Name:        "node-1",
+					Annotations: map[string]string{topology.KeyNodeInstance: "i-001"},
 				},
 			},
 		}

@@ -240,6 +240,21 @@ The `infiniband-k8s` provider requires broker pods to run `ibnetdiscover`, so ke
 
 ## Exposing the Topograph API
 
+The Helm chart copies the `provider` and `engine` mappings into the API server's
+configuration, excluding `provider.creds`, which is stored separately as described
+below. Unset parameter maps are omitted. Credentials from `config.credentialsSecret` are
+mounted only by the API server. The Node Observer sends `{}` to `/v1/generate`,
+using this complete server configuration. Its local provider settings are retained
+only for deriving resource watches. Nonsecret `provider.creds` identifiers (such as
+Lambda `workspaceId`) are written to `provider-credentials.yaml` in the API
+ConfigMap. A nonempty map selects that file instead of `config.credentialsSecret`;
+the two credential maps are never merged. Store secrets in `config.credentialsSecret`,
+not in Helm values or a ConfigMap.
+
+When upgrading an installation running the Node Observer outside Helm, move its
+provider and engine selection and parameters to the API server config. The observer
+now always requests server configuration and no longer has an `engine` config field.
+
 The API ConfigMap also carries `config.nodeMetadata`, used by provider and engine
 node reads regardless of whether the API is exposed through a Service, Ingress,
 or Gateway API route. Source selection is described above.
@@ -528,7 +543,7 @@ Both pods clean themselves up on success (`helm.sh/hook-delete-policy: before-ho
 
 The test pods do not mount a service account token (`automountServiceAccountToken: false`) and set small CPU and memory requests and limits (requests `10m` / `16Mi`, limits `100m` / `128Mi`), so the pods are admitted in namespaces whose `ResourceQuota` requires requests and limits. If a namespace `LimitRange` sets a minimum or a `maxLimitRequestRatio`, adjust the values to fit it. Override the defaults with `tests.resources`.
 
-**Air-gapped environments.** The test pods reuse the main topograph image by default — they invoke `busybox wget` from the Alpine-based `nvcr.io/nvidia/topograph/topograph` image already pulled by the Deployment. No additional image pull is required by `helm test`, so the suite works in environments where only mirrored images are reachable. If your mirrored image lacks `busybox wget`, override the test image:
+**Air-gapped environments.** The test pods reuse the main topograph image by default — they invoke `wget` from the Ubuntu-based `nvcr.io/nvidia/topograph/topograph` image already pulled by the Deployment. No additional image pull is required by `helm test`, so the suite works in environments where only mirrored images are reachable. If your mirrored image lacks `wget`, override the test image:
 
 ```yaml
 tests:

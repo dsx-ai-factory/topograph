@@ -424,8 +424,7 @@ func TestDoRequestClosesInsecureConnections(t *testing.T) {
 
 	t.Run("overlapping calls do not interrupt each other", func(t *testing.T) {
 		releaseCh := make(chan struct{})
-		var releaseOnce sync.Once
-		release := func() { releaseOnce.Do(func() { close(releaseCh) }) }
+		release := sync.OnceFunc(func() { close(releaseCh) })
 		// A failed assertion below must not leave the slow handler blocked, which
 		// would hang the server's Close.
 		defer release()

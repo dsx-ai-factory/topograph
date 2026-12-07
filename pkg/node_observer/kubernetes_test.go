@@ -34,7 +34,7 @@ import (
 )
 
 func TestKubernetesNodeUpdates(t *testing.T) {
-	old := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "a", Labels: map[string]string{"rack": "r1"}, Annotations: map[string]string{topology.KeyNodeInstance: "a"}}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
+	old := &corev1.Node{Name: "a", Labels: map[string]string{"rack": "r1"}, Annotations: map[string]string{topology.KeyNodeInstance: "a"}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
 	tests := []struct {
 		name   string
 		change func(*corev1.Node)
@@ -184,7 +184,7 @@ func TestKubernetesInformerEvents(t *testing.T) {
 		s.queue.Done(key)
 		s.queue.Forget(key)
 	}
-	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "a", Labels: map[string]string{"rack": "r1"}}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
+	node := &corev1.Node{Name: "a", Labels: map[string]string{"rack": "r1"}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
 	node, err = client.CoreV1().Nodes().Create(ctx, node, metav1.CreateOptions{})
 	require.NoError(t, err)
 	waitAndDrain()
@@ -232,7 +232,7 @@ func TestKubernetesSelectorMembershipEvents(t *testing.T) {
 		s.queue.Done(key)
 		s.queue.Forget(key)
 	}
-	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "a", Labels: map[string]string{"rack": "r1", "pool": "gpu"}}}
+	node := &corev1.Node{Name: "a", Labels: map[string]string{"rack": "r1", "pool": "gpu"}}
 	// A filtered Kubernetes watch reports Added on selector entry and Deleted
 	// on exit; the simple fake tracker does not implement these transitions.
 	events.Add(node.DeepCopy())

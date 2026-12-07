@@ -367,7 +367,7 @@ func TestGenerateTopologyConfig(t *testing.T) {
 	require.Contains(t, graph.Tiers.Vertices, "core")
 	require.Len(t, graph.Tiers.Vertices[topology.NoTopology].Vertices, 2)
 	output, outputErr := slurm.GenerateOutputParams(context.Background(), graph, &slurm.Params{
-		BaseParams: slurm.BaseParams{Plugin: topology.TopologyTree},
+		Plugin: topology.TopologyTree,
 	})
 	require.Nil(t, outputErr)
 	require.Contains(t, string(output), "SwitchName=core Switches=spine-a")

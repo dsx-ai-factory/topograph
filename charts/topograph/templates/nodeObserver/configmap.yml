@@ -26,9 +26,7 @@ data:
     generateTopologyUrl: "{{ include "topograph.url" $ }}/v1/generate"
     healthzPort: {{ .Values.nodeObserver.port }}
     provider:
-      {{- toYaml .Values.provider | nindent 6 }}
-    engine:
-      {{- toYaml .Values.engine | nindent 6 }}
+      {{- pick .Values.provider "name" "params" | toYaml | nindent 6 }}
     {{- if .Values.nodeObserver.topograph.apiServer.enabled }}
     apiServer:
       namespace: {{ .Release.Namespace }}

@@ -68,8 +68,10 @@ func pdshCmd(url string) string {
 
 func convertRegion(region string) string {
 	// convert "projects/<project id>/zones/<region>" to "<region>"
-	indx := strings.LastIndex(region, "/")
-	return region[indx+1:]
+	if _, zone, found := strings.CutLast(region, "/"); found {
+		return zone
+	}
+	return region
 }
 
 func GetNodeAnnotations(ctx context.Context) (map[string]string, error) {

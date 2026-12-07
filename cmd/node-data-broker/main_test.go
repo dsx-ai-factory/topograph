@@ -26,7 +26,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/dsx-ai-factory/topograph/pkg/providers/infiniband"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/nscale"
@@ -183,10 +182,8 @@ func TestMergeNodeAnnotations(t *testing.T) {
 		{
 			name: "Case 3: merge",
 			node: &corev1.Node{
-				ObjectMeta: metav1.ObjectMeta{
-					Labels:      map[string]string{"a": "1", "b": "2", "c": "x"},
-					Annotations: map[string]string{"a": "1", "b": "2", "c": "x"},
-				},
+				Labels:      map[string]string{"a": "1", "b": "2", "c": "x"},
+				Annotations: map[string]string{"a": "1", "b": "2", "c": "x"},
 			},
 			in:  map[string]string{"c": "3", "d": "4"},
 			out: map[string]string{"a": "1", "b": "2", "c": "3", "d": "4"},

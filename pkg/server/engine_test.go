@@ -57,8 +57,8 @@ func (e *resolvingEngine) GenerateOutput(_ context.Context, _ *topology.Graph, _
 func TestKubernetesProviderFailurePreservesOutput(t *testing.T) {
 	ctx := context.Background()
 	client := fake.NewSimpleClientset(
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker-a", Labels: map[string]string{"rack": "r1"}}},
-		&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "topology", Namespace: "slurm"}},
+		&corev1.Node{Name: "worker-a", Labels: map[string]string{"rack": "r1"}},
+		&corev1.ConfigMap{Name: "topology", Namespace: "slurm"},
 	)
 	prv, err := nodelabels.New(client, map[string]any{"topologyLabels": []string{"rack"}})
 	require.NoError(t, err)
@@ -127,40 +127,28 @@ func (*resolvingProvider) GenerateTopologyConfig(_ context.Context, _ *int, _ []
 	return nil, nil
 }
 
-func TestCheckCredentials(t *testing.T) {
-	credPayload := map[string]any{"key1": "val1"}
-	credConfig := map[string]any{"key2": "val2"}
-
-	testCases := []struct {
-		name     string
-		payload  map[string]any
-		config   map[string]any
-		expected map[string]any
-	}{
-		{
-			name:     "Case 1: payload only",
-			payload:  credPayload,
-			expected: credPayload,
-		},
-		{
-			name:     "Case 2: config only",
-			config:   credConfig,
-			expected: credConfig,
-		},
-		{
-			name:     "Case 3: both",
-			payload:  credPayload,
-			config:   credConfig,
-			expected: credPayload,
-		},
+func TestProcessTopologyRequestUsesRequestCredentials(t *testing.T) {
+	oldSrv := srv
+	oldProvider, oldEngine := registry.Providers["test"], registry.Engines["slurm"]
+	t.Cleanup(func() {
+		srv = oldSrv
+		registry.Providers["test"], registry.Engines["slurm"] = oldProvider, oldEngine
+	})
+	srv = &HttpServer{cfg: &config.Config{Credentials: map[string]any{"apiKey": "fake-config-key"}}}
+	registry.Engines["slurm"] = func(context.Context, engines.Config) (engines.Engine, *httperr.Error) {
+		return &resolvingEngine{}, nil
 	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.expected, checkCredentials(tc.payload, tc.config))
+	for _, creds := range []map[string]any{nil, {}, {"apiKey": "fake-request-key"}} {
+		registry.Providers["test"] = func(_ context.Context, cfg providers.Config) (providers.Provider, *httperr.Error) {
+			require.Equal(t, creds, cfg.Creds)
+			return &resolvingProvider{}, nil
+		}
+		_, err := processTopologyRequest(&topology.Request{
+			Provider: topology.Provider{Name: "test", Creds: creds},
+			Engine:   topology.Engine{Name: "slurm"},
 		})
+		require.Nil(t, err)
 	}
-
 }
 
 func TestResolveComputeInstancesPrecedence(t *testing.T) {

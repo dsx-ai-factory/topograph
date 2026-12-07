@@ -19,7 +19,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -29,15 +30,19 @@ type Request struct {
 	Nodes    []ComputeInstances `json:"nodes"`
 }
 
+// Provider selects a provider in a topology request (JSON) and in the server
+// configuration file (YAML). The configuration file does not accept Creds.
 type Provider struct {
-	Name   string         `json:"name"`
-	Creds  map[string]any `json:"creds"` // access credentials
-	Params map[string]any `json:"params"`
+	Name   string         `json:"name" yaml:"name"`
+	Creds  map[string]any `json:"creds" yaml:"creds,omitempty"` // access credentials
+	Params map[string]any `json:"params" yaml:"params,omitempty"`
 }
 
+// Engine selects an engine in a topology request (JSON) and in the server
+// configuration file (YAML).
 type Engine struct {
-	Name   string         `json:"name"`
-	Params map[string]any `json:"params"`
+	Name   string         `json:"name" yaml:"name"`
+	Params map[string]any `json:"params" yaml:"params,omitempty"`
 }
 
 type ComputeInstances struct {
@@ -103,11 +108,7 @@ func map2string[T string | any](m map[string]T, prefix string, hide bool, suffix
 	sb.WriteString(escapeLineBreaks(prefix))
 	sb.WriteString(": [")
 	if n := len(m); n != 0 {
-		keys := make([]string, 0, n)
-		for key := range m {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
+		keys := slices.Sorted(maps.Keys(m))
 		terms := make([]string, 0, n)
 		for _, key := range keys {
 			if hide {

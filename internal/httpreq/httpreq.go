@@ -177,8 +177,7 @@ func doRequest(f RequestFunc, insecureSkipVerify, allowRedirects bool, opts Requ
 		}
 		code := http.StatusBadGateway
 		msg := err.Error()
-		var urlErr *url.Error
-		isURLErr := errors.As(err, &urlErr)
+		urlErr, isURLErr := errors.AsType[*url.Error](err)
 		switch {
 		case errors.Is(err, errRedirectNotAllowed):
 			// The *url.Error wrapping the refusal repeats the raw Location; report
@@ -227,8 +226,10 @@ func CancellationStatus(err error) (int, bool) {
 	if errors.Is(err, context.Canceled) {
 		return http.StatusRequestTimeout, true
 	}
-	var timeout net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout()) {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return http.StatusGatewayTimeout, true
+	}
+	if timeout, ok := errors.AsType[net.Error](err); ok && timeout.Timeout() {
 		return http.StatusGatewayTimeout, true
 	}
 	return 0, false

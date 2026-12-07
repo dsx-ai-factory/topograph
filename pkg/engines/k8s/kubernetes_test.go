@@ -51,11 +51,12 @@ func TestGenerateOutputClearsProviderExcludedNodes(t *testing.T) {
 					params["fabricLabels"] = []string{outputKey}
 				}
 				newNode := func(name, pool string) *corev1.Node {
-					return &corev1.Node{ObjectMeta: metav1.ObjectMeta{
+					return &corev1.Node{
 						Name:        name,
 						Labels:      map[string]string{"rack": "r1", "pool": pool, "example.com/workload": "keep", "example.com/source-domain": "source", outputKey: "old", topology.FabricTierKey(4): "stale", topology.KeyTopologyXclrDomain: "old-domain", topology.KeyTopologyXclrSubDomain: "old-subdomain"},
 						Annotations: map[string]string{topology.KeyNodeInstance: name, topology.KeyNodeRegion: "local"},
-					}, Status: corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}}}
+						Status:      corev1.NodeStatus{Conditions: []corev1.NodeCondition{{Type: corev1.NodeReady, Status: corev1.ConditionTrue}}},
+					}
 				}
 				healthy, excluded := newNode("healthy", "gpu"), newNode("excluded", "gpu")
 				outside, unrequested := newNode("outside-selector", "cpu"), newNode("unrequested", "gpu")
@@ -115,8 +116,8 @@ func TestGenerateOutputClearsProviderExcludedNodes(t *testing.T) {
 
 func TestGenerateOutputPreservesNodesWithoutResolvedMetadata(t *testing.T) {
 	client := fake.NewSimpleClientset(
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "identified", Labels: map[string]string{"rack": "r1"}, Annotations: map[string]string{topology.KeyNodeInstance: "id", topology.KeyNodeRegion: "local"}}},
-		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "unidentified", Labels: map[string]string{topology.FabricTierKey(0): "keep"}}},
+		&corev1.Node{Name: "identified", Labels: map[string]string{"rack": "r1"}, Annotations: map[string]string{topology.KeyNodeInstance: "id", topology.KeyNodeRegion: "local"}},
+		&corev1.Node{Name: "unidentified", Labels: map[string]string{topology.FabricTierKey(0): "keep"}},
 	)
 	params, err := getParameters(nil)
 	require.NoError(t, err)
@@ -137,10 +138,10 @@ func TestGenerateOutputPreservesNodesWithoutResolvedMetadata(t *testing.T) {
 
 func TestGenerateOutputPreservesLabelsForAbsentGraph(t *testing.T) {
 	for _, graph := range []*topology.Graph{nil, {}} {
-		client := fake.NewSimpleClientset(&corev1.Node{ObjectMeta: metav1.ObjectMeta{
+		client := fake.NewSimpleClientset(&corev1.Node{
 			Name: "worker", Labels: map[string]string{topology.FabricTierKey(0): "keep"},
 			Annotations: map[string]string{topology.KeyNodeInstance: "worker", topology.KeyNodeRegion: "local"},
-		}})
+		})
 		params, err := getParameters(nil)
 		require.NoError(t, err)
 		eng := &K8sEngine{client: client, params: params}
@@ -154,11 +155,11 @@ func TestGenerateOutputPreservesLabelsForAbsentGraph(t *testing.T) {
 }
 
 func TestGetComputeInstances(t *testing.T) {
-	nodeErr1 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "err1"}}
-	nodeErr2 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "err2", Annotations: map[string]string{topology.KeyNodeInstance: "instance"}}}
-	node1 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node1", Annotations: map[string]string{topology.KeyNodeInstance: "i1", topology.KeyNodeRegion: "r1"}}}
-	node2 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node2", Annotations: map[string]string{topology.KeyNodeInstance: "i2", topology.KeyNodeRegion: "r1"}}}
-	node3 := corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "node3", Annotations: map[string]string{topology.KeyNodeInstance: "i3", topology.KeyNodeRegion: "r2"}}}
+	nodeErr1 := corev1.Node{Name: "err1"}
+	nodeErr2 := corev1.Node{Name: "err2", Annotations: map[string]string{topology.KeyNodeInstance: "instance"}}
+	node1 := corev1.Node{Name: "node1", Annotations: map[string]string{topology.KeyNodeInstance: "i1", topology.KeyNodeRegion: "r1"}}
+	node2 := corev1.Node{Name: "node2", Annotations: map[string]string{topology.KeyNodeInstance: "i2", topology.KeyNodeRegion: "r1"}}
+	node3 := corev1.Node{Name: "node3", Annotations: map[string]string{topology.KeyNodeInstance: "i3", topology.KeyNodeRegion: "r2"}}
 
 	testCases := []struct {
 		name  string
@@ -210,10 +211,10 @@ func TestGetComputeInstances(t *testing.T) {
 }
 
 func TestCustomNodeMetadataWithoutBroker(t *testing.T) {
-	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{
+	node := &corev1.Node{
 		Name:   "worker",
 		Labels: map[string]string{"example.com/id": "i-worker", "topology.kubernetes.io/region": "region-a"},
-	}}
+	}
 	client := fake.NewClientset(node)
 	params, err := getParameters(nil)
 	require.NoError(t, err)
@@ -235,7 +236,7 @@ func TestCustomNodeMetadataWithoutBroker(t *testing.T) {
 }
 
 func TestAddNodeLabelsReusesListedNodesAndPatchesOnlyChanges(t *testing.T) {
-	changedNode := &corev1.Node{ObjectMeta: metav1.ObjectMeta{
+	changedNode := &corev1.Node{
 		Name: "changed",
 		Annotations: map[string]string{
 			topology.KeyNodeInstance: "i-changed",
@@ -245,9 +246,8 @@ func TestAddNodeLabelsReusesListedNodesAndPatchesOnlyChanges(t *testing.T) {
 			topology.FabricTierKey(0): "old-leaf",
 			topology.FabricTierKey(3): "stale-tier",
 			"workload.example/label":  "keep",
-		},
-	}}
-	unchangedNode := &corev1.Node{ObjectMeta: metav1.ObjectMeta{
+		}}
+	unchangedNode := &corev1.Node{
 		Name: "unchanged",
 		Annotations: map[string]string{
 			topology.KeyNodeInstance: "i-unchanged",
@@ -255,8 +255,7 @@ func TestAddNodeLabelsReusesListedNodesAndPatchesOnlyChanges(t *testing.T) {
 		},
 		Labels: map[string]string{
 			topology.FabricTierKey(0): "leaf",
-		},
-	}}
+		}}
 	client := fake.NewSimpleClientset(changedNode, unchangedNode)
 	eng := &K8sEngine{
 		client: client,
@@ -300,12 +299,11 @@ func TestAddNodeLabelsReusesListedNodesAndPatchesOnlyChanges(t *testing.T) {
 }
 
 func TestAddNodeLabelsListsOnceWhenNodesWereNotPreviouslyLoaded(t *testing.T) {
-	client := fake.NewSimpleClientset(&corev1.Node{ObjectMeta: metav1.ObjectMeta{
+	client := fake.NewSimpleClientset(&corev1.Node{
 		Name: "node",
 		Labels: map[string]string{
 			topology.FabricTierKey(0): "old-leaf",
-		},
-	}})
+		}})
 	eng := &K8sEngine{
 		client: client,
 		params: &Params{
@@ -326,11 +324,11 @@ func TestAddNodeLabelsListsOnceWhenNodesWereNotPreviouslyLoaded(t *testing.T) {
 }
 
 func TestAddNodeLabelsSkipsNodesOutsideSelector(t *testing.T) {
-	selectedNode := &corev1.Node{ObjectMeta: metav1.ObjectMeta{
+	selectedNode := &corev1.Node{
 		Name:   "selected",
 		Labels: map[string]string{"topology.example/enabled": "true"},
-	}}
-	excludedNode := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "excluded"}}
+	}
+	excludedNode := &corev1.Node{Name: "excluded"}
 	client := fake.NewSimpleClientset(selectedNode, excludedNode)
 	eng := &K8sEngine{
 		client: client,
@@ -373,8 +371,8 @@ func TestAddNodeLabelsSkipsNodeOutsideSelectorFilteredInstances(t *testing.T) {
 }
 
 func TestAddNodeLabelsSkipsProviderOnlyNodeWithSuppliedInstancesAndNoSelector(t *testing.T) {
-	requestedNode := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "requested"}}
-	providerOnlyNode := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "provider-only"}}
+	requestedNode := &corev1.Node{Name: "requested"}
+	providerOnlyNode := &corev1.Node{Name: "provider-only"}
 	client := fake.NewSimpleClientset(requestedNode, providerOnlyNode)
 	eng := &K8sEngine{
 		client: client,
@@ -402,11 +400,11 @@ func TestAddNodeLabelsSkipsProviderOnlyNodeWithSuppliedInstancesAndNoSelector(t 
 }
 
 func TestResolveComputeInstancesCachesSelectedNodesAndDefersExcludedNodes(t *testing.T) {
-	selectedNode := &corev1.Node{ObjectMeta: metav1.ObjectMeta{
+	selectedNode := &corev1.Node{
 		Name:   "selected",
 		Labels: map[string]string{"topology.example/enabled": "true"},
-	}}
-	excludedNode := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "excluded"}}
+	}
+	excludedNode := &corev1.Node{Name: "excluded"}
 	client := fake.NewSimpleClientset(selectedNode, excludedNode)
 	eng := &K8sEngine{
 		client: client,
@@ -525,10 +523,8 @@ func TestMergeNodeLabels(t *testing.T) {
 		{
 			name: "Case 3: merge",
 			node: &corev1.Node{
-				ObjectMeta: metav1.ObjectMeta{
-					Labels:      map[string]string{"a": "1", "b": "2", "c": "x"},
-					Annotations: map[string]string{"a": "1", "b": "2", "c": "x"},
-				},
+				Labels:      map[string]string{"a": "1", "b": "2", "c": "x"},
+				Annotations: map[string]string{"a": "1", "b": "2", "c": "x"},
 			},
 			in:  map[string]string{"c": "3", "d": "4"},
 			out: map[string]string{"a": "1", "b": "2", "c": "3", "d": "4"},
@@ -537,16 +533,14 @@ func TestMergeNodeLabels(t *testing.T) {
 			name:                         "Case 4: source label overrides provider accelerator domain",
 			acceleratorDomainSourceLabel: "example.com/accelerator-domain",
 			node: &corev1.Node{
-				ObjectMeta: metav1.ObjectMeta{
-					Labels: map[string]string{
-						"example.com/accelerator-domain":  "source-domain",
-						topology.KeyTopologyXclrDomain:    "old-domain",
-						topology.KeyTopologyXclrSubDomain: "old-sub-domain",
-						topology.FabricTierKey(0):         "old-leaf",
-						topology.FabricTierKey(3):         "stale-fabric",
-						"fabric.topograph.run/core":       "legacy-core",
-						"workload.example/label":          "keep",
-					},
+				Labels: map[string]string{
+					"example.com/accelerator-domain":  "source-domain",
+					topology.KeyTopologyXclrDomain:    "old-domain",
+					topology.KeyTopologyXclrSubDomain: "old-sub-domain",
+					topology.FabricTierKey(0):         "old-leaf",
+					topology.FabricTierKey(3):         "stale-fabric",
+					"fabric.topograph.run/core":       "legacy-core",
+					"workload.example/label":          "keep",
 				},
 			},
 			in: map[string]string{
@@ -566,10 +560,8 @@ func TestMergeNodeLabels(t *testing.T) {
 		{
 			name: "Case 5: omitted source label uses provider accelerator domain",
 			node: &corev1.Node{
-				ObjectMeta: metav1.ObjectMeta{
-					Labels: map[string]string{
-						"example.com/accelerator-domain": "unconfigured-source-domain",
-					},
+				Labels: map[string]string{
+					"example.com/accelerator-domain": "unconfigured-source-domain",
 				},
 			},
 			in: map[string]string{
@@ -613,10 +605,8 @@ func TestMergeNodeLabels(t *testing.T) {
 		{
 			name: "Case 8: remove stale accelerator sub-domain label",
 			node: &corev1.Node{
-				ObjectMeta: metav1.ObjectMeta{
-					Labels: map[string]string{
-						topology.KeyTopologyXclrSubDomain: "stale-sub-domain",
-					},
+				Labels: map[string]string{
+					topology.KeyTopologyXclrSubDomain: "stale-sub-domain",
 				},
 			},
 			out: map[string]string{},
