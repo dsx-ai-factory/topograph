@@ -209,17 +209,32 @@ The Helm chart wires `/healthz` into both `livenessProbe` and `readinessProbe` o
 
 ### Metrics
 
-`pkg/metrics/` registers five Prometheus collectors, all under the `topograph` subsystem:
+`pkg/metrics/` registers Prometheus collectors, all under the `topograph` subsystem:
 
 | Metric | Type | Labels | When it is emitted |
 |---|---|---|---|
 | `topograph_http_request_duration_seconds` | histogram | `method`, `path`, `proto`, `from`, `status` | Every HTTP request, from the logging middleware. Default buckets. |
 | `topograph_request_duration_seconds` | histogram | `provider`, `engine`, `status` | Once per topology-generation attempt, and once for each request rejected while being read or validated. Buckets run from 1s to 30s; anything slower falls into `+Inf`. |
+| `topograph_topology_last_success_timestamp_seconds` | gauge | none | Unix time of the last successful configured refresh on this API server. Zero until the first success. |
+| `topograph_topology_last_refresh_status_code` | gauge | none | HTTP status from the last completed configured refresh after retries. Zero until the first completion. |
 | `topograph_version` | gauge | `version` | Set to 1 on each HTTP request. Use it to confirm which build is running. |
 | `topograph_missing_topology` | gauge | `provider`, `node` | Set to 1 for each requested node the provider returned no topology for. |
 | `topograph_validation_error_total` | counter | `type` | Registered, but nothing in the tree increments it today, so no series appears. |
 
 `topograph_request_duration_seconds` is the one to alert on. Split it by `status`: a rising non-`200` rate names the provider and the engine involved. Because the API Server retries a failed generation, one logical request can produce several observations.
+
+The refresh gauges track `POST /v1/generate` requests that use the server's
+configured provider and engine and supply no explicit nodes. Queued requests,
+invalid requests, lookups, and requests with overrides do not update the
+gauges. The timestamp is process-local and resets on restart.
+
+To check freshness, alert when the latest completed refresh status is 4xx/5xx
+or when the last-success timestamp is older than the expected refresh cadence.
+Use an age threshold only if you have a periodic trigger. In an event-driven
+deployment, troubleshoot a failed refresh by comparing it with the last
+successful timestamp and the per-attempt metrics. Check the scrape target
+separately for availability. These metrics describe refreshes and existing
+scheduler policy continues to govern admission.
 
 Two caveats on `topograph_missing_topology`: it is only ever set, never cleared, so an existing series means "this node was missing at some point since the process started", not "this node is missing now". Restarting the API Server resets it. The same nodes appear in the generated topology under the `no-topology` vertex, which is the authoritative current view.
 
