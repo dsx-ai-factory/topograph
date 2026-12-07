@@ -251,7 +251,26 @@ func TestGetIbTreeWarnsAboutNodesWithConflictingHostNames(t *testing.T) {
 	require.Contains(t, logs.String(), "which other HCAs report as")
 	require.Equal(t, 1, strings.Count(logs.String(), "left out of the topology"))
 	require.Contains(t, logs.String(), `["node-01"]`)
-	require.Contains(t, logs.String(), "no HCA host name resolved to the node")
+	require.Contains(t, logs.String(), "no HCA host name resolved to them")
+}
+
+// The instances of a request map an instance ID to a node name, so two IDs
+// can carry the same name. The node is listed once, and counted once.
+func TestGetIbTreeWarnsOnceForDuplicateNodeName(t *testing.T) {
+	logs := captureKlog(t)
+	output := leafOutput("node-a mlx5_0", firmwareDesc)
+	cis := []topology.ComputeInstances{{
+		Region:    "on-prem",
+		Instances: map[string]string{"i-1": "node-a", "i-2": "node-b", "i-3": "node-b"},
+	}}
+
+	_, err := getIbTree(context.TODO(), cis, &staticIBNetDiscover{output: output})
+	require.NoError(t, err)
+	klog.Flush()
+
+	require.Equal(t, 1, strings.Count(logs.String(), "left out of the topology"))
+	require.Contains(t, logs.String(), `1 node(s) left out`)
+	require.Contains(t, logs.String(), `["node-b"]`)
 }
 
 // A node that its own run did not find is not reported when a run from
