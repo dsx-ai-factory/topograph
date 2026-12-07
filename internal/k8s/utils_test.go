@@ -25,6 +25,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
@@ -376,4 +377,13 @@ func TestValidateLabelKey(t *testing.T) {
 			require.ErrorContains(t, err, tc.err)
 		})
 	}
+}
+
+func TestHashLabelValue(t *testing.T) {
+	for _, val := range []string{"", "a/b c", string(make([]byte, 200)), "ocid1.instance.oc1.phx.abcdef"} {
+		v := HashLabelValue(val)
+		require.Empty(t, validation.IsValidLabelValue(v), val)
+		require.Equal(t, v, HashLabelValue(val))
+	}
+	require.NotEqual(t, HashLabelValue("a"), HashLabelValue("b"))
 }

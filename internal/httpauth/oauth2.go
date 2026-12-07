@@ -39,47 +39,57 @@ type TokenSource struct {
 	token  *oauth2.Token
 }
 
+// validateOAuth2 checks an OAuth2 configuration and its credentials without
+// network I/O.
+func validateOAuth2(auth AuthConfig, creds Credentials) *httperr.Error {
+	if auth.Type != "oauth2" || auth.OAuth2 == nil || auth.Bearer != nil {
+		return httperr.NewError(http.StatusBadRequest, "OAuth2 requires type oauth2 and only the oauth2 configuration block")
+	}
+	config := *auth.OAuth2
+	switch config.AuthStyle {
+	case "", "basic", "form":
+	default:
+		return httperr.NewError(http.StatusBadRequest, "OAuth2 authStyle must be basic or form")
+	}
+	if !validTokenURL(config.TokenURL) {
+		return httperr.NewError(http.StatusBadRequest, "OAuth2 token URL must be an absolute HTTPS URL without user information or fragment")
+	}
+	if strings.TrimSpace(creds["clientId"]) == "" {
+		return httperr.NewError(http.StatusBadRequest, "OAuth2 requires a nonempty clientId credential")
+	}
+	if strings.TrimSpace(creds["clientSecret"]) == "" {
+		return httperr.NewError(http.StatusBadRequest, "OAuth2 requires a nonempty clientSecret credential")
+	}
+	for _, scope := range config.Scopes {
+		if scope == "" {
+			return httperr.NewError(http.StatusBadRequest, "invalid OAuth2 scope")
+		}
+		for _, char := range scope {
+			// RFC 6749 scope-token excludes whitespace, quotes and backslashes.
+			if char < 0x21 || char > 0x7e || char == '"' || char == '\\' {
+				return httperr.NewError(http.StatusBadRequest, "invalid OAuth2 scope")
+			}
+		}
+	}
+	return nil
+}
+
 // NewClientCredentialsSource validates configuration without network I/O. The
 // supplied client controls TLS, transport and timeout settings; a shallow copy
 // disables redirects so credentials cannot be forwarded to another endpoint.
 // Client and transport settings must not be mutated concurrently with requests.
 // Invalid configuration returns an HTTP 400 error.
 func NewClientCredentialsSource(auth AuthConfig, creds Credentials, client *http.Client) (*TokenSource, *httperr.Error) {
-	if auth.Type != "oauth2" || auth.OAuth2 == nil || auth.Bearer != nil {
-		return nil, httperr.NewError(http.StatusBadRequest, "OAuth2 requires type oauth2 and only the oauth2 configuration block")
-	}
-	config := *auth.OAuth2
-	var authStyle oauth2.AuthStyle
-	switch config.AuthStyle {
-	case "", "basic":
-		authStyle = oauth2.AuthStyleInHeader
-	case "form":
-		authStyle = oauth2.AuthStyleInParams
-	default:
-		return nil, httperr.NewError(http.StatusBadRequest, "OAuth2 authStyle must be basic or form")
-	}
-	if !validTokenURL(config.TokenURL) {
-		return nil, httperr.NewError(http.StatusBadRequest, "OAuth2 token URL must be an absolute HTTPS URL without user information or fragment")
-	}
-	if strings.TrimSpace(creds["clientId"]) == "" {
-		return nil, httperr.NewError(http.StatusBadRequest, "OAuth2 requires a nonempty clientId credential")
-	}
-	if strings.TrimSpace(creds["clientSecret"]) == "" {
-		return nil, httperr.NewError(http.StatusBadRequest, "OAuth2 requires a nonempty clientSecret credential")
+	if err := validateOAuth2(auth, creds); err != nil {
+		return nil, err
 	}
 	if client == nil {
 		return nil, httperr.NewError(http.StatusBadRequest, "OAuth2 requires an explicit HTTP client")
 	}
-	for _, scope := range config.Scopes {
-		if scope == "" {
-			return nil, httperr.NewError(http.StatusBadRequest, "invalid OAuth2 scope")
-		}
-		for _, char := range scope {
-			// RFC 6749 scope-token excludes whitespace, quotes and backslashes.
-			if char < 0x21 || char > 0x7e || char == '"' || char == '\\' {
-				return nil, httperr.NewError(http.StatusBadRequest, "invalid OAuth2 scope")
-			}
-		}
+	config := *auth.OAuth2
+	authStyle := oauth2.AuthStyleInHeader
+	if config.AuthStyle == "form" {
+		authStyle = oauth2.AuthStyleInParams
 	}
 	return &TokenSource{
 		config: clientcredentials.Config{
