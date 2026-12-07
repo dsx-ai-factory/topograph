@@ -256,6 +256,10 @@ filesystems, and the runtime-default seccomp profile.
 
 Use a namespace with standard OpenShift SCC admission. Verify the rendered
 Pod specs against the intended ServiceAccounts before installation.
+The example sets `openshift.io/required-scc: restricted-v2` on both probe Pods
+through `tests.podAnnotations`. Verify that the Helm caller or the probe
+Pod's ServiceAccount (`default` in the release namespace) can use this SCC. Check each admitted Pod's
+`openshift.io/scc` annotation during `helm test`.
 Providers that run host discovery tools or require the broker have their
 own permissions and deployment requirements.
 

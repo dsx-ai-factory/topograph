@@ -36,6 +36,9 @@ config:
       key: topology.kubernetes.io/region
 nodeDataBroker:
   enabled: false
+tests:
+  podAnnotations:
+    openshift.io/required-scc: restricted-v2
 
 # Let restricted-v2 assign the UID and supplemental group. The Helm test
 # Pods use the same Pod security context as the API server.

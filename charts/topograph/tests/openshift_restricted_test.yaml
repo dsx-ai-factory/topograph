@@ -62,3 +62,6 @@ tests:
       - equal:
           path: spec.automountServiceAccountToken
           value: false
+      - equal:
+          path: metadata.annotations["openshift.io/required-scc"]
+          value: restricted-v2
