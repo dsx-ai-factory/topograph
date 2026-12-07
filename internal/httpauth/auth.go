@@ -49,6 +49,19 @@ func AcquireToken(ctx context.Context, auth AuthConfig, creds Credentials, clien
 	}
 }
 
+// Validate checks an auth configuration and its credentials without network
+// I/O. Only the oauth2 and bearer types are supported, as for AcquireToken.
+func Validate(auth AuthConfig, creds Credentials) *httperr.Error {
+	switch auth.Type {
+	case "oauth2":
+		return validateOAuth2(auth, creds)
+	case "bearer":
+		return validateBearer(auth, creds)
+	default:
+		return httperr.NewError(http.StatusBadRequest, "token acquisition requires auth type oauth2 or bearer")
+	}
+}
+
 func validTokenURL(rawURL string) bool {
 	u, err := url.Parse(rawURL)
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == ""

@@ -18,10 +18,13 @@ package k8s
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/util/validation"
 
+	internalk8s "github.com/dsx-ai-factory/topograph/internal/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 	"github.com/dsx-ai-factory/topograph/pkg/translate"
 )
@@ -312,4 +315,63 @@ func TestApplyNodeLabelsSkipsUnnamedComputeNodes(t *testing.T) {
 			topology.FabricTierKey(0):      "leaf",
 		},
 	}, labeler.data)
+}
+
+func TestCheckLabel(t *testing.T) {
+	long := strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		name string
+		val  string
+		keep bool
+	}{
+		{"simple", "leaf-07", true},
+		{"dots and underscores", "rack_1.zone-a", true},
+		{"max length", strings.Repeat("a", 63), true},
+		{"empty", "", true},
+		{"too long", long, false},
+		{"slash", "leaf/07", false},
+		{"space", "spine 2", false},
+		{"colon", "rack:14", false},
+		{"leading dash", "-leaf", false},
+		{"trailing dot", "leaf.", false},
+		{"base64 padding", "bGVhZg==", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := NewTopologyLabeler(NewTopologyLabelKeys(nil, ""))
+			got := l.checkLabel(tc.val)
+			require.Empty(t, validation.IsValidLabelValue(got))
+			if tc.keep {
+				require.Equal(t, tc.val, got)
+			} else {
+				require.Equal(t, internalk8s.HashLabelValue(tc.val), got)
+			}
+			require.Equal(t, got, l.checkLabel(tc.val))
+		})
+	}
+}
+
+func TestBuildNodeLabelsHashesInvalidValues(t *testing.T) {
+	cluster := topology.NewClusterTopology()
+	for _, id := range []string{"i-1", "i-2"} {
+		cluster.Append(&topology.InstanceTopology{
+			InstanceID:      id,
+			FabricTiers:     topology.ClosestFirstFabricTiers("zones/z1/leaf/07", "spine-1"),
+			XclrDomainID:    "nvl:1",
+			XclrSubDomainID: "sub 1",
+		})
+	}
+	cis := []topology.ComputeInstances{{Instances: map[string]string{"i-1": "node-1", "i-2": "node-2"}}}
+	graph := cluster.ToGraph("test", cis, 0, false)
+
+	labels, err := NewTopologyLabeler(NewTopologyLabelKeys(nil, "")).BuildNodeLabels(graph)
+	require.NoError(t, err)
+	require.Len(t, labels, 2)
+	require.Equal(t, labels["node-1"], labels["node-2"])
+	for key, val := range labels["node-1"] {
+		require.Empty(t, validation.IsValidLabelValue(val), "%s=%s", key, val)
+	}
+	require.Equal(t, internalk8s.HashLabelValue("zones/z1/leaf/07"), labels["node-1"][topology.KeyFabricTierPrefix+"0"])
+	require.Equal(t, "spine-1", labels["node-1"][topology.KeyFabricTierPrefix+"1"])
+	require.Equal(t, internalk8s.HashLabelValue("nvl:1"), labels["node-1"][topology.KeyTopologyXclrDomain])
+	require.Equal(t, internalk8s.HashLabelValue("sub 1"), labels["node-1"][topology.KeyTopologyXclrSubDomain])
 }

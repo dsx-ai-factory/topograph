@@ -128,26 +128,30 @@ func (*resolvingProvider) GenerateTopologyConfig(_ context.Context, _ *int, _ []
 }
 
 func TestProcessTopologyRequestUsesRequestCredentials(t *testing.T) {
-	oldSrv := srv
-	oldProvider, oldEngine := registry.Providers["test"], registry.Engines["slurm"]
-	t.Cleanup(func() {
-		srv = oldSrv
-		registry.Providers["test"], registry.Engines["slurm"] = oldProvider, oldEngine
-	})
-	srv = &HttpServer{cfg: &config.Config{Credentials: map[string]any{"apiKey": "fake-config-key"}}}
-	registry.Engines["slurm"] = func(context.Context, engines.Config) (engines.Engine, *httperr.Error) {
-		return &resolvingEngine{}, nil
-	}
-	for _, creds := range []map[string]any{nil, {}, {"apiKey": "fake-request-key"}} {
-		registry.Providers["test"] = func(_ context.Context, cfg providers.Config) (providers.Provider, *httperr.Error) {
-			require.Equal(t, creds, cfg.Creds)
-			return &resolvingProvider{}, nil
-		}
-		_, err := processTopologyRequest(&topology.Request{
-			Provider: topology.Provider{Name: "test", Creds: creds},
-			Engine:   topology.Engine{Name: "slurm"},
+	for _, name := range []string{"test", "http"} {
+		t.Run(name, func(t *testing.T) {
+			oldSrv := srv
+			oldProvider, oldEngine := registry.Providers[name], registry.Engines["slurm"]
+			t.Cleanup(func() {
+				srv = oldSrv
+				registry.Providers[name], registry.Engines["slurm"] = oldProvider, oldEngine
+			})
+			srv = &HttpServer{cfg: &config.Config{Credentials: map[string]any{"apiKey": "fake-config-key"}}}
+			registry.Engines["slurm"] = func(context.Context, engines.Config) (engines.Engine, *httperr.Error) {
+				return &resolvingEngine{}, nil
+			}
+			for _, creds := range []map[string]any{nil, {}, {"apiKey": "fake-request-key"}} {
+				registry.Providers[name] = func(_ context.Context, cfg providers.Config) (providers.Provider, *httperr.Error) {
+					require.Equal(t, creds, cfg.Creds)
+					return &resolvingProvider{}, nil
+				}
+				_, err := processTopologyRequest(&topology.Request{
+					Provider: topology.Provider{Name: name, Creds: creds},
+					Engine:   topology.Engine{Name: "slurm"},
+				})
+				require.Nil(t, err)
+			}
 		})
-		require.Nil(t, err)
 	}
 }
 

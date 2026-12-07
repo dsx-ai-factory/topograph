@@ -102,10 +102,13 @@ type RequestFunc func() (*http.Request, *httperr.Error)
 // body when positive: a larger body fails with a non-retryable 502 (see
 // IsResponseTooLarge) instead of being truncated. Redact omits URLs and raw upstream details from logs and errors;
 // the response body is still returned to trusted callers for API error mapping.
+// Backoff, when set, replaces the default exponential backoff between retries;
+// attempt counts from 0.
 type RequestOptions struct {
 	Client           *http.Client
 	MaxResponseBytes int64
 	Redact           bool
+	Backoff          func(resp *http.Response, attempt int) time.Duration
 }
 
 var errRedirectNotAllowed = errors.New("redirects are not allowed")
@@ -251,6 +254,7 @@ func DoRequestWithRetries(f RequestFunc, insecureSkipVerify bool) ([]byte, *http
 }
 
 // DoRequestWithRetriesAndOptions uses the shared retry policy with explicit HTTP options.
+// The request function runs before every attempt.
 func DoRequestWithRetriesAndOptions(f RequestFunc, insecureSkipVerify bool, opts RequestOptions) ([]byte, *httperr.Error) {
 	klog.V(4).Infof("Sending HTTP request with retries")
 	attempt := 0
@@ -270,7 +274,12 @@ func DoRequestWithRetriesAndOptions(f RequestFunc, insecureSkipVerify bool, opts
 		if err == nil || attempt == maxRetries || IsResponseTooLarge(err) || !ShouldRetry(err.Code()) {
 			return body, err
 		}
-		wait := GetNextBackoff(resp, backOff, attempt-1)
+		var wait time.Duration
+		if opts.Backoff != nil {
+			wait = opts.Backoff(resp, attempt-1)
+		} else {
+			wait = GetNextBackoff(resp, backOff, attempt-1)
+		}
 		klog.Infof("Attempt %d failed with error: %v. Retrying in %s", attempt, err, wait.String())
 		if !waitForRetry(requestCtx, wait) {
 			return body, contextFailure(requestCtx, err, opts)
