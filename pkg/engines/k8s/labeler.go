@@ -18,8 +18,10 @@ package k8s
 import (
 	"context"
 	"fmt"
-	"hash/fnv"
 	"slices"
+
+	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/klog/v2"
 
 	internalk8s "github.com/dsx-ai-factory/topograph/internal/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
@@ -222,20 +224,21 @@ func (l *topologyLabeler) getTierLabels(v *topology.Vertex, nodeMap NodeLabelMap
 	return nil
 }
 
-// checkLabel preserves valid-length values and hashes values that exceed the
-// Kubernetes 63-character label-value limit.
+// checkLabel preserves valid Kubernetes label values and hashes the rest:
+// values longer than 63 characters, and values with characters or a first or
+// last character that label values do not allow. A hashed value is logged so
+// operators can map it back to the original identifier.
 func (l *topologyLabeler) checkLabel(val string) string {
 	v, ok := l.mapper[val]
 	if ok {
 		return v
 	}
 
-	if len(val) <= 63 {
+	if len(validation.IsValidLabelValue(val)) == 0 {
 		v = val
 	} else {
-		h := fnv.New64a()
-		h.Write([]byte(val))
-		v = fmt.Sprintf("x%x", h.Sum64())
+		v = internalk8s.HashLabelValue(val)
+		klog.V(4).Infof("Label value %q is not a valid Kubernetes label value; using %q", val, v)
 	}
 
 	l.mapper[val] = v
