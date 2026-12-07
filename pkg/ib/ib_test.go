@@ -481,3 +481,50 @@ func TestGenerateTopologyConfigSameHostTwoHCAs(t *testing.T) {
 	leaves := generateTwoLeaf(t, "gpu-01", "gpu-01", "gpu-01.example.com")
 	require.Equal(t, map[string][]string{"gpu-01.example.com": {"S-leaf-a", "S-leaf-b"}, "node-x": {"S-leaf-a"}, "node-y": {"S-leaf-b"}}, leaves)
 }
+
+// Two leaf switches as in twoLeafFabric. The HCA H-b still has the node
+// description that the adapter firmware sets, which names the adapter and not
+// the host, so no host name can be read from it.
+const firmwareDescFabric = `
+Switch	2 "S-spine"		# "MF0;spine:MQM9700/U1" enhanced port 0 lid 1 lmc 0
+[1]	"S-leaf-a"[1]		# "MF0;leaf-a:MQM9700/U1" lid 2 4xNDR
+[2]	"S-leaf-b"[1]		# "MF0;leaf-b:MQM9700/U1" lid 3 4xNDR
+
+Switch	2 "S-leaf-a"		# "MF0;leaf-a:MQM9700/U1" enhanced port 0 lid 2 lmc 0
+[1]	"S-spine"[1]		# "MF0;spine:MQM9700/U1" lid 1 4xNDR
+[2]	"H-a"[1]		# "node-a mlx5_0" lid 4 4xNDR
+[3]	"H-x"[1]		# "node-x mlx5_0" lid 6 4xNDR
+
+Switch	2 "S-leaf-b"		# "MF0;leaf-b:MQM9700/U1" enhanced port 0 lid 3 lmc 0
+[1]	"S-spine"[2]		# "MF0;spine:MQM9700/U1" lid 1 4xNDR
+[2]	"H-b"[1]		# "MT4129 ConnectX7   Mellanox Technologies" lid 5 4xNDR
+[3]	"H-y"[1]		# "node-y mlx5_0" lid 7 4xNDR
+
+Ca	1 "H-a"		# "node-a mlx5_0"
+[1](a)	"S-leaf-a"[2]		# "MF0;leaf-a:MQM9700/U1" lid 2 4xNDR
+
+Ca	1 "H-b"		# "MT4129 ConnectX7   Mellanox Technologies"
+[1](b)	"S-leaf-b"[2]		# "MF0;leaf-b:MQM9700/U1" lid 3 4xNDR
+
+Ca	1 "H-x"		# "node-x mlx5_0"
+[1](c)	"S-leaf-a"[3]		# "MF0;leaf-a:MQM9700/U1" lid 2 4xNDR
+
+Ca	1 "H-y"		# "node-y mlx5_0"
+[1](d)	"S-leaf-b"[3]		# "MF0;leaf-b:MQM9700/U1" lid 3 4xNDR
+`
+
+// An HCA that keeps the firmware node description is ignored, so a node whose
+// HCAs all keep it is left out of the tree and never appears among the names
+// that ibnetdiscover resolved.
+func TestGenerateTopologyConfigFirmwareNodeDescription(t *testing.T) {
+	switches, hca, err := ParseIbnetdiscoverFile([]byte(firmwareDescFabric))
+	require.NoError(t, err)
+	require.Len(t, switches, 3)
+	require.Equal(t, map[string]string{"H-a": "node-a", "H-x": "node-x", "H-y": "node-y"}, hca)
+
+	instances := map[string]string{"node-a": "node-a", "node-b": "node-b", "node-x": "node-x", "node-y": "node-y"}
+	forest, hca, err := GenerateTopologyConfig([]byte(firmwareDescFabric), []topology.ComputeInstances{{Region: "local", Instances: instances}})
+	require.NoError(t, err)
+	require.NotContains(t, slices.Collect(maps.Values(hca)), "node-b")
+	require.Equal(t, map[string][]string{"node-a": {"S-leaf-a"}, "node-x": {"S-leaf-a"}, "node-y": {"S-leaf-b"}}, leavesOf(forest))
+}
