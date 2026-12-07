@@ -16,6 +16,8 @@
 package tests
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,18 +33,35 @@ import (
 // without building anything.
 const recorder = "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$RECORD\"; done\n"
 
-// inherited lists the variables the Makefile reads, and those an outer make
-// passes down, that runMake drops from the test's environment. Under make test,
-// the outer make exports GIT_REF and IMAGE_TAG and puts its command-line
-// variables in MAKEFLAGS, which would override the values a case sets.
+// inherited lists the variables, besides GIT_*, that the Makefile reads or an
+// outer make passes down. Under make test, the outer make exports GIT_REF and
+// IMAGE_TAG and puts its command-line variables in MAKEFLAGS, which would
+// override the values a case sets.
 var inherited = map[string]bool{
-	"GIT_REF": true, "IMAGE_TAG": true, "IMAGE_REPO": true,
+	"IMAGE_TAG": true, "IMAGE_REPO": true,
 	"MAKEFLAGS": true, "MFLAGS": true, "MAKELEVEL": true,
 }
 
-// runMake runs make in the repository root with go and DOCKER_BIN replaced by
-// the recorder, and returns the recorded arguments.
-func runMake(t *testing.T, env []string, args ...string) []string {
+// cleanEnv returns the test's environment without the variables in inherited
+// and without any GIT_* variable. A git hook, for example, exports GIT_DIR and
+// GIT_INDEX_FILE, which would point the git commands of the test and of the
+// Makefile at the caller's repository.
+func cleanEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if inherited[name] || strings.HasPrefix(name, "GIT_") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	return env
+}
+
+// execMake runs make in the repository root with go and DOCKER_BIN replaced by
+// the recorder. It returns the output of make, the recorded arguments (nil if
+// nothing was recorded) and the error of make.
+func execMake(t *testing.T, env []string, args ...string) (string, []string, error) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("requires a POSIX shell")
@@ -64,19 +83,26 @@ func runMake(t *testing.T, env []string, args ...string) []string {
 
 	cmd := exec.Command("make", append([]string{"-s", "TARGETS=topograph", "DOCKER_BIN=" + shim}, args...)...)
 	cmd.Dir = ".."
-	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); !inherited[name] {
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
-	cmd.Env = append(cmd.Env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "RECORD="+record)
+	cmd.Env = append(cleanEnv(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "RECORD="+record)
 	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, string(out))
 
-	data, err := os.ReadFile(record)
-	require.NoError(t, err)
-	return strings.Split(strings.TrimSpace(string(data)), "\n")
+	data, readErr := os.ReadFile(record)
+	if errors.Is(readErr, fs.ErrNotExist) {
+		return string(out), nil, err
+	}
+	require.NoError(t, readErr)
+	return string(out), strings.Split(strings.TrimSpace(string(data)), "\n"), err
+}
+
+// runMake runs make like execMake, requires it to succeed and to record
+// something, and returns the recorded arguments.
+func runMake(t *testing.T, env []string, args ...string) []string {
+	t.Helper()
+	out, recorded, err := execMake(t, env, args...)
+	require.NoError(t, err, out)
+	require.NotNil(t, recorded, "nothing recorded: %s", out)
+	return recorded
 }
 
 // gitBranch creates a repository with one empty commit on branch and returns
@@ -96,6 +122,7 @@ func gitBranch(t *testing.T, branch string) []string {
 	} {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = dir
+		cmd.Env = cleanEnv()
 		out, err := cmd.CombinedOutput()
 		require.NoError(t, err, string(out))
 	}
@@ -148,24 +175,43 @@ func TestMakefileKeepsRefLiteral(t *testing.T) {
 		require.True(t, strings.HasSuffix(flags, "internal/version.Version="+odd), flags)
 	})
 
-	t.Run("image-push, default tag", func(t *testing.T) {
-		recorded := runMake(t, []string{"GIT_REF=" + ref}, "image-push", "IMAGE_REPO=example.com/topograph")
-		require.Contains(t, recorded, "GIT_REF="+ref)
-		require.Contains(t, recorded, "example.com/topograph:"+ref)
+	// The image cases use a release-like ref, so they also go through the
+	// guard that keeps image-push and docker-buildx from pushing a default
+	// vX.Y.Z tag to the release repository.
+	const release = "v1$(id)x"
+	const releaseRepo = "ghcr.io/dsx-ai-factory/topograph"
+
+	t.Run("image-push, default tag, other repository", func(t *testing.T) {
+		recorded := runMake(t, []string{"GIT_REF=" + release}, "image-push", "IMAGE_REPO=example.com/topograph")
+		require.Contains(t, recorded, "GIT_REF="+release)
+		require.Contains(t, recorded, "example.com/topograph:"+release)
 		for _, a := range recorded {
 			if strings.HasPrefix(a, "example.com/topograph:") {
-				require.Equal(t, "example.com/topograph:"+ref, a)
+				require.Equal(t, "example.com/topograph:"+release, a)
 			}
 		}
 	})
 
 	t.Run("image-push, explicit tag", func(t *testing.T) {
-		recorded := runMake(t, nil, "image-push", "IMAGE_TAG="+ref)
-		require.Contains(t, recorded, "ghcr.io/dsx-ai-factory/topograph:"+ref)
+		recorded := runMake(t, nil, "image-push", "IMAGE_TAG="+release)
+		require.Contains(t, recorded, releaseRepo+":"+release)
 		for _, a := range recorded {
-			if strings.HasPrefix(a, "ghcr.io/dsx-ai-factory/topograph:") {
-				require.Equal(t, "ghcr.io/dsx-ai-factory/topograph:"+ref, a)
+			if strings.HasPrefix(a, releaseRepo+":") {
+				require.Equal(t, releaseRepo+":"+release, a)
 			}
 		}
 	})
+
+	// The subtest names stay free of make syntax: t.TempDir derives the
+	// directory of the DOCKER_BIN shim from them.
+	for _, target := range []string{"image-push", "docker-buildx"} {
+		for _, tc := range []struct{ name, tag string }{{"plain", "v1.2.3"}, {"with make syntax", release}} {
+			t.Run(target+", default release tag, "+tc.name, func(t *testing.T) {
+				out, recorded, err := execMake(t, []string{"GIT_REF=" + tc.tag}, target)
+				require.Error(t, err, out)
+				require.Contains(t, out, "refusing to push the release-like tag "+releaseRepo+":"+tc.tag+";")
+				require.Nil(t, recorded, "docker ran despite the guard")
+			})
+		}
+	}
 }
