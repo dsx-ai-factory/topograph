@@ -17,6 +17,8 @@ package metrics
 
 import (
 	"fmt"
+	"net/http"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -54,6 +56,19 @@ var (
 		[]string{"provider", "engine", "status"},
 	)
 
+	topologyRefreshMu   sync.Mutex
+	topologyLastSuccess = prometheus.NewGauge(prometheus.GaugeOpts{
+		Subsystem: "topograph",
+		Name:      "topology_last_success_timestamp_seconds",
+		Help:      "Unix timestamp of the most recent successful configured topology refresh, or zero before any success.",
+	})
+
+	topologyLastRefreshStatus = prometheus.NewGauge(prometheus.GaugeOpts{
+		Subsystem: "topograph",
+		Name:      "topology_last_refresh_status_code",
+		Help:      "HTTP status of the most recently completed configured topology refresh, or zero before any completion.",
+	})
+
 	missingTopologyNodes = prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Name:      "missing_topology",
@@ -76,7 +91,7 @@ var (
 func init() {
 	prometheus.MustRegister(versionInfo)
 	prometheus.MustRegister(httpRequestDuration)
-	prometheus.MustRegister(topologyRequestDuration)
+	prometheus.MustRegister(topologyRequestDuration, topologyLastSuccess, topologyLastRefreshStatus)
 	prometheus.MustRegister(missingTopologyNodes)
 	prometheus.MustRegister(validationErrorsTotal)
 }
@@ -90,6 +105,17 @@ func AddHttpRequest(method, path, proto, from string, code int, duration time.Du
 func AddTopologyRequest(provider, engine string, code int, duration time.Duration) {
 	status := fmt.Sprintf("%d", code)
 	topologyRequestDuration.WithLabelValues(provider, engine, status).Observe(duration.Seconds())
+}
+
+// RecordTopologyRefresh records the outcome after all retry attempts.
+func RecordTopologyRefresh(status int) {
+	topologyRefreshMu.Lock()
+	defer topologyRefreshMu.Unlock()
+
+	if status == http.StatusOK {
+		topologyLastSuccess.SetToCurrentTime()
+	}
+	topologyLastRefreshStatus.Set(float64(status))
 }
 
 func SetMissingTopology(provider, nodename string) {

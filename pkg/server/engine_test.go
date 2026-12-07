@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
@@ -220,6 +221,77 @@ func (r *retrier) callback(_ *topology.Request) ([]byte, *httperr.Error) {
 	}
 
 	return nil, httperr.NewError(code, "error")
+}
+
+func TestConfiguredRefreshMetrics(t *testing.T) {
+	const (
+		statusName  = "topograph_topology_last_refresh_status_code"
+		successName = "topograph_topology_last_success_timestamp_seconds"
+	)
+	value := func(name string) float64 {
+		t.Helper()
+		families, err := prometheus.DefaultGatherer.Gather()
+		require.NoError(t, err)
+		for _, family := range families {
+			if family.GetName() == name {
+				require.Len(t, family.GetMetric(), 1)
+				return family.GetMetric()[0].GetGauge().GetValue()
+			}
+		}
+		t.Fatalf("metric %s is missing", name)
+		return 0
+	}
+
+	oldSrv, oldBackOff := srv, backOff
+	t.Cleanup(func() { srv, backOff = oldSrv, oldBackOff })
+	srv = &HttpServer{cfg: &config.Config{}}
+	backOff = time.Millisecond
+
+	ctx := context.Background()
+	client := fake.NewSimpleClientset(&corev1.Node{Name: "worker-a", Labels: map[string]string{"rack": "r1"}})
+	prv, err := nodelabels.New(client, map[string]any{"topologyLabels": []string{"rack"}})
+	require.NoError(t, err)
+	registry.Providers["test-refresh"] = func(context.Context, providers.Config) (providers.Provider, *httperr.Error) {
+		return prv, nil
+	}
+	eng := &resolvingEngine{}
+	registry.Engines["test-refresh"] = func(context.Context, engines.Config) (engines.Engine, *httperr.Error) {
+		return eng, nil
+	}
+	t.Cleanup(func() {
+		delete(registry.Providers, "test-refresh")
+		delete(registry.Engines, "test-refresh")
+	})
+
+	request := &generationRequest{
+		Request: &topology.Request{
+			Provider: topology.Provider{Name: "test-refresh"},
+			Engine:   topology.Engine{Name: "test-refresh"},
+			Nodes:    []topology.ComputeInstances{{Instances: map[string]string{"worker-a": "worker-a"}}},
+		},
+		configuredRefresh: true,
+	}
+	_, herr := processRequest(request)
+	require.Nil(t, herr)
+	require.EqualValues(t, http.StatusOK, value(statusName))
+	success := value(successName)
+	require.Positive(t, success)
+
+	require.NoError(t, client.CoreV1().Nodes().Delete(ctx, "worker-a", metav1.DeleteOptions{}))
+	_, herr = processRequest(request)
+	require.NotNil(t, herr)
+	require.EqualValues(t, http.StatusServiceUnavailable, value(statusName))
+	require.Equal(t, success, value(successName))
+
+	_, err = client.CoreV1().Nodes().Create(ctx, &corev1.Node{
+		ObjectMeta: metav1.ObjectMeta{Name: "worker-a", Labels: map[string]string{"rack": "r1"}},
+	}, metav1.CreateOptions{})
+	require.NoError(t, err)
+	request.configuredRefresh = false
+	_, herr = processRequest(request)
+	require.Nil(t, herr)
+	require.EqualValues(t, http.StatusServiceUnavailable, value(statusName))
+	require.Equal(t, success, value(successName))
 }
 
 func TestProcessRequestWithRetries(t *testing.T) {

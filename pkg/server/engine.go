@@ -48,7 +48,16 @@ func init() {
 }
 
 func processRequest(item any) (any, *httperr.Error) {
-	return processRequestWithRetries(item.(*topology.Request), processTopologyRequest)
+	request := item.(*generationRequest)
+	ret, err := processRequestWithRetries(request.Request, processTopologyRequest)
+	if request.configuredRefresh {
+		status := http.StatusOK
+		if err != nil {
+			status = err.Code()
+		}
+		metrics.RecordTopologyRefresh(status)
+	}
+	return ret, err
 }
 
 func processRequestWithRetries(tr *topology.Request, f func(*topology.Request) ([]byte, *httperr.Error)) ([]byte, *httperr.Error) {

@@ -536,41 +536,47 @@ func TestReadRequest(t *testing.T) {
 		Engine: configuredEngine,
 	}}
 	testCases := []struct {
-		name     string
-		payload  string
-		provider topology.Provider
-		engine   topology.Engine
-		nodes    []topology.ComputeInstances
-		err      string
+		name              string
+		payload           string
+		provider          topology.Provider
+		engine            topology.Engine
+		nodes             []topology.ComputeInstances
+		err               string
+		configuredRefresh bool
 	}{
 		{
-			name:     "empty body",
-			provider: configuredProvider,
-			engine:   configuredEngine,
+			name:              "empty body",
+			configuredRefresh: true,
+			provider:          configuredProvider,
+			engine:            configuredEngine,
 		},
 		{
-			name:     "omitted sections",
-			payload:  `{}`,
-			provider: configuredProvider,
-			engine:   configuredEngine,
+			name:              "omitted sections",
+			configuredRefresh: true,
+			payload:           `{}`,
+			provider:          configuredProvider,
+			engine:            configuredEngine,
 		},
 		{
-			name:     "null sections",
-			payload:  `{"provider":null,"engine":null}`,
-			provider: configuredProvider,
-			engine:   configuredEngine,
+			name:              "null sections",
+			configuredRefresh: true,
+			payload:           `{"provider":null,"engine":null}`,
+			provider:          configuredProvider,
+			engine:            configuredEngine,
 		},
 		{
-			name:     "empty sections",
-			payload:  `{"provider":{},"engine":{}}`,
-			provider: configuredProvider,
-			engine:   configuredEngine,
+			name:              "empty sections",
+			configuredRefresh: true,
+			payload:           `{"provider":{},"engine":{}}`,
+			provider:          configuredProvider,
+			engine:            configuredEngine,
 		},
 		{
-			name:     "empty fields",
-			payload:  `{"provider":{"name":"","creds":{},"params":{}},"engine":{"name":"","params":{}}}`,
-			provider: configuredProvider,
-			engine:   configuredEngine,
+			name:              "empty fields",
+			configuredRefresh: true,
+			payload:           `{"provider":{"name":"","creds":{},"params":{}},"engine":{"name":"","params":{}}}`,
+			provider:          configuredProvider,
+			engine:            configuredEngine,
 		},
 		{
 			name:     "node list alone uses full configuration",
@@ -664,6 +670,7 @@ func TestReadRequest(t *testing.T) {
 			require.Equal(t, tc.provider, req.Provider)
 			require.Equal(t, tc.engine, req.Engine)
 			require.Equal(t, tc.nodes, req.Nodes)
+			require.Equal(t, tc.configuredRefresh, req.configuredRefresh)
 		})
 	}
 }
