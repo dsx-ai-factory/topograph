@@ -167,41 +167,52 @@ func TestGetIbTreeFQDNNodes(t *testing.T) {
 	require.Contains(t, leaf.Vertices, "b07-p1-dgx-07-c01.example.com")
 }
 
-// ibnetdiscover output of one leaf switch where the HCAs of node-b and node-d
-// still have the node description set by the adapter firmware, which names the
-// adapter and not the host.
-const firmwareDescOutput = `#
-# Topology file: generated on Wed Aug  6 16:11:23 2025
-#
+// firmwareDesc is the node description that the adapter firmware sets. It
+// names the adapter, not the host.
+const firmwareDesc = "MT4129 ConnectX7   Mellanox Technologies"
 
-Switch	5 "S-leaf"		# "MF0;leaf:MQM9700/U1" enhanced port 0 lid 2 lmc 0
-[1]	"H-a"[1]		# "node-a mlx5_0" lid 4 4xNDR
-[2]	"H-b"[1]		# "MT4129 ConnectX7   Mellanox Technologies" lid 5 4xNDR
-[3]	"H-c"[1]		# "node-c mlx5_0" lid 6 4xNDR
-[4]	"H-d"[1]		# "MT4129 ConnectX7   Mellanox Technologies" lid 7 4xNDR
+// leafOutput returns the ibnetdiscover output of one leaf switch whose HCAs
+// have the given node descriptions.
+func leafOutput(descriptions ...string) string {
+	var out strings.Builder
+	out.WriteString("#\n# Topology file: generated on Wed Aug  6 16:11:23 2025\n#\n\n")
+	out.WriteString("Switch\t5 \"S-leaf\"\t\t# \"MF0;leaf:MQM9700/U1\" enhanced port 0 lid 2 lmc 0\n")
+	for i, desc := range descriptions {
+		fmt.Fprintf(&out, "[%d]\t\"H-%d\"[1]\t\t# \"%s\" lid %d 4xNDR\n", i+1, i, desc, i+4)
+	}
+	for i, desc := range descriptions {
+		fmt.Fprintf(&out, "\nCa\t1 \"H-%d\"\t\t# \"%s\"\n[1](%d)\t\"S-leaf\"[%d]\t\t# \"MF0;leaf:MQM9700/U1\" lid 2 4xNDR\n", i, desc, i, i+1)
+	}
+	return out.String()
+}
 
-Ca	1 "H-a"		# "node-a mlx5_0"
-[1](a)	"S-leaf"[1]		# "MF0;leaf:MQM9700/U1" lid 2 4xNDR
+// scriptedIBNetDiscover returns one output per run, in order.
+type scriptedIBNetDiscover struct {
+	outputs []string
+	runs    int
+}
 
-Ca	1 "H-b"		# "MT4129 ConnectX7   Mellanox Technologies"
-[1](b)	"S-leaf"[2]		# "MF0;leaf:MQM9700/U1" lid 2 4xNDR
+func (s *scriptedIBNetDiscover) Run(context.Context, string) (*bytes.Buffer, error) {
+	if s.runs >= len(s.outputs) {
+		return nil, errors.New("unexpected ibnetdiscover run")
+	}
+	s.runs++
+	return bytes.NewBufferString(s.outputs[s.runs-1]), nil
+}
 
-Ca	1 "H-c"		# "node-c mlx5_0"
-[1](c)	"S-leaf"[3]		# "MF0;leaf:MQM9700/U1" lid 2 4xNDR
-
-Ca	1 "H-d"		# "MT4129 ConnectX7   Mellanox Technologies"
-[1](d)	"S-leaf"[4]		# "MF0;leaf:MQM9700/U1" lid 2 4xNDR
-`
+func requestOf(names ...string) []topology.ComputeInstances {
+	instances := make(map[string]string, len(names))
+	for _, name := range names {
+		instances[name] = name
+	}
+	return []topology.ComputeInstances{{Region: "on-prem", Instances: instances}}
+}
 
 func TestGetIbTreeWarnsAboutNodesWithoutHostNameHCA(t *testing.T) {
 	logs := captureKlog(t)
-	instances := map[string]string{}
-	for _, name := range []string{"node-a", "node-b", "node-c", "node-d"} {
-		instances[name] = name
-	}
-	cis := []topology.ComputeInstances{{Region: "on-prem", Instances: instances}}
+	output := leafOutput("node-a mlx5_0", firmwareDesc, "node-c mlx5_0", firmwareDesc)
 
-	root, err := getIbTree(context.TODO(), cis, &staticIBNetDiscover{output: firmwareDescOutput})
+	root, err := getIbTree(context.TODO(), requestOf("node-a", "node-b", "node-c", "node-d"), &staticIBNetDiscover{output: output})
 	require.NoError(t, err)
 	klog.Flush()
 
@@ -220,26 +231,69 @@ func TestGetIbTreeWarnsAboutNodesWithoutHostNameHCA(t *testing.T) {
 	require.Contains(t, logs.String(), "rdma-ndd")
 }
 
+// A node can be left out although its HCA descriptions start with its name:
+// two HCAs report different FQDNs for the same short node name, so neither
+// resolves to the node. The warning does not claim that a host name is
+// missing, and the warning about the conflicting names comes first.
+func TestGetIbTreeWarnsAboutNodesWithConflictingHostNames(t *testing.T) {
+	logs := captureKlog(t)
+	output := leafOutput("node-01.a mlx5_0", "node-01.b mlx5_1", "node-02 mlx5_0")
+
+	root, err := getIbTree(context.TODO(), requestOf("node-01", "node-02"), &staticIBNetDiscover{output: output})
+	require.NoError(t, err)
+	klog.Flush()
+
+	leaf := root.Vertices["S-leaf"]
+	require.NotNil(t, leaf)
+	require.Len(t, leaf.Vertices, 1)
+	require.Contains(t, leaf.Vertices, "node-02")
+
+	require.Contains(t, logs.String(), "which other HCAs report as")
+	require.Equal(t, 1, strings.Count(logs.String(), "left out of the topology"))
+	require.Contains(t, logs.String(), `["node-01"]`)
+	require.Contains(t, logs.String(), "no HCA host name resolved to the node")
+}
+
+// A node that its own run did not find is not reported when a run from
+// another node resolves it, whatever the order of the nodes.
+func TestGetIbTreeNoWarningWhenLaterRunMatches(t *testing.T) {
+	logs := captureKlog(t)
+	ibnetdiscover := &scriptedIBNetDiscover{outputs: []string{
+		leafOutput(firmwareDesc, firmwareDesc),
+		leafOutput("node-a mlx5_0", "node-b mlx5_0"),
+	}}
+
+	root, err := getIbTree(context.TODO(), requestOf("node-a", "node-b"), ibnetdiscover)
+	require.NoError(t, err)
+	klog.Flush()
+
+	require.Equal(t, 2, ibnetdiscover.runs)
+	leaf := root.Vertices["S-leaf"]
+	require.NotNil(t, leaf)
+	require.Len(t, leaf.Vertices, 2)
+	require.NotContains(t, logs.String(), "left out of the topology")
+}
+
 func TestGetIbTreeNoWarningWhenEveryNodeMatches(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		ibnetdiscover IBNetDiscover
+		wantLog       string
 	}{
 		{name: "every node matches", ibnetdiscover: &testIBNetDiscover{}},
-		// The failed run has its own warning; it says nothing about HCA node descriptions.
-		{name: "ibnetdiscover fails", ibnetdiscover: &testIBNetDiscover{err: true}},
+		// The failed run and the missing output have their own warnings,
+		// which say nothing about HCA node descriptions.
+		{name: "ibnetdiscover fails", ibnetdiscover: &testIBNetDiscover{err: true}, wantLog: "failed to run ibnetdiscover"},
+		{name: "output without topology", ibnetdiscover: &staticIBNetDiscover{output: "no topology here\n"}, wantLog: "Missing ibnetdiscover output"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			logs := captureKlog(t)
-			cis := []topology.ComputeInstances{{
-				Region:    "on-prem",
-				Instances: map[string]string{"b07-p1-dgx-07-c01": "b07-p1-dgx-07-c01", "b07-p1-dgx-07-c02": "b07-p1-dgx-07-c02"},
-			}}
 
-			_, err := getIbTree(context.TODO(), cis, tc.ibnetdiscover)
+			_, err := getIbTree(context.TODO(), requestOf("b07-p1-dgx-07-c01", "b07-p1-dgx-07-c02"), tc.ibnetdiscover)
 			require.NoError(t, err)
 			klog.Flush()
 
+			require.Contains(t, logs.String(), tc.wantLog)
 			require.NotContains(t, logs.String(), "left out of the topology")
 		})
 	}

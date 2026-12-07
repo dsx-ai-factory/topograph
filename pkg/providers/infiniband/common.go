@@ -84,9 +84,11 @@ func getIbTree(ctx context.Context, cis []topology.ComputeInstances, ibnetdiscov
 }
 
 // warnUnmatchedNodes logs, in one line, the nodes that ibnetdiscover ran from
-// but that no HCA node description names, so no run left them in the topology.
-// Such a node is dropped without any other trace, typically because its HCAs
-// still have the firmware default node description, which carries no host name.
+// but that no HCA host name resolved to, so no run left them in the topology.
+// A node without any trace in the output is dropped silently. The usual cause
+// is that its HCAs still have the node description that the firmware sets, which
+// carries no host name. Another is a host name that resolveNodeNames rejects as
+// ambiguous or conflicting, which has its own earlier warning.
 func warnUnmatchedNodes(nodes []string, visited map[string]bool) {
 	unmatched := slices.DeleteFunc(nodes, func(node string) bool { return visited[node] })
 	if len(unmatched) == 0 {
@@ -94,9 +96,10 @@ func warnUnmatchedNodes(nodes []string, visited map[string]bool) {
 	}
 	slices.Sort(unmatched)
 	unmatched = slices.Compact(unmatched)
-	klog.Warningf("%d node(s) left out of the topology because no HCA node description starts with the node name: %q. "+
+	klog.Warningf("%d node(s) left out of the topology because no HCA host name resolved to the node: %q. "+
 		"An HCA node description must read \"<host name> <device>\", for example \"node-01 mlx5_0\"; "+
-		"the firmware default, such as \"MT4129 ConnectX7   Mellanox Technologies\", has no host name. "+
-		"Run rdma-ndd or write the description to /sys/class/infiniband/<device>/node_desc, "+
-		"see docs/providers/infiniband.md", len(unmatched), unmatched)
+		"one that still has the firmware default, such as \"MT4129 ConnectX7   Mellanox Technologies\", has no host name. "+
+		"Run rdma-ndd or write the description to /sys/class/infiniband/<device>/node_desc. "+
+		"If the descriptions already carry host names, look for earlier warnings about ambiguous or conflicting host names. "+
+		"See docs/providers/infiniband.md", len(unmatched), unmatched)
 }
