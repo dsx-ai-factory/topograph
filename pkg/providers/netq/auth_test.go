@@ -18,17 +18,45 @@ package netq
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
+
+// newTestProvider returns a provider for server. When trustServer is set, the
+// server's self-signed certificate is passed as the caCert parameter.
+func newTestProvider(t *testing.T, server *httptest.Server, trustServer bool) *Provider {
+	t.Helper()
+	return loadTestProvider(t, server, trustServer, false)
+}
+
+func loadTestProvider(t *testing.T, server *httptest.Server, trustServer, insecureSkipVerify bool) *Provider {
+	t.Helper()
+	params := map[string]any{"apiUrl": server.URL}
+	if trustServer && server.Certificate() != nil {
+		params["caCert"] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+	}
+	creds := map[string]any{"username": "fake-user", "password": "fake-password"}
+	if insecureSkipVerify {
+		creds["insecureSkipVerify"] = true
+	}
+	p, err := Loader(context.Background(), providers.Config{
+		Params: params,
+		Creds:  creds,
+	})
+	require.Nil(t, err)
+	return p.(*Provider)
+}
 
 func TestAuthenticationFlow(t *testing.T) {
 	graphData, err := os.ReadFile("../../../tests/output/netq/topologyGraph.json")
@@ -67,7 +95,7 @@ func TestAuthenticationFlow(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	p := &Provider{params: &ProviderParams{ApiURL: server.URL}, creds: &Credentials{Username: "fake-user", Password: "fake-password"}}
+	p := newTestProvider(t, server, true)
 	graph, httpErr := p.GenerateTopologyConfig(context.Background(), nil,
 		[]topology.ComputeInstances{{Instances: map[string]string{"node21": "dgx-01"}}})
 	require.Nil(t, httpErr)
@@ -85,7 +113,7 @@ func TestAuthenticationErrorStatusPreserved(t *testing.T) {
 		_, _ = io.WriteString(w, "login rejected")
 	}))
 	defer server.Close()
-	p := &Provider{params: &ProviderParams{ApiURL: server.URL}, creds: &Credentials{Username: "fake-user", Password: "fake-password"}}
+	p := newTestProvider(t, server, true)
 	_, err := p.getNetworkTree(context.Background(), nil)
 	require.Equal(t, http.StatusUnauthorized, err.Code())
 	require.EqualError(t, err, "NetQ login: authentication failed: HTTP request failed")
@@ -131,7 +159,7 @@ func TestSharedTokenAcquisitionFailures(t *testing.T) {
 				_, _ = io.WriteString(w, tc.body)
 			}))
 			defer server.Close()
-			p := &Provider{params: &ProviderParams{ApiURL: server.URL}, creds: &Credentials{Username: "fake-user", Password: "fake-password"}}
+			p := newTestProvider(t, server, false)
 			_, err := p.getNetworkTree(context.Background(), nil)
 			require.NotNil(t, err)
 			require.Equal(t, tc.expected, err.Code())
@@ -150,4 +178,43 @@ func TestSharedTokenAcquisitionFailures(t *testing.T) {
 			require.Equal(t, expectedCalls, calls, "authentication failures must stop discovery without local retries")
 		})
 	}
+}
+
+// TestUntrustedCertificateRejected checks that NetQ requests verify the server
+// certificate: a self-signed server is rejected unless its CA is configured.
+func TestUntrustedCertificateRejected(t *testing.T) {
+	calls := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	p := newTestProvider(t, server, false)
+
+	_, err := p.getNetworkTree(context.Background(), nil)
+	require.NotNil(t, err)
+	require.Equal(t, http.StatusBadGateway, err.Code())
+	require.True(t, strings.HasPrefix(err.Error(), "NetQ login: "), err.Error())
+
+	_, err = p.getNvlDomains(context.Background())
+	require.NotNil(t, err)
+	require.Contains(t, err.Error(), "certificate")
+
+	require.Zero(t, calls, "no request may reach a server with an untrusted certificate")
+}
+
+// TestInsecureSkipVerify checks that the insecureSkipVerify credential lets
+// requests reach a server whose certificate is not trusted.
+func TestInsecureSkipVerify(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/"+ComputeURL, r.URL.Path)
+		_, _ = io.WriteString(w, `[{"Name":"dgx-01","DomainUUID":"domain-1"}]`)
+	}))
+	defer server.Close()
+	p := loadTestProvider(t, server, false, true)
+	require.True(t, p.creds.InsecureSkipVerify)
+
+	domains, err := p.getNvlDomains(context.Background())
+	require.Nil(t, err)
+	require.NotEmpty(t, domains)
 }

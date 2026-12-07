@@ -39,8 +39,18 @@ See the engine documentation (`docs/engines/`) for details on each output format
 
 ## Prerequisites
 
-- A running NetQ server accessible from the Topograph host
+- A running NetQ server accessible from the Topograph host, serving a TLS certificate that the Topograph host trusts or that `caCert` covers (see [TLS](#tls))
 - A NetQ account with access to at least one premises with topology data
+
+## TLS
+
+Topograph verifies the NetQ server certificate on every request: the login, premises selection, topology fetch, and NVLink Management calls. The account credentials are sent with these requests and the responses decide the cluster topology. An untrusted certificate fails the request with a `502` that names the certificate error, and no credentials are sent.
+
+If NetQ uses a self-signed certificate or one issued by a private CA, set the optional `caCert` parameter to the PEM-encoded CA certificate (or bundle). Topograph trusts it in addition to the system roots. Alternatively, add the CA to the trust store of the Topograph host.
+
+On macOS, Go verifies certificates with the system Security framework, which rejects a certificate that is not standards compliant, such as one without a Subject Alternative Name for the host or with too long a validity period (`x509: "<name>" certificate is not standards compliant`). Re-issue the certificate with a matching Subject Alternative Name, or run Topograph on Linux.
+
+To skip the check, set the optional `insecureSkipVerify` credential to `true`. It is a convenience for quickly validating Topograph against a NetQ instance in a trusted environment, or for keeping an existing self-signed deployment running while its CA is set up. With it set, Topograph does not authenticate the server, so the NetQ username, password and the topology are not protected against someone on the network path. Topograph logs a warning when the provider is loaded with it. Prefer `caCert`, which keeps the check on.
 
 ## Credentials
 
@@ -48,12 +58,14 @@ See the engine documentation (`docs/engines/`) for details on each output format
 |---|---|---|
 | `username` | Yes | NetQ account username |
 | `password` | Yes | NetQ account password |
+| `insecureSkipVerify` | No | Default `false`. When `true`, the NetQ server certificate is not verified; see [TLS](#tls). |
 
 ## Parameters
 
 | Field | Required | Description |
 |---|---|---|
 | `apiUrl` | Yes | Base URL of the NetQ server (e.g. `https://netq.example.com`) |
+| `caCert` | No | PEM-encoded CA certificate or bundle used, in addition to the system roots, to verify the NetQ server certificate. Set it for self-signed or private-CA deployments; see [TLS](#tls). An invalid value fails the request with a `400`. |
 
 ## Configuration
 
@@ -64,6 +76,7 @@ Store credentials in a YAML file:
 ```yaml
 username: <USERNAME>
 password: <PASSWORD>
+# insecureSkipVerify: true   # optional; skips TLS certificate verification, see TLS
 ```
 
 Reference the file in your Topograph config:
@@ -94,7 +107,8 @@ Pass credentials directly in the topology request:
       "password": "<PASSWORD>"
     },
     "params": {
-      "apiUrl": "https://netq.example.com"
+      "apiUrl": "https://netq.example.com",
+      "caCert": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"
     }
   },
   "engine": {
@@ -127,7 +141,8 @@ HTTP helper, with redacted execution messages. Both
 responses must contain a nonempty string `access_token`; malformed or missing
 tokens return HTTP 502. Token responses are limited to 1 MiB and redirects are
 rejected. NVLink Management requests continue to use Basic authentication with
-the same account credentials.
+the same account credentials. All requests share one client that verifies the
+server certificate unless `insecureSkipVerify` is set; see [TLS](#tls).
 
 NVLink domain discovery is best-effort — if it fails, Topograph logs a warning and returns the switch tree only. Multi-premises environments are supported: Topograph iterates over all accessible premises and merges their topology graphs.
 
