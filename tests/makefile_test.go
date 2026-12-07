@@ -31,6 +31,15 @@ import (
 // without building anything.
 const recorder = "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$RECORD\"; done\n"
 
+// inherited lists the variables the Makefile reads, and those an outer make
+// passes down, that runMake drops from the test's environment. Under make test,
+// the outer make exports GIT_REF and IMAGE_TAG and puts its command-line
+// variables in MAKEFLAGS, which would override the values a case sets.
+var inherited = map[string]bool{
+	"GIT_REF": true, "IMAGE_TAG": true, "IMAGE_REPO": true,
+	"MAKEFLAGS": true, "MFLAGS": true, "MAKELEVEL": true,
+}
+
 // runMake runs make in the repository root with go and DOCKER_BIN replaced by
 // the recorder, and returns the recorded arguments.
 func runMake(t *testing.T, env []string, args ...string) []string {
@@ -41,6 +50,10 @@ func runMake(t *testing.T, env []string, args ...string) []string {
 	if _, err := exec.LookPath("make"); err != nil {
 		t.Skip("make not found")
 	}
+	// make reads the Makefile in a child process, which the go test cache does
+	// not track; stat it here so that changing it reruns the test.
+	_, err := os.Stat(filepath.Join("..", "Makefile"))
+	require.NoError(t, err)
 
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
@@ -51,7 +64,12 @@ func runMake(t *testing.T, env []string, args ...string) []string {
 
 	cmd := exec.Command("make", append([]string{"-s", "TARGETS=topograph", "DOCKER_BIN=" + shim}, args...)...)
 	cmd.Dir = ".."
-	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "RECORD="+record)
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); !inherited[name] {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	cmd.Env = append(cmd.Env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "RECORD="+record)
 	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
