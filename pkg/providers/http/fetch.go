@@ -137,5 +137,11 @@ func (p *Provider) get(ctx context.Context, auth authenticator, rawQuery string)
 	}
 
 	// The shared helper has already redacted the error; keep its status.
-	return nil, httperr.NewError(err.Code(), "topology endpoint: "+err.Error())
+	// Redirects are not followed, so the topology host keeps the credentials.
+	// Report one as an upstream failure, not as topograph's own redirect.
+	code := err.Code()
+	if code < 400 || code > 599 {
+		code = nethttp.StatusBadGateway
+	}
+	return nil, httperr.NewError(code, "topology endpoint: "+err.Error())
 }

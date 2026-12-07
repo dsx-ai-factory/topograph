@@ -63,9 +63,11 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) url(path string) string { return f.server.URL + path }
 
+// client is the production client from newHTTPClient, with only the transport
+// swapped for the test server's, so tests exercise the real redirect policy.
 func (f *fixture) client() *nethttp.Client {
-	c := f.server.Client()
-	c.CheckRedirect = func(*nethttp.Request, []*nethttp.Request) error { return nethttp.ErrUseLastResponse }
+	c := newHTTPClient()
+	c.Transport = f.server.Client().Transport
 	return c
 }
 
@@ -545,7 +547,7 @@ func TestUpstreamFailures(t *testing.T) {
 		{"redirect rejected", func(_ int32, w nethttp.ResponseWriter) {
 			w.Header().Set("Location", "https://elsewhere.invalid/")
 			w.WriteHeader(nethttp.StatusFound)
-		}, nethttp.StatusFound, 1},
+		}, nethttp.StatusBadGateway, 1},
 		{"invalid JSON", func(_ int32, w nethttp.ResponseWriter) { _, _ = io.WriteString(w, "not json") },
 			nethttp.StatusBadGateway, 1},
 		{"items not array", func(_ int32, w nethttp.ResponseWriter) { writeJSON(w, map[string]any{"items": "x"}) },

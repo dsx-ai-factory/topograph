@@ -190,7 +190,8 @@ graph without calling the API.
 |---|---|
 | Invalid parameters, credentials, or request | 400 |
 | Token or login endpoint failure | The identity endpoint's status |
-| Topology endpoint answers with an error or a redirect | The endpoint's status |
+| Topology endpoint answers with a 4xx or 5xx error | The endpoint's status |
+| Topology endpoint answers with a redirect (3xx) | 502 |
 | Topology endpoint unreachable (connection or TLS failure) | 502 |
 | Oversize response, invalid JSON, validation, or missing nodes | 502 |
 | Discovery canceled | 408 |
