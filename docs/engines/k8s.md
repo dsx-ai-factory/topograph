@@ -540,9 +540,10 @@ Phase:          Succeeded
 ```
 
 Both pods remain available after the run so Helm can collect their logs.
-The next `helm test` invocation replaces them (`helm.sh/hook-delete-policy:
-before-hook-creation`). When retiring the release, delete the test Pods
-explicitly. For the release above, run:
+Helm replaces each Pod when that hook runs. If the health probe fails, Helm
+stops before replacing the metrics Pod. Its logs and status still belong to
+the previous run. When retiring the release, delete the test Pods explicitly.
+For the release above, run the following command.
 
 ```bash
 kubectl -n topograph delete pod topograph-test-healthz topograph-test-metrics --ignore-not-found
