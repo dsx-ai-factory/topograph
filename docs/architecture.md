@@ -224,9 +224,11 @@ The Helm chart wires `/healthz` into both `livenessProbe` and `readinessProbe` o
 `topograph_request_duration_seconds` is the one to alert on. Split it by `status`: a rising non-`200` rate names the provider and the engine involved. Because the API Server retries a failed generation, one logical request can produce several observations.
 
 The refresh gauges track `POST /v1/generate` requests that use the server's
-configured provider and engine and supply no explicit nodes. Queued requests,
-invalid requests, lookups, and requests with overrides do not update the
-gauges. The timestamp is process-local and resets on restart.
+configured provider and engine and supply no explicit nodes. The gauges
+update when the configured refresh finishes, after retries. Enqueuing the
+request leaves the previous values in place. Invalid requests, lookups, and
+requests with overrides do not update the gauges. The timestamp is
+process-local and resets on restart.
 
 To check freshness, alert when the latest completed refresh status is 4xx/5xx
 or when the last-success timestamp is older than the expected refresh cadence.
