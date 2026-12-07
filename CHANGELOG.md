@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Shared internal HTTP authentication helpers, including reusable `AuthConfig` and separate `Credentials` maps with arbitrary string keys, typed `auth.oauth2` and `auth.bearer` configuration blocks and `AcquireToken` returning a token string for OAuth2 client credentials and custom JSON/form bearer-login token acquisition, with isolated token caches, expiry renewal, and redacted `httperr.Error` results that preserve upstream HTTP failure statuses. Firebird and NetQ delegate token HTTP execution and extraction to shared helpers; bearer acquisition shares token validation without provider adapters; NetQ retains its multi-step sequencing and reads premises metadata after acquisition. Custom bearer login ignores unselected response metadata, including Firebird's `tokenType` and `expiresIn`. Authentication returns shared HTTP errors directly with redacted messages. Token responses are limited to 1 MiB and redirects are rejected; invalid NetQ access tokens return HTTP 502.
+- `welcome.yaml` comments once on a first-time author's first issue, pointing to the issue-first rule and `/assign`, and on a first-time contributor's first pull request, pointing to the DCO sign-off, `git commit -s -S` and the PR template. Both comments give the 5-business-day turnaround target. Bots, owners, org members and collaborators get no comment.
 
 ### Changed
 
@@ -19,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Firebird and NetQ login now use the shared bearer helper. Login errors carry the upstream HTTP status with a redacted message prefixed with `authentication failed:` instead of the upstream error body or Firebird error envelope. A canceled Firebird login returns HTTP 408 instead of 502, and a timeout returns 504. Firebird no longer checks the login response's `tokenType` or `expiresIn`. NetQ login and OpID responses are limited to 1 MiB, and an empty login response returns HTTP 502 instead of 401. Login redirects are no longer followed and return HTTP 502.
 - The container image runtime stage is now `ubuntu:24.04` instead of Alpine. It installs `rdma-core`, `ibverbs-utils` and `infiniband-diags` (for `ibnetdiscover`), plus GNU `wget` for the `helm test` probes and `ca-certificates`. Mirrored or custom test images must provide `wget`; busybox `wget` is no longer assumed.
 - Dependabot waits 7 days after a release before opening a version-update PR for Go modules, GitHub Actions and Docker base images (`cooldown` in `.github/dependabot.yml`). Security updates are not delayed.
+- The pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) now has eight sections: Summary, Linked issue, Type of change, Area, Testing, Documentation impact, Risk, and Checklist. Its guidance is in HTML comments, which do not render, so an untouched Summary, Testing, Documentation impact or Risk section reads as empty; Linked issue takes `Fixes: #N` or `Related: #N`, or a ticked "Trivial fix" box for changes that CONTRIBUTING.md exempts from opening an issue first.
 
 ### Fixed
 
