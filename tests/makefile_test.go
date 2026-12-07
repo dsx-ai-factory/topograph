@@ -38,7 +38,7 @@ const recorder = "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> \"$REC
 // IMAGE_TAG and puts its command-line variables in MAKEFLAGS, which would
 // override the values a case sets.
 var inherited = map[string]bool{
-	"IMAGE_TAG": true, "IMAGE_REPO": true,
+	"IMAGE_TAG": true, "IMAGE_REPO": true, "PACKAGE_REVISION": true,
 	"MAKEFLAGS": true, "MFLAGS": true, "MAKELEVEL": true,
 }
 
@@ -175,32 +175,78 @@ func TestMakefileKeepsRefLiteral(t *testing.T) {
 		require.True(t, strings.HasSuffix(flags, "internal/version.Version="+odd), flags)
 	})
 
+	// deb and rpm run scripts/build-<target>.sh from the current directory, so
+	// make runs in a directory whose scripts are recorders.
+	makefile, err := filepath.Abs(filepath.Join("..", "Makefile"))
+	require.NoError(t, err)
+	for _, target := range []string{"deb", "rpm"} {
+		for _, tc := range []struct{ name, version string }{{"", ref}, {", unknown", "unknown"}} {
+			t.Run(target+tc.name, func(t *testing.T) {
+				fixture := t.TempDir()
+				require.NoError(t, os.Mkdir(filepath.Join(fixture, "scripts"), 0o755))
+				script := filepath.Join(fixture, "scripts", "build-"+target+".sh")
+				require.NoError(t, os.WriteFile(script, []byte(recorder), 0o755))
+
+				out, recorded, err := execMake(t, []string{"GIT_REF=" + tc.version}, "-C", fixture, "-f", makefile, target)
+				require.NoError(t, err, out)
+				require.NotEmpty(t, recorded, out)
+				require.Equal(t, tc.version, recorded[len(recorded)-1], "package version")
+				if tc.version == "unknown" {
+					require.Contains(t, out, "warning: no git metadata found")
+				} else {
+					require.NotContains(t, out, "warning:")
+				}
+			})
+		}
+	}
+
 	// The image cases use a release-like ref, so they also go through the
 	// guard that keeps image-push and docker-buildx from pushing a default
 	// vX.Y.Z tag to the release repository.
 	const release = "v1$(id)x"
 	const releaseRepo = "ghcr.io/dsx-ai-factory/topograph"
+	const tag = "v2$(id)y"
 
-	t.Run("image-push, default tag, other repository", func(t *testing.T) {
-		recorded := runMake(t, []string{"GIT_REF=" + release}, "image-push", "IMAGE_REPO=example.com/topograph")
-		require.Contains(t, recorded, "GIT_REF="+release)
-		require.Contains(t, recorded, "example.com/topograph:"+release)
-		for _, a := range recorded {
-			if strings.HasPrefix(a, "example.com/topograph:") {
-				require.Equal(t, "example.com/topograph:"+release, a)
+	for _, tc := range []struct {
+		name string
+		env  []string // in addition to GIT_REF=release
+		args []string
+		want string // the only image reference pushed or built
+	}{
+		{
+			name: "image-push, default tag, other repository",
+			args: []string{"image-push", "IMAGE_REPO=example.com/topograph"},
+			want: "example.com/topograph:" + release,
+		},
+		{
+			name: "image-push, command-line tag",
+			args: []string{"image-push", "IMAGE_TAG=" + tag},
+			want: releaseRepo + ":" + tag,
+		},
+		{
+			name: "image-push, environment tag",
+			env:  []string{"IMAGE_TAG=" + tag},
+			args: []string{"image-push"},
+			want: releaseRepo + ":" + tag,
+		},
+		{
+			name: "docker-buildx, default tag, other repository",
+			args: []string{"docker-buildx", "IMAGE_REPO=example.com/topograph"},
+			want: "example.com/topograph:" + release,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recorded := runMake(t, append([]string{"GIT_REF=" + release}, tc.env...), tc.args...)
+			require.Contains(t, recorded, "GIT_REF="+release)
+			require.Contains(t, recorded, tc.want)
+			repo, _, _ := strings.Cut(tc.want, ":")
+			for _, a := range recorded {
+				if strings.HasPrefix(a, repo+":") {
+					require.Equal(t, tc.want, a)
+				}
 			}
-		}
-	})
-
-	t.Run("image-push, explicit tag", func(t *testing.T) {
-		recorded := runMake(t, nil, "image-push", "IMAGE_TAG="+release)
-		require.Contains(t, recorded, releaseRepo+":"+release)
-		for _, a := range recorded {
-			if strings.HasPrefix(a, releaseRepo+":") {
-				require.Equal(t, releaseRepo+":"+release, a)
-			}
-		}
-	})
+		})
+	}
 
 	// The subtest names stay free of make syntax: t.TempDir derives the
 	// directory of the DOCKER_BIN shim from them.
