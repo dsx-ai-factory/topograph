@@ -208,6 +208,44 @@ and `patch` access to Nodes for the Kubernetes engine; it no longer requires
 Node `update`. Deployments using `rbac.create: false` must grant the same
 permissions to the configured ServiceAccount.
 
+### Retiring output labels from nodes leaving Topograph
+
+Nodes that leave the engine selector retain their previous output labels. A
+Helm uninstall also leaves Node labels in place. A scheduler can continue
+using those labels while they are present.
+
+Before changing selectors or uninstalling, identify the affected nodes and
+record the exact keys and values produced by that release. Include custom
+fabric or accelerator keys from the previous configuration. A shared label
+prefix alone cannot establish ownership. Make sure each managed key on each
+node has a single authoritative writer, and keep the cleanup scoped to that
+writer's former nodes and output keys.
+
+1. Pause new topology-sensitive admissions for the affected scheduler scope.
+2. Remove the nodes from the release's selector or stop the release that wrote
+   the labels. Confirm that no other controller is expected to manage those
+   keys on the affected nodes.
+3. For each verified node and label, test its recorded value and remove it in
+   one JSON Patch. This example removes `fabric.topograph.run/tier-0` only
+   when its value still matches the recorded value. Replace the node and value
+   with those from your inventory. In JSON Pointer paths, encode `~` as `~0`
+   and `/` as `~1`.
+
+   ```bash
+   kubectl patch node worker-a --type=json -p='[
+     {"op":"test","path":"/metadata/labels/fabric.topograph.run~1tier-0","value":"rack-a"},
+     {"op":"remove","path":"/metadata/labels/fabric.topograph.run~1tier-0"}
+   ]'
+   ```
+
+4. Read the node labels again with `kubectl get node worker-a --show-labels`.
+   If the patch fails, review the current value and ownership before retrying.
+   Confirm the scheduler's remaining eligible topology domains before resuming
+   admissions.
+
+Preserve labels used as discovery inputs and labels owned by other controllers,
+including the configured accelerator-domain source label.
+
 ### Reusing existing node identity metadata
 
 Use `config.nodeMetadata` to read instance ID and region from existing node labels

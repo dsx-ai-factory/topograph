@@ -119,6 +119,10 @@ the k8s engine preserves that existing source label as authoritative and omits
 its managed accelerator domain and sub-domain labels for the node. Nodes
 without a usable source value retain the provider-derived labels.
 
+For selector changes or Helm uninstall, follow the
+[output label retirement procedure](../engines/k8s.md#retiring-output-labels-from-nodes-leaving-topograph)
+before resuming topology-sensitive admissions.
+
 ### Relationship to upstream standardization
 
 [KEP-4962: Standardizing the Representation of Cluster Network Topology](https://github.com/kubernetes/enhancements/issues/4962) proposed reserved label keys under the `topology.kubernetes.io/` namespace, but it was closed without being adopted. Topograph therefore publishes its topology contract under the project-controlled, vendor-neutral `fabric.topograph.run/*` and `accelerator.topograph.run/*` namespaces. If Kubernetes adopts stable standard topology label keys in the future, Topograph will evaluate aligning with or publishing those keys alongside its project-scoped labels.
