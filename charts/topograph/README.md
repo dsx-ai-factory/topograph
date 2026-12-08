@@ -96,7 +96,7 @@ The schema is deliberately narrow: per-provider credential requirements (which f
 Once installed, verify the deployment is functional with `helm test`:
 
 ```bash
-helm test topograph --namespace topograph
+helm test topograph --namespace topograph --logs
 ```
 
 The chart ships two `helm test` hook pods:
@@ -104,7 +104,9 @@ The chart ships two `helm test` hook pods:
 - **`test-healthz`** — probes the Topograph API's `/healthz` endpoint via the in-cluster Service and expects HTTP 200
 - **`test-metrics`** — probes `/metrics`, expects HTTP 200 plus the `topograph_version` Prometheus metric in the response body (sanity check that the Prometheus registry is wired up)
 
-Both test pods are removed automatically on success (`helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded`). On failure the pod persists so operators can inspect logs; the next `helm test` invocation replaces it.
+The test Pods remain available for log collection after the run. The next
+`helm test` invocation replaces them. When retiring the release, delete
+the test Pods explicitly.
 
 The test pods set `automountServiceAccountToken: false`, since they never call the Kubernetes API, and carry small CPU and memory requests and limits so they are admitted in namespaces whose `ResourceQuota` requires them. If a namespace `LimitRange` sets a minimum or a `maxLimitRequestRatio`, adjust the values to fit it. Override the defaults through `tests.resources`:
 

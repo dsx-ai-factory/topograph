@@ -494,7 +494,7 @@ renders default values.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -545,7 +545,7 @@ renders default values.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1109,7 +1109,7 @@ renders values.k8s.gateway-api-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1160,7 +1160,7 @@ renders values.k8s.gateway-api-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1742,7 +1742,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1793,7 +1793,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2359,7 +2359,7 @@ renders values.k8s.gcp-service-account-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2410,7 +2410,7 @@ renders values.k8s.gcp-service-account-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3005,7 +3005,7 @@ renders values.k8s.ib-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3056,7 +3056,7 @@ renders values.k8s.ib-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3640,7 +3640,7 @@ renders values.slinky.block-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3691,7 +3691,7 @@ renders values.slinky.block-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4287,7 +4287,7 @@ renders values.slinky.partition-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4338,7 +4338,7 @@ renders values.slinky.partition-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4908,7 +4908,7 @@ renders values.slinky.tree-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4959,7 +4959,7 @@ renders values.slinky.tree-example.yaml:
     metadata:
       annotations:
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
