@@ -87,7 +87,7 @@ ServiceAccount, set `name: default` explicitly.
 
 The chart ships a [`values.schema.json`](./values.schema.json) that validates the most error-prone fields at install time — type and range constraints on `kubeClient`, `replicaCount`, `image.pullPolicy`, `service.type`, `service.port`, and `verbosity`, and the expected shapes of `serviceAccount`, `rbac`, `ingress`, `serviceMonitor`, and related nested objects. Invalid values are rejected by `helm install` and `helm template` with a clear schema-validation error.
 
-`provider.name` and `engine.name` must be strings; the chart does not restrict them to lists of names. Topograph validates provider and engine names against its runtime registries.
+`provider.name` and `engine.name` must be strings; the chart does not restrict them to lists of names. Topograph validates provider and engine names against its runtime registries. The exception is `provider.name: none`, which the chart recognizes. It deploys no API server and rejects settings that route to it. See [Running without topology discovery](../../docs/engines/k8s.md#running-without-topology-discovery-providername-none).
 
 The schema is deliberately narrow: per-provider credential requirements (which fields a given provider needs in its credentials map) are documented in prose in `docs/providers/<name>.md` rather than enforced in the schema, because the credential field sets evolve with upstream provider changes and are hard to keep accurate in a schema.
 
@@ -103,6 +103,8 @@ The chart ships two `helm test` hook pods:
 
 - **`test-healthz`** — probes the Topograph API's `/healthz` endpoint via the in-cluster Service and expects HTTP 200
 - **`test-metrics`** — probes `/metrics`, expects HTTP 200 plus the `topograph_version` Prometheus metric in the response body (sanity check that the Prometheus registry is wired up)
+
+With `provider.name: none`, the chart renders no test pods, because both probe the API server, which is not deployed.
 
 Both test pods are removed automatically on success (`helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded`). On failure the pod persists so operators can inspect logs; the next `helm test` invocation replaces it.
 
@@ -132,6 +134,8 @@ The main chart directly manages all three runtime workloads:
 - **Topograph API server** — serves topology generation and retrieval requests
 - **`node-data-broker`** — DaemonSet that collects per-node attributes (NVLink clique IDs, etc.) as node annotations for the Kubernetes engine
 - **`node-observer`** — watches configured node/pod changes and Topograph API readiness, waits for desired node-data-broker replicas when the broker is enabled, then triggers topology regeneration
+
+With `provider.name: none`, the API server is not deployed, and only the node-observer and node-data-broker run.
 
 The component templates live under `templates/nodeDataBroker` and `templates/nodeObserver`. Their settings use the top-level `nodeDataBroker` and `nodeObserver` values keys; the broker is enabled by default.
 

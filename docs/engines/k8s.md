@@ -238,6 +238,41 @@ validation and update behavior. Restart Topograph after changing the configurati
 The `infiniband-k8s` provider requires broker pods to run `ibnetdiscover`, so keep
 `nodeDataBroker.enabled: true` for that provider even with custom identity sources.
 
+### Running without topology discovery (`provider.name: none`)
+
+Set `provider.name: none` to deploy only the node-observer and node-data-broker,
+without topology discovery. `none` is not a registered provider. It turns
+topology off for the whole release.
+
+```yaml
+provider:
+  name: none
+```
+
+With `none`, the chart does the following.
+
+- does not render the API server Deployment, Service, ConfigMap,
+  ServiceAccount, RBAC, or the `helm test` pods
+- configures the node-observer with only `healthzPort` and `provider`. The
+  observer starts no topology controller, sends no topology requests, and
+  receives no cluster RBAC
+- gives the node-data-broker no cluster RBAC. The broker writes no node
+  annotations
+- still renders the NetworkPolicy when `networkPolicy.enabled` is set, because
+  it covers the observer and broker.
+
+The node-data-broker still follows `nodeDataBroker.enabled`, which is `true` by
+default. Set it to `false` to run only the node-observer.
+
+The chart fails to render if `ingress.enabled`, `gatewayAPI.enabled`, or
+`serviceMonitor.enabled` is set, because each would route to an API server
+Service that is not deployed. Other API server and topology settings, such as
+`engine.*`, `nodeObserver.topograph.trigger`, `config.credentialsSecret`, and
+`config.nodeMetadata`, are ignored.
+
+Switching an existing release to `none` removes the API server, but does not
+remove topology labels or annotations already written to Nodes.
+
 ## Exposing the Topograph API
 
 The Helm chart copies the `provider` and `engine` mappings into the API server's
@@ -259,7 +294,7 @@ The API ConfigMap also carries `config.nodeMetadata`, used by provider and engin
 node reads regardless of whether the API is exposed through a Service, Ingress,
 or Gateway API route. Source selection is described above.
 
-The Topograph API server listens on port `49021` by default. The Helm chart always creates a Kubernetes `Service`; how that Service is exposed depends on your deployment topology and access requirements.
+The Topograph API server listens on port `49021` by default. The Helm chart creates a Kubernetes `Service` unless `provider.name` is `none` (see [Running without topology discovery](#running-without-topology-discovery-providername-none)); how that Service is exposed depends on your deployment topology and access requirements.
 
 **The API server does not implement built-in authentication.** Access controls are always applied at a network layer (`NetworkPolicy`, service mesh, ingress auth, etc.). Deployments that expose the API outside the cluster must add an authentication layer in front of it.
 
@@ -479,7 +514,8 @@ networkPolicy:
 
 ### Node Observer RBAC
 
-The node-observer `ClusterRole` grants `pods [list, watch]` unconditionally, `apps/daemonsets [list, watch]` when `nodeDataBroker.enabled=true`, and `nodes [list, watch]` when the rendered observer trigger has a nonempty `nodeSelector`, nonempty `nodeLabels`, or `nodeReadiness: true`. For the `k8s-node-labels` provider, the chart derives these defaults from `provider.params.nodeSelector`, `topologyLabels`, and `requireReady`; an explicit `trigger.nodeLabels` overrides the default watched labels. When managing RBAC externally, include node list/watch access whenever any of these conditions applies. Set `nodeObserver.rbac.create: false` to suppress the `ClusterRole`/`ClusterRoleBinding` when managing RBAC externally.
+The node-observer `ClusterRole` grants `pods [list, watch]` whenever it renders, `apps/daemonsets [list, watch]` when `nodeDataBroker.enabled=true`, and `nodes [list, watch]` when the rendered observer trigger has a nonempty `nodeSelector`, nonempty `nodeLabels`, or `nodeReadiness: true`. For the `k8s-node-labels` provider, the chart derives these defaults from `provider.params.nodeSelector`, `topologyLabels`, and `requireReady`; an explicit `trigger.nodeLabels` overrides the default watched labels. When managing RBAC externally, include node list/watch access whenever any of these conditions applies. Set `nodeObserver.rbac.create: false` to suppress the `ClusterRole`/`ClusterRoleBinding` when managing RBAC externally.
+With `provider.name: none`, the chart renders no node-observer `ClusterRole`.
 
 When reusing an existing ServiceAccount for Topograph, node-observer, or
 node-data-broker, set the component's `serviceAccount.create` value to `false`

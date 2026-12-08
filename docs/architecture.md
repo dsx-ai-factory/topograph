@@ -138,16 +138,19 @@ Engines implement two methods, defined in `pkg/engines/engines.go`: `ResolveComp
 ### 1. API Server
 
 The API Server receives topology generation requests and returns results asynchronously. Requests are aggregated over a configurable delay window so that a burst of node changes (common during cluster scaling events) produces a single topology update rather than a storm.
+In a Kubernetes deployment with `provider.name: none`, the API Server is not deployed. See [Running without topology discovery](./engines/k8s.md#running-without-topology-discovery-providername-none).
 
 ### 2. Node Observer
 
 The Node Observer is used in Kubernetes deployments. It is a controller that monitors configured node and pod changes, and it also watches the Topograph API pod. When the node-data-broker is enabled, it additionally watches the broker DaemonSet's lifecycle, desired replica count, and readiness. Relevant events enqueue one cluster-wide topology key in a rate-limited work queue, coalescing bursts into idempotent reconciliation. Reconciliation waits for the broker DaemonSet's ready replica count to match its desired count before asking the API Server to generate a new topology configuration, and it requeues failed requests.
+With `provider.name: none`, the Node Observer does not watch these changes and sends no topology requests.
 
 The observer sends `{}` to `/v1/generate`. The API Server selects the provider, credentials, and engine together from its own configuration. The observer retains local provider settings only to derive resource watches; the observer config has no engine field.
 
 ### 3. Node Data Broker
 
 The Node Data Broker is also used when Topograph is deployed in a Kubernetes cluster. It collects relevant node attributes and stores them as node annotations.
+With `provider.name: none`, it writes no node annotations.
 
 ### 4. Provider
 
