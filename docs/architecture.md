@@ -230,6 +230,10 @@ request leaves the previous values in place. Invalid requests, lookups, and
 requests with overrides do not update the gauges. The timestamp is
 process-local and resets on restart.
 
+If a configured refresh for the Kubernetes or graph engine discovers no nodes,
+it completes with `503 Service Unavailable` and preserves the published output
+and last-success timestamp.
+
 To check freshness, alert when the latest completed refresh status is 4xx/5xx
 or when the last-success timestamp is older than the expected refresh cadence.
 Use an age threshold only if you have a periodic trigger. In an event-driven

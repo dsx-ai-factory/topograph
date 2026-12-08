@@ -26,6 +26,8 @@ import (
 	"github.com/dsx-ai-factory/topograph/internal/httpreq"
 	"github.com/dsx-ai-factory/topograph/internal/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/engines"
+	graphengine "github.com/dsx-ai-factory/topograph/pkg/engines/graph"
+	k8sengine "github.com/dsx-ai-factory/topograph/pkg/engines/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/metrics"
 	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/registry"
@@ -49,7 +51,9 @@ func init() {
 
 func processRequest(item any) (any, *httperr.Error) {
 	request := item.(*generationRequest)
-	ret, err := processRequestWithRetries(request.Request, processTopologyRequest)
+	ret, err := processRequestWithRetries(request.Request, func(tr *topology.Request) ([]byte, *httperr.Error) {
+		return processTopologyRequest(tr, request.configuredRefresh)
+	})
 	if request.configuredRefresh {
 		status := http.StatusOK
 		if err != nil {
@@ -85,7 +89,7 @@ func processRequestWithRetries(tr *topology.Request, f func(*topology.Request) (
 	}
 }
 
-func processTopologyRequest(tr *topology.Request) ([]byte, *httperr.Error) {
+func processTopologyRequest(tr *topology.Request, configuredRefresh bool) ([]byte, *httperr.Error) {
 	klog.InfoS("Creating topology config", "provider", tr.Provider.Name, "engine", tr.Engine.Name)
 	defer klog.Info("Topology request completed")
 
@@ -125,7 +129,20 @@ func processTopologyRequest(tr *topology.Request) ([]byte, *httperr.Error) {
 		return nil, err
 	}
 
+	// These engines publish the discovered graph directly. An empty graph
+	// cannot refresh managed topology, so retain the last published output.
+	if configuredRefresh && (tr.Engine.Name == graphengine.NAME || tr.Engine.Name == k8sengine.NAME) &&
+		!hasDiscoveredNodes(graph) {
+		return nil, httperr.NewError(http.StatusServiceUnavailable,
+			"configured refresh discovered no nodes; preserving the last successful output")
+	}
+
 	return eng.GenerateOutput(ctx, graph, tr.Engine.Params)
+}
+
+func hasDiscoveredNodes(graph *topology.Graph) bool {
+	return graph != nil && (len(graph.Instances) != 0 || len(graph.Domains) != 0 ||
+		(graph.Tiers != nil && (graph.Tiers.ID != "" || len(graph.Tiers.Vertices) != 0)))
 }
 
 func resolveComputeInstances(ctx context.Context, eng engines.Engine, prv providers.Provider, requested []topology.ComputeInstances) ([]topology.ComputeInstances, *httperr.Error) {
