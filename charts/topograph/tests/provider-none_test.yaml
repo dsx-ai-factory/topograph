@@ -106,3 +106,16 @@ tests:
             provider:
               name: none
         template: templates/nodeObserver/configmap.yml
+
+  - it: skips API server validation
+    templates:
+      - templates/deployment.yaml
+    set:
+      provider.name: none
+      engine.name: k8s
+      engine.params.acceleratorLabel: a
+      engine.params.acceleratorDomainSourceLabel: b
+      env.KUBE_QPS: "10"
+    asserts:
+      - hasDocuments:
+          count: 0

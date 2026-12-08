@@ -26,7 +26,7 @@ limitations under the License.
 {{- if .Values.serviceMonitor.enabled }}
   {{- fail "serviceMonitor.enabled requires the topograph API server, which is not deployed when provider.name is none" }}
 {{- end }}
-{{- end }}
+{{- else }}
 
 {{- if and .Values.ingress.enabled .Values.gatewayAPI.enabled }}
   {{- fail "ingress.enabled and gatewayAPI.enabled are mutually exclusive; deploying both routing resources against the same Service is almost always a misconfiguration. Pick one." }}
@@ -114,4 +114,5 @@ limitations under the License.
 
 {{- end }}
 
+{{- end }}
 {{- end }}
