@@ -44,7 +44,7 @@ See the engine documentation (`docs/engines/`) for details on each output format
 
 ## TLS
 
-Topograph verifies the NetQ server certificate on every request: the login, premises selection, topology fetch, and NVLink Management calls. The account credentials are sent with these requests and the responses decide the cluster topology. An untrusted certificate fails the request with a `502` that names the certificate error, and no credentials are sent.
+Topograph verifies the NetQ server certificate on every request: the login, premises selection, topology fetch, and NVLink Management calls. The account credentials are sent with these requests and the responses decide the cluster topology. An untrusted certificate fails the TLS handshake before any credentials are sent. Because login runs first, discovery stops there with a `502` and the error `NetQ login: authentication failed: HTTP request failed`; login errors are redacted, so the response does not name the certificate problem. To see it, check the certificate from the Topograph host, for example with `openssl s_client -connect <netq-host>:443 -showcerts`.
 
 If NetQ uses a self-signed certificate or one issued by a private CA, set the optional `caCert` parameter to the PEM-encoded CA certificate (or bundle). Topograph trusts it in addition to the system roots. Alternatively, add the CA to the trust store of the Topograph host.
 

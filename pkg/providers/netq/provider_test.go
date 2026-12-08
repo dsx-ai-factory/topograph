@@ -17,6 +17,7 @@ package netq
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -119,6 +120,7 @@ func TestLoader(t *testing.T) {
 			_, err := Loader(ctx, tc.config)
 			if len(tc.err) != 0 {
 				require.NotNil(t, err)
+				require.Equal(t, http.StatusBadRequest, err.Code())
 				require.Contains(t, err.Error(), tc.err)
 			} else {
 				require.Nil(t, err)

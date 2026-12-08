@@ -23,12 +23,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
@@ -195,27 +195,87 @@ func TestSharedTokenAcquisitionFailures(t *testing.T) {
 	}
 }
 
-// TestUntrustedCertificateRejected checks that NetQ requests verify the server
-// certificate: a self-signed server is rejected unless its CA is configured.
+// TestUntrustedCertificateRejected checks that each NetQ request phase that can
+// be called on its own rejects a self-signed server whose CA is not configured,
+// before the server receives credentials or a token.
+// TestEveryRequestUsesProviderClient covers the topology fetch, which runs only
+// after a successful premises selection.
 func TestUntrustedCertificateRejected(t *testing.T) {
-	calls := 0
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-	p := newTestProvider(t, server, false)
+	for _, tc := range []struct {
+		name    string
+		call    func(p *Provider) *httperr.Error
+		message string
+	}{
+		{
+			name: "login",
+			call: func(p *Provider) *httperr.Error {
+				_, err := p.getNetworkTree(context.Background(), nil)
+				return err
+			},
+			message: "NetQ login: authentication failed: HTTP request failed",
+		},
+		{
+			name: "premises selection",
+			call: func(p *Provider) *httperr.Error {
+				root := &topology.Vertex{Vertices: make(map[string]*topology.Vertex)}
+				return p.getPremisesTopology(context.Background(), nil, root, "fake-login-token", "7")
+			},
+			message: "NetQ premises selection: authentication failed: HTTP request failed",
+		},
+		{
+			name: "NVLink Management",
+			call: func(p *Provider) *httperr.Error {
+				_, err := p.getNvlDomains(context.Background())
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+			p := newTestProvider(t, server, false)
 
-	_, err := p.getNetworkTree(context.Background(), nil)
-	require.NotNil(t, err)
-	require.Equal(t, http.StatusBadGateway, err.Code())
-	require.True(t, strings.HasPrefix(err.Error(), "NetQ login: "), err.Error())
+			err := tc.call(p)
+			require.NotNil(t, err)
+			require.Equal(t, http.StatusBadGateway, err.Code())
+			if tc.message != "" {
+				require.EqualError(t, err, tc.message)
+			} else {
+				require.Contains(t, err.Error(), "x509: certificate signed by unknown authority")
+			}
+			require.Zero(t, calls, "no request may reach a server with an untrusted certificate")
+		})
+	}
+}
 
-	_, err = p.getNvlDomains(context.Background())
-	require.NotNil(t, err)
-	require.Contains(t, err.Error(), "certificate")
+// recordingTransport records the path of every request sent through it.
+type recordingTransport struct {
+	base  http.RoundTripper
+	paths []string
+}
 
-	require.Zero(t, calls, "no request may reach a server with an untrusted certificate")
+func (rt *recordingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	rt.paths = append(rt.paths, r.URL.Path)
+	return rt.base.RoundTrip(r)
+}
+
+// TestEveryRequestUsesProviderClient checks that all four NetQ requests,
+// including the topology fetch, go through the provider client, which carries
+// the certificate verification settings. A request sent through any other
+// client would be missing from the recorded paths, or fail against the
+// self-signed server.
+func TestEveryRequestUsesProviderClient(t *testing.T) {
+	server, serverPaths := newNetqServer(t)
+	p := newTestProvider(t, server, true)
+	recorder := &recordingTransport{base: p.client.Transport}
+	p.client.Transport = recorder
+
+	requireFullTopology(t, p, serverPaths)
+	require.Equal(t, *serverPaths, recorder.paths)
 }
 
 // TestInsecureSkipVerify checks that the insecureSkipVerify credential reaches
