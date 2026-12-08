@@ -32,28 +32,20 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: retains the API and its probe hooks when the observer and broker are disabled
+  - it: retains the broker when only the observer is disabled
     templates:
-      - templates/deployment.yaml
-      - templates/service.yaml
-      - templates/tests/test-healthz.yaml
-      - templates/tests/test-metrics.yaml
+      - templates/nodeObserver/deployment.yaml
+      - templates/nodeDataBroker/daemonset.yaml
     set:
       nodeObserver.enabled: false
-      nodeDataBroker.enabled: false
+      nodeDataBroker.enabled: true
     asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/nodeObserver/deployment.yaml
       - isKind:
-          of: Deployment
-        template: templates/deployment.yaml
-      - isKind:
-          of: Service
-        template: templates/service.yaml
-      - isKind:
-          of: Pod
-        template: templates/tests/test-healthz.yaml
-      - isKind:
-          of: Pod
-        template: templates/tests/test-metrics.yaml
+          of: DaemonSet
+        template: templates/nodeDataBroker/daemonset.yaml
 
   - it: derives its name from the root fullname override
     templates:

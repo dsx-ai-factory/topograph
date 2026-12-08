@@ -138,12 +138,19 @@ The component templates live under `templates/nodeDataBroker` and `templates/nod
 Set `nodeObserver.enabled=false` to submit topology generation requests directly to
 `POST /v1/generate`. The chart omits the Node Observer Deployment, ConfigMap,
 ServiceAccount, and RBAC. The API server and its Helm tests remain available.
-Keep the observer enabled if you rely on automatic topology regeneration. If you
-disable it in a scheduler integration, arrange for another caller to refresh the
-topology when nodes change.
+Arrange for a caller to request the initial topology after installation and to
+refresh it when nodes change. The Kubernetes and NFD engines publish topology
+only after a request runs.
+
+The API returns `202 Accepted` with a request ID. Fetch the result with
+`GET /v1/topology?uid=<id>`. See the [topology API reference](https://github.com/dsx-ai-factory/topograph/blob/main/docs/api.md#2-topology-request-endpoint).
+When `networkPolicy.enabled=true`, use `networkPolicy.extraIngress` to allow
+callers outside the release to reach the API server's port.
 
 The broker is configured separately. For request-driven deployments whose
 provider and engine can use existing node metadata, you can disable both.
+If you keep the broker enabled, wait until all desired pods in its DaemonSet
+are Ready before submitting requests that depend on broker annotations.
 
 ```yaml
 nodeObserver:

@@ -241,8 +241,16 @@ The `infiniband-k8s` provider requires broker pods to run `ibnetdiscover`, so ke
 ## Exposing the Topograph API
 
 For request-driven generation, set `nodeObserver.enabled=false` to omit the
-Node Observer and send requests directly to `POST /v1/generate`. Keep the
-observer enabled if you rely on automatic topology regeneration.
+Node Observer. Have a caller submit the initial `POST /v1/generate` after
+installation and refresh topology when nodes change. The Kubernetes and NFD
+engines publish topology after a generation request runs. The API returns
+`202 Accepted` with a request ID. Retrieve the result with
+`GET /v1/topology?uid=<id>`. See the [topology API reference](../api.md#2-topology-request-endpoint).
+
+For requests that depend on broker annotations, wait until all desired pods
+in the broker DaemonSet are Ready. If you enable [NetworkPolicy](#networkpolicy),
+use `networkPolicy.extraIngress` to allow callers outside the release to reach
+the API server's port.
 
 The Helm chart copies the `provider` and `engine` mappings into the API server's
 configuration, excluding `provider.creds`, which is stored separately as described

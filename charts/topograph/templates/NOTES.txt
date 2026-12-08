@@ -118,5 +118,13 @@ Topology configuration: provider and engine settings are loaded by the API serve
 {{- if .Values.nodeObserver.enabled }}
 The Node Observer sends empty topology requests to use that configuration.
 {{- else }}
-The Node Observer is disabled. Submit topology generation requests to POST /v1/generate.
+The Node Observer is disabled. Submit the initial POST /v1/generate after installation
+and repeat when nodes change. Fetch the result with GET /v1/topology?uid=<id>.
+{{- if .Values.nodeDataBroker.enabled }}
+Wait until all desired pods in the {{ include "nodeDataBroker.fullname" . }} DaemonSet
+are Ready before submitting requests that depend on broker annotations.
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+Use networkPolicy.extraIngress to allow callers outside the release to reach the API port.
+{{- end }}
 {{- end }}
