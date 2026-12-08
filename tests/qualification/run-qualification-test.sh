@@ -91,16 +91,38 @@ detect_provider() {
     echo "${pid%%:*}"
 }
 
-# A Topograph release outside our namespace belongs to someone else: we must
-# not uninstall it or strip the labels it maintains. The status filters are
-# explicit because Helm 3 lists only deployed and failed releases by default,
-# which hides a pending-install/upgrade/rollback release whose old pods may
-# still be running and maintaining the labels.
-foreign_release() {
-    helm list --all-namespaces --deployed --failed --pending --uninstalling -o json 2>/dev/null |
-        jq -r --arg ns "$NAMESPACE" \
-            '.[] | select((.chart | startswith("topograph-")) and .namespace != $ns) | "\(.namespace)/\(.name)"' |
-        head -n 1
+# A Topograph outside our namespace belongs to someone else: we must not
+# uninstall it or strip the labels it maintains. Prints the first one found, as
+# "Helm release NAMESPACE/NAME" or "pod NAMESPACE/NAME", and nothing when there
+# is none. Returns 1 when a lookup fails: that must not be read as "none", or the
+# cleanup could strip the labels of a Topograph we could not see.
+#
+# Two lookups, because an install that Argo CD renders and applies has no Helm
+# release: Helm releases first, then running Topograph pods. The status filters
+# are explicit because Helm 3 lists only deployed and failed releases by
+# default, which hides a pending-install/upgrade/rollback release whose old pods
+# may still be running and maintaining the labels.
+foreign_topograph() {
+    local releases first pods
+    if ! releases=$(helm list --all-namespaces --deployed --failed --pending --uninstalling -o json \
+        2>"$STATE_DIR/helm-list.err"); then
+        log "ERROR: could not list Helm releases: $(cat "$STATE_DIR/helm-list.err")"
+        return 1
+    fi
+    first=$(jq -r --arg ns "$NAMESPACE" \
+        '.[] | select((.chart | startswith("topograph-")) and .namespace != $ns) | "\(.namespace)/\(.name)"' \
+        <<<"$releases" | head -n 1)
+    if [[ -n "$first" ]]; then
+        echo "Helm release $first"
+        return 0
+    fi
+
+    # The helper reports its own error on stderr.
+    pods=$("${REPO_ROOT}/scripts/find-topograph-pods.sh" --exclude-namespace "$NAMESPACE") || return 1
+    first=$(head -n 1 <<<"$pods")
+    if [[ -n "$first" ]]; then
+        echo "pod $first"
+    fi
 }
 
 # Prints absent, owned (created by this script) or unowned. A failed lookup
@@ -236,7 +258,7 @@ main() {
 
     if [[ "${1:-}" == "--cleanup-only" ]]; then
         local foreign
-        foreign=$(foreign_release)
+        foreign=$(foreign_topograph) || fail "cannot tell whether Topograph is installed elsewhere; not removing any node labels"
         [[ -z "$foreign" ]] || fail "Topograph is installed as ${foreign}; not removing the labels it maintains"
         local state
         state=$(namespace_state) || fail "cannot tell who owns namespace $NAMESPACE; not touching it"
@@ -263,9 +285,14 @@ main() {
     fi
 
     local other
-    other=$(foreign_release)
+    if ! other=$(foreign_topograph); then
+        junit_test test_install_healthy fail \
+            "cannot tell whether Topograph is already installed elsewhere; not touching the cluster"
+        junit_finish
+        return
+    fi
     if [[ -n "$other" ]]; then
-        skip_all "Topograph is already installed as ${other}; leaving it untouched"
+        skip_all "Topograph is already installed (${other}); leaving it untouched"
         junit_finish
         return
     fi

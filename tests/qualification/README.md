@@ -95,8 +95,16 @@ and a namespace without it is refused (the checks fail) and never deleted. A
 namespace lookup that fails for any reason other than "not found" also stops the
 run, rather than being read as "absent". If Topograph is already installed in
 another namespace, the script skips every check and touches nothing;
-`--cleanup-only` refuses to run then, too. `run-qualification-test.sh --cleanup-only`
-runs the cleanup alone, and refuses a namespace this test did not create.
+`--cleanup-only` refuses to run then, too. It looks for a Helm release and for
+running Topograph pods (`scripts/find-topograph-pods.sh`), because an install
+that Argo CD applies has no Helm release; the pod lookup needs permission to
+list pods in every namespace. A lookup that fails stops the run, and does not
+count as "none". The pods are found by their `app.kubernetes.io/name` label
+(`topograph`, `node-observer` or `node-data-broker`); an install that sets a
+different `nameOverride` needs `TOPOGRAPH_POD_SELECTOR` set to match.
+`scripts/reset-cluster.sh` makes the same check before it removes any label.
+`run-qualification-test.sh --cleanup-only` runs the cleanup alone, and refuses a
+namespace this test did not create.
 
 A failed cleanup, in the initial reset or on exit, makes the run exit non-zero
 and never hides an earlier failure. If `helm uninstall --wait` fails or times
@@ -145,8 +153,10 @@ absent.
 on a reused cluster that has one (for example from the kind CI steps or a
 demo, in namespace `topograph`), `run-local-kind.sh` stops with an error unless
 `--replace-existing` is given, in which case it uninstalls that release and
-resets the node labels first. It also stops if the qualification namespace
-exists without the ownership label. On a reused cluster, these checks run before
+resets the node labels first. Topograph pods with no Helm release, such as an
+install Argo CD applied, stop it regardless: there is nothing to uninstall, so
+remove that install yourself or delete the cluster. It also stops if the
+qualification namespace exists without the ownership label. On a reused cluster, these checks run before
 any node is touched; only then are the KWOK nodes of an earlier model deleted
 and re-created from the requested model, so none stay selected without topology.
 
@@ -175,5 +185,6 @@ export TOPOGRAPH_CHART_VERSION=<x.y.z> TOPOGRAPH_IMAGE_REPO=<registry/repo> TOPO
 - `run-local-kind.sh`: local run on kind (above).
 - `../../scripts/create-kind-kwok-cluster.sh`: creates or reuses the kind cluster with KWOK nodes from a model; used by `run-local-kind.sh`, the demos and CI.
 - `../../scripts/install-topograph.sh`, `../../scripts/uninstall-topograph.sh`, `../../scripts/reset-cluster.sh`: install, uninstall, and removal of node labels and annotations, shared with the kind tests and demos.
+- `../../scripts/find-topograph-pods.sh`: lists running Topograph pods outside a namespace, so an install with no Helm release is seen; used by the test, `run-local-kind.sh` and `reset-cluster.sh`.
 - `../../scripts/check-topograph-labels.sh`: checks, and optionally waits, that selected nodes carry a topology label; usable on any cluster.
 - `junit.sh`: copied from [NVIDIA/NVSentinel `tests/uat/junit.sh`](https://github.com/NVIDIA/NVSentinel/blob/0c8534401636af811546dbb13943a06faba84d09/tests/uat/junit.sh) (Apache-2.0); only a note naming the source was added.

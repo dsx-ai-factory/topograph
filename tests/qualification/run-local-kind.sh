@@ -136,6 +136,27 @@ if grep -Fxq "$cluster" <<<"$clusters"; then
         --deployed --failed --pending --uninstalling -o json |
         jq -r --arg ns "$qualification_namespace" \
             '.[] | select((.chart | startswith("topograph-")) and .namespace != $ns) | "\(.namespace)/\(.name)"')
+
+    # Topograph pods outside the qualification namespace that none of those
+    # releases explains, for example an install Argo CD applied: there is no
+    # release for --replace-existing to uninstall, so stop before any node is
+    # touched. A failed listing stops the script too.
+    pods=$(KUBE_CONTEXT="$context" "$repo_root/scripts/find-topograph-pods.sh" \
+        --exclude-namespace "$qualification_namespace")
+    unmanaged=""
+    while IFS=/ read -r pod_ns pod_name; do
+        [[ -n "$pod_ns" ]] || continue
+        if [[ $'\n'"$existing" != *$'\n'"$pod_ns/"* ]]; then
+            unmanaged+="$pod_ns/$pod_name "
+        fi
+    done <<<"$pods"
+    if [[ -n "$unmanaged" ]]; then
+        echo "ERROR: Topograph pods run on $context with no Helm release: $unmanaged" >&2
+        echo "They maintain node labels this run would remove, and --replace-existing cannot uninstall them." >&2
+        echo "Remove that install yourself, or delete the cluster: kind delete cluster --name $cluster" >&2
+        exit 1
+    fi
+
     if [[ -n "$existing" ]]; then
         if [[ "$replace_existing" != "true" ]]; then
             echo "ERROR: Topograph is already installed on $context as: $(tr '\n' ' ' <<<"$existing")" >&2
@@ -143,10 +164,15 @@ if grep -Fxq "$cluster" <<<"$clusters"; then
             echo "it first, or delete the cluster: kind delete cluster --name $cluster" >&2
             exit 1
         fi
+        # Uninstall every release before removing any labels: reset-cluster.sh
+        # refuses while Topograph pods of another release are still running.
         while IFS=/ read -r ns name; do
-            echo "==> uninstalling existing release $ns/$name and its labels"
+            echo "==> uninstalling existing release $ns/$name"
             KUBE_CONTEXT="$context" TOPOGRAPH_NAMESPACE="$ns" TOPOGRAPH_RELEASE="$name" \
                 "$repo_root/scripts/uninstall-topograph.sh"
+        done <<<"$existing"
+        while IFS=/ read -r ns name; do
+            echo "==> removing the labels of the former release $ns/$name"
             KUBE_CONTEXT="$context" TOPOGRAPH_NAMESPACE="$ns" TOPOGRAPH_RELEASE="$name" \
                 "$repo_root/scripts/reset-cluster.sh" --keep-annotations
         done <<<"$existing"

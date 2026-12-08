@@ -32,8 +32,14 @@
 #   plus any keys in TOPOGRAPH_EXTRA_LABEL_KEYS (comma-separated), for
 #   deployments that configure their own topology label keys.
 #
+# It also refuses while Topograph pods run outside the release's namespace
+# (find-topograph-pods.sh): another Topograph, possibly one with no Helm release,
+# owns those labels. It waits briefly first, because the pods of a release the
+# caller just uninstalled may still be shutting down.
+#
 # Environment: KUBE_CONTEXT, TOPOGRAPH_RELEASE, TOPOGRAPH_NAMESPACE,
-# TOPOGRAPH_EXTRA_LABEL_KEYS (same defaults as install-topograph.sh).
+# TOPOGRAPH_EXTRA_LABEL_KEYS (same defaults as install-topograph.sh), and
+# TOPOGRAPH_RESET_WAIT (seconds to wait for other pods to go; default 30).
 
 set -euo pipefail
 
@@ -65,6 +71,22 @@ elif ! grep -qi 'release: not found' <<<"$status_out"; then
     echo "ERROR: could not query release $release in namespace $namespace: $status_out" >&2
     exit 1
 fi
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+deadline=$((SECONDS + ${TOPOGRAPH_RESET_WAIT:-30}))
+while :; do
+    if ! others=$(KUBE_CONTEXT="$kube_context" "$script_dir/find-topograph-pods.sh" --exclude-namespace "$namespace"); then
+        echo "ERROR: could not check for other Topograph pods; not removing any labels" >&2
+        exit 1
+    fi
+    [[ -z "$others" ]] && break
+    if (( SECONDS >= deadline )); then
+        echo "ERROR: Topograph pods still run outside namespace $namespace: $(head -n 3 <<<"$others" | tr '\n' ' ')" >&2
+        echo "They maintain these labels; not removing them." >&2
+        exit 1
+    fi
+    sleep 2
+done
 
 # A failed node listing must fail the script; an empty list is fine.
 nodes=$(kubectl --context "$kube_context" get nodes -o jsonpath='{.items[*].metadata.name}')
