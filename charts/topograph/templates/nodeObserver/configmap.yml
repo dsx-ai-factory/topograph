@@ -23,10 +23,13 @@ metadata:
     {{- include "nodeObserver.labels" . | nindent 4 }}
 data:
   node-observer-config.yaml: |-
+    {{- if eq (include "topograph.topologyEnabled" .) "true" }}
     generateTopologyUrl: "{{ include "topograph.url" $ }}/v1/generate"
+    {{- end }}
     healthzPort: {{ .Values.nodeObserver.port }}
     provider:
       {{- pick .Values.provider "name" "params" | toYaml | nindent 6 }}
+    {{- if eq (include "topograph.topologyEnabled" .) "true" }}
     {{- if .Values.nodeObserver.topograph.apiServer.enabled }}
     apiServer:
       namespace: {{ .Release.Namespace }}
@@ -42,3 +45,4 @@ data:
     {{- end }}
     trigger:
       {{- include "nodeObserver.trigger" . | nindent 6 }}
+    {{- end }}

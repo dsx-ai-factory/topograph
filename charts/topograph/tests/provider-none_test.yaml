@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+suite: provider none
+release:
+  name: chart-ci
+  namespace: topograph
+tests:
+  - it: omits the API server resources and the observer and broker RBAC
+    templates:
+      - templates/deployment.yaml
+      - templates/service.yaml
+      - templates/configmap.yml
+      - templates/serviceaccount.yaml
+      - templates/rbac.yaml
+      - templates/tests/test-healthz.yaml
+      - templates/tests/test-metrics.yaml
+      - templates/nodeObserver/rbac.yaml
+      - templates/nodeDataBroker/rbac.yaml
+    set:
+      provider.name: none
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: omits API RBAC for an engine that would otherwise need it
+    templates:
+      - templates/rbac.yaml
+    set:
+      provider.name: none
+      engine.name: nfd
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: keeps the node-observer and node-data-broker
+    templates:
+      - templates/nodeObserver/deployment.yaml
+      - templates/nodeDataBroker/daemonset.yaml
+    set:
+      provider.name: none
+    asserts:
+      - isKind:
+          of: Deployment
+        template: templates/nodeObserver/deployment.yaml
+      - isKind:
+          of: DaemonSet
+        template: templates/nodeDataBroker/daemonset.yaml
+
+  - it: keeps the release NetworkPolicy, which covers the observer and broker
+    templates:
+      - templates/networkpolicy.yaml
+    set:
+      provider.name: none
+      networkPolicy.enabled: true
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+
+  - it: writes only healthzPort and provider to the observer config
+    templates:
+      - templates/nodeObserver/configmap.yml
+    set:
+      provider.name: none
+    asserts:
+      - equal:
+          path: data["node-observer-config.yaml"]
+          value: |-
+            healthzPort: 8080
+            provider:
+              name: none
+
+  - it: ignores the trigger, credentialsSecret and nodeMetadata
+    templates:
+      - templates/deployment.yaml
+      - templates/nodeObserver/configmap.yml
+    set:
+      provider.name: none
+      nodeObserver.topograph.trigger.nodeLabels:
+        - example.com/rack
+      config.credentialsSecret: creds
+      config.nodeMetadata:
+        instanceID:
+          type: annotation
+          key: example.com/instance-id
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/deployment.yaml
+      - equal:
+          path: data["node-observer-config.yaml"]
+          value: |-
+            healthzPort: 8080
+            provider:
+              name: none
+        template: templates/nodeObserver/configmap.yml

@@ -9,7 +9,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Topology-discovery provider. The application validates the name against its registered providers at runtime."
+          "description": "Topology-discovery provider. The application validates the name against its registered providers at runtime. Use \"none\" to run only the node-observer and node-data-broker, without the API server."
         },
         "params": {
           "type": "object",

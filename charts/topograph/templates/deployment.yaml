@@ -15,6 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */ -}}
 {{ include "topograph.validation" . }}
+{{- if eq (include "topograph.topologyEnabled" .) "true" }}
 {{- $providerParams := default dict .Values.provider.params }}
 {{- $hasGcpCredentials := and (eq .Values.provider.name "gcp") (or $providerParams.serviceAccountKeysSecret $providerParams.workloadIdentityFederation) }}
 {{- $isNFDEngine := eq .Values.engine.name "nfd" }}
@@ -185,3 +186,4 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+{{- end }}

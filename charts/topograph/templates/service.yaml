@@ -14,6 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */ -}}
+{{- if eq (include "topograph.topologyEnabled" .) "true" -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -30,3 +31,4 @@ spec:
       name: http
   selector:
     {{- include "topograph.selectorLabels" . | nindent 4 }}
+{{- end }}
