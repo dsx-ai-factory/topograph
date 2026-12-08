@@ -93,6 +93,9 @@ The schema is deliberately narrow: per-provider credential requirements (which f
 
 ## Testing
 
+Set `tests.podAnnotations` to add annotations to both probe Pods. The chart
+controls the Helm hook, hook weight, and hook deletion policy.
+
 Once installed, verify the deployment is functional with `helm test`:
 
 ```bash
