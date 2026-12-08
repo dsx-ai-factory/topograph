@@ -74,16 +74,20 @@ func mainInternal(c string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	controller, err := node_observer.NewController(ctx, kubeClient, cfg)
-	if err != nil {
-		return err
-	}
-
 	var g run.Group
 	// Signal handler
 	g.Add(run.SignalHandler(ctx, os.Interrupt, syscall.SIGTERM))
-	// Controller
-	g.Add(controller.Start, controller.Stop)
+
+	// The topology controller is skipped for provider none.
+	if cfg.TopologyEnabled() {
+		controller, err := node_observer.NewController(ctx, kubeClient, cfg)
+		if err != nil {
+			return err
+		}
+		g.Add(controller.Start, controller.Stop)
+	} else {
+		klog.Info("Topology controller disabled for provider none")
+	}
 
 	// Health endpoint for the liveness and readiness probes
 	if cfg.HealthzPort > 0 {

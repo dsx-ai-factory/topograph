@@ -25,6 +25,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/dsx-ai-factory/topograph/internal/k8s"
+	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/nodelabels"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
@@ -75,6 +76,15 @@ func NewConfigFromFile(fname string) (*Config, error) {
 		return nil, fmt.Errorf("failed to parse %s: %v", fname, err)
 	}
 
+	if cfg.HealthzPort < 0 {
+		return nil, fmt.Errorf("healthzPort must not be negative")
+	}
+
+	// Topology settings are not needed for provider none.
+	if !cfg.TopologyEnabled() {
+		return cfg, nil
+	}
+
 	if len(cfg.GenerateTopologyURL) == 0 {
 		return nil, fmt.Errorf("must specify generateTopologyUrl")
 	}
@@ -91,14 +101,15 @@ func NewConfigFromFile(fname string) (*Config, error) {
 		return nil, fmt.Errorf("must specify nodeSelector, nodeLabels, nodeReadiness and/or podSelector in trigger, or apiServer.podSelector")
 	}
 
-	if cfg.HealthzPort < 0 {
-		return nil, fmt.Errorf("healthzPort must not be negative")
-	}
-
 	if cfg.RetryDelay.Duration == 0 {
 		cfg.RetryDelay.Duration = defaultRetryDelay
 	}
 	return cfg, nil
+}
+
+// TopologyEnabled reports whether the observer sends topology requests.
+func (cfg *Config) TopologyEnabled() bool {
+	return cfg.Provider.Name != providers.NoneName
 }
 
 func (cfg *Config) nodeTrigger() (*Trigger, error) {

@@ -35,6 +35,7 @@ import (
 	"github.com/dsx-ai-factory/topograph/internal/healthz"
 	"github.com/dsx-ai-factory/topograph/internal/version"
 	"github.com/dsx-ai-factory/topograph/pkg/accelerator"
+	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/aws"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/crusoe"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/dra"
@@ -60,6 +61,11 @@ type nodeBroker struct {
 type nodeDataBrokerConfig struct {
 	Provider    topology.Provider `yaml:"provider"`
 	HealthzPort int               `yaml:"healthzPort"`
+}
+
+// annotationsEnabled reports whether the broker writes provider annotations.
+func (c nodeDataBrokerConfig) annotationsEnabled() bool {
+	return c.Provider.Name != providers.NoneName
 }
 
 func main() {
@@ -123,8 +129,12 @@ func mainInternal(brokerConfig nodeDataBrokerConfig) error {
 		nodeName:   os.Getenv("NODE_NAME"),
 	}
 
-	if err := broker.apply(ctx); err != nil {
-		return err
+	if brokerConfig.annotationsEnabled() {
+		if err := broker.apply(ctx); err != nil {
+			return err
+		}
+	} else {
+		klog.Info("Node annotations disabled for provider none")
 	}
 
 	// Keep the DaemonSet pod Running by serving a health endpoint until the pod
