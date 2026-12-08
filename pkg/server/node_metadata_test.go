@@ -99,7 +99,7 @@ func TestProcessTopologyRequestUsesNodeMetadata(t *testing.T) {
 	}
 	_, httpErr := processTopologyRequest(&topology.Request{
 		Engine: topology.Engine{Name: name}, Provider: topology.Provider{Name: name},
-	})
+	}, false)
 	require.Nil(t, httpErr)
 	require.True(t, providerCalled)
 	require.Equal(t, want, eng.received)
