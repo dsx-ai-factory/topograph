@@ -150,13 +150,16 @@ jobs:
             // and -1 for an empty item or one whose text is indented code.
             // `ticked` is the text after the box when the item is a ticked
             // task, [x] or [X] then a space or a tab, and null otherwise.
+            // `start` is an ordered item's number, and null for a bullet.
             function listItem(line, i, column) {
               let j = i;
+              let start = null;
               if (line[j] === '-' || line[j] === '*' || line[j] === '+') {
                 j += 1;
               } else {
                 while (j < line.length && j - i < 9 && line[j] >= '0' && line[j] <= '9') j += 1;
                 if (j === i || (line[j] !== '.' && line[j] !== ')')) return null;
+                start = Number(line.slice(i, j));
                 j += 1;
               }
               const afterMarker = column + (j - i);
@@ -174,6 +177,7 @@ jobs:
                 width: (spaced ? end : afterMarker + 1) - column,
                 text: spaced ? j : -1,
                 ticked: isTicked ? line.slice(j + 3).trimStart() : null,
+                start,
               };
             }
 
@@ -227,11 +231,115 @@ jobs:
               return rule;
             }
 
+            // Whether `line` holds a heading from index `i`: one to six # and
+            // then a space, a tab or the end of the line.
+            function headingAt(line, i) {
+              let j = i;
+              while (j < line.length && j - i < 7 && line[j] === '#') j += 1;
+              return j > i && j - i <= 6 && (j === line.length || line[j] === ' ' || line[j] === '\t');
+            }
+
+            const isLetter = (char) => (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z');
+            const isDigit = (char) => char >= '0' && char <= '9';
+
+            // The index of the first character other than a space or a tab in
+            // `line` from index `k`, or the line's length.
+            function skipSpace(line, k) {
+              while (k < line.length && (line[k] === ' ' || line[k] === '\t')) k += 1;
+              return k;
+            }
+
+            // Tag names that open an HTML block a blank line ends, as
+            // cmark-gfm, which renders GitHub's Markdown, lists them. GitHub's
+            // renderer opened a block for each of them after paragraph text,
+            // on 2026-12-09.
+            const BLOCK_TAGS = new Set([
+              'address', 'article', 'aside', 'base', 'basefont', 'blockquote', 'body', 'caption', 'center',
+              'col', 'colgroup', 'dd', 'details', 'dialog', 'dir', 'div', 'dl', 'dt', 'fieldset',
+              'figcaption', 'figure', 'footer', 'form', 'frame', 'frameset', 'h1', 'h2', 'h3', 'h4', 'h5',
+              'h6', 'head', 'header', 'hr', 'html', 'iframe', 'legend', 'li', 'link', 'main', 'menu',
+              'menuitem', 'nav', 'noframes', 'ol', 'optgroup', 'option', 'p', 'param', 'section', 'source',
+              'summary', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'title', 'tr', 'track', 'ul',
+            ]);
+            // Tag names that open an HTML block running to a line that holds
+            // the end tag of any of them.
+            const RAW_TAGS = new Set(['pre', 'script', 'style', 'textarea']);
+            const RAW_ENDS = ['</pre>', '</script>', '</style>', '</textarea>'];
+
+            // Whether `line` from index `k`, just past a tag's name, finishes
+            // the tag and then holds only spaces and tabs. A closing tag takes
+            // only spaces before its >. An opening tag takes attributes, each
+            // after at least one space or tab: a name of letters, digits, _,
+            // ., : and - that starts with a letter, _ or :, then optionally =
+            // and a value in " or ', or a run of characters other than spaces,
+            // tabs, quotes, =, <, > and backticks. It ends with > or />.
+            function restOfTag(line, k, closing) {
+              if (closing) {
+                const end = skipSpace(line, k);
+                return line[end] === '>' && blankFrom(line, end + 1);
+              }
+              for (;;) {
+                const gap = skipSpace(line, k);
+                if (line[gap] === '>') return blankFrom(line, gap + 1);
+                if (line[gap] === '/' && line[gap + 1] === '>') return blankFrom(line, gap + 2);
+                const first = line[gap];
+                if (gap === k || !(isLetter(first) || first === '_' || first === ':')) return false;
+                k = gap + 1;
+                while (k < line.length && (isLetter(line[k]) || isDigit(line[k]) || '_.:-'.includes(line[k]))) k += 1;
+                const equals = skipSpace(line, k);
+                if (line[equals] !== '=') continue;
+                const value = skipSpace(line, equals + 1);
+                const quote = line[value];
+                if (quote === '"' || quote === "'") {
+                  const close = line.indexOf(quote, value + 1);
+                  if (close < 0) return false;
+                  k = close + 1;
+                } else {
+                  k = value;
+                  while (k < line.length && !' \t"\'=<>`'.includes(line[k])) k += 1;
+                  if (k === value) return false;
+                }
+              }
+            }
+
+            // The HTML block that `line` opens at index `i`, as CommonMark
+            // defines its seven kinds and cmark-gfm reads them, or null.
+            // `ends` lists the strings, in lowercase, one of which ends the
+            // block on the line that holds it, and is null for a block that a
+            // blank line ends. `interrupts` says whether the line would
+            // otherwise continue a paragraph, which a lone tag cannot
+            // interrupt.
+            function htmlBlock(line, i, interrupts) {
+              if (line[i] !== '<') return null;
+              if (line.startsWith('!--', i + 1)) return { ends: ['-->'] };
+              if (line[i + 1] === '?') return { ends: ['?>'] };
+              if (line.slice(i + 1, i + 9).toUpperCase() === '![CDATA[') return { ends: [']]>'] };
+              if (line[i + 1] === '!' && line[i + 2] >= 'A' && line[i + 2] <= 'Z') return { ends: ['>'] };
+              const closing = line[i + 1] === '/';
+              const name = closing ? i + 2 : i + 1;
+              if (!isLetter(line[name])) return null;
+              let k = name + 1;
+              while (k < line.length && (isLetter(line[k]) || isDigit(line[k]) || line[k] === '-')) k += 1;
+              const tag = line.slice(name, k).toLowerCase();
+              const bare = k === line.length || line[k] === ' ' || line[k] === '\t' || line[k] === '>';
+              if (!closing && RAW_TAGS.has(tag) && bare) return { ends: RAW_ENDS };
+              if (BLOCK_TAGS.has(tag) && (bare || line.startsWith('/>', k))) return { ends: null };
+              if (!interrupts && restOfTag(line, k, closing)) return { ends: null };
+              return null;
+            }
+
+            // Whether `line` from index `i` holds one of `ends`, in any case.
+            function endsHtml(line, i, ends) {
+              const rest = line.slice(i).toLowerCase();
+              return ends.some((end) => rest.includes(end));
+            }
+
             // A scanner that takes the lines of a section in order and finds
             // every ticked task list item, as GitHub renders them. `feed` takes
             // the next line and returns the text of each ticked item that line
-            // starts. `inTopLevelFence` says whether a fence outside every
-            // list item is open, in which case a line at column 0 is code.
+            // starts. `inTopLevelBlock` says whether a fence or an HTML block
+            // outside every list item is open, in which case a line at column
+            // 0 is inside it.
             // At the top level a marker may be indented up to
             // three columns; more makes a code block or paragraph text. Under
             // an open item it may sit up to three columns past where that
@@ -254,18 +362,30 @@ jobs:
             // as many of the same character, indented up to three columns past
             // the text of the item holding it, with only spaces after. A line
             // indented less than that item's text ends the item and the fence.
+            // A box inside an HTML block is HTML. A line opens one where a
+            // list item could start, or as an item's text, in one of the ways
+            // htmlBlock reads; it ends at its end string or a blank line, as
+            // its kind says, or when its item ends.
             // A block quote opens with > where a list item could start, or as
-            // an item's text, and holds lists, fences and quotes as the top
-            // level does, in a scanner of its own. One column of space after
-            // the > belongs to the marker; a tab wider than one column keeps
-            // the rest as indentation. Inside the quote, columns count from
-            // there on each line, while tab stops stay those of the whole
-            // line. A line goes on in the quote when its > sits in the same
-            // item. A blank line ends the quote, and so does a line without >
-            // unless it continues paragraph text inside the quote (a lazy
-            // line); a fence or list inside the quote ends with it. GitHub
-            // also stops nesting quotes near 100 levels, which the scan does
-            // not model.
+            // an item's text, and holds lists, fences, HTML blocks and quotes
+            // as the top level does, in a scanner of its own. One column of
+            // space after the > belongs to the marker; a tab wider than one
+            // column keeps the rest as indentation. Inside the quote, columns
+            // count from there on each line, while tab stops stay those of
+            // the whole line. A line goes on in the quote when its > sits in
+            // the same item, and a quote on the line that starts an item is a
+            // new one. A blank line ends the quote, and so does a line without
+            // > unless it continues paragraph text inside the quote (a lazy
+            // line); whatever the quote holds ends with it. GitHub also stops
+            // nesting quotes near 100 levels, which the scan does not model.
+            // A heading, one to six # and a space, is never paragraph text, so
+            // it continues no paragraph. A list that interrupts a paragraph,
+            // on a line that would otherwise continue it in the same
+            // container, has to start with an item that is not empty, and an
+            // ordered one at 1; a lone tag cannot interrupt one at all.
+            // GitHub also draws a box for a raw HTML <li> whose text starts
+            // with [x], and an unclosed inline tag such as <select> can hide
+            // the lines after it; the scan reads Markdown only.
             // Lines are scanned character by character, not with a pattern,
             // so a crafted body has nothing to backtrack over.
             function blockScanner() {
@@ -277,6 +397,15 @@ jobs:
               let fence = null;
               // Whether the line before was paragraph text.
               let paragraph = false;
+              // How many items were open around that paragraph, when it is at
+              // this level rather than inside a quote, and -1 otherwise. A
+              // line that continues those items would continue the paragraph,
+              // so a list or a lone tag there would interrupt it.
+              let paragraphAt = -1;
+              // The open HTML block: the strings that end it (null when a
+              // blank line does), and the column where the text of the item
+              // holding it starts (0 at the top level).
+              let html = null;
               // The open block quote: the column where the text of the item
               // holding it starts (0 at the top level), and the scanner for
               // what is inside it.
@@ -285,9 +414,11 @@ jobs:
               // Opens the quote whose > is at index `at` of `line`, at column
               // `column` of the whole line, in the item whose text starts at
               // `container`, or goes on in `held`, the quote the line before
-              // was in, when it sits in the same item. Returns where the line
-              // goes on: the quote's scanner, and the index and column of the
-              // line where the quote's text starts.
+              // was in, when it sits in the same item. A line that starts an
+              // item passes null, because its quote is new even where the item
+              // before had one in the same column. Returns where the line goes
+              // on: the quote's scanner, and the index and column of the line
+              // where the quote's text starts.
               function enterQuote(held, line, at, column, container) {
                 quote = held !== null && held.container === container ? held : { container, scanner: blockScanner() };
                 let from = at + 1;
@@ -297,6 +428,15 @@ jobs:
                   start += 1;
                 }
                 return { scanner: quote.scanner, from, start };
+              }
+
+              // Opens the HTML block `block` that starts at index `at` of
+              // `line`, in the item whose text starts at `container`. It ends
+              // on that line when the line holds its end string.
+              function openHtml(block, line, at, container) {
+                html = block.ends !== null && endsHtml(line, at, block.ends) ? null : { ends: block.ends, container };
+                paragraph = false;
+                paragraphAt = -1;
               }
 
               // Reads `line` from index `from`, which is column `start` of the
@@ -317,6 +457,8 @@ jobs:
                 }
                 if (i === line.length) {
                   paragraph = false;
+                  paragraphAt = -1;
+                  if (html !== null && html.ends === null) html = null;
                   return { found, next: null };
                 }
                 // Tab stops above are those of the whole line; structure is
@@ -336,6 +478,11 @@ jobs:
                   return { found, next: null };
                 }
                 fence = null;
+                if (html !== null && indent >= html.container) {
+                  if (html.ends !== null && endsHtml(line, i, html.ends)) html = null;
+                  return { found, next: null };
+                }
+                html = null;
                 // The deepest open item this line could belong to. Each open
                 // item's text starts further right than its parent's, so the
                 // columns in `open` increase and can be searched by halves.
@@ -353,22 +500,34 @@ jobs:
                 }
                 const container = parent >= 0 ? open[parent] : 0;
                 const limit = container + 3;
+                const interrupts = paragraphAt >= 0 && parent + 1 >= paragraphAt;
                 const run = indent <= limit ? fenceRun(line, i) : null;
-                const item = run === null && !rules[i] ? listItem(line, i, column) : null;
+                const block = indent <= limit && run === null ? htmlBlock(line, i, interrupts) : null;
+                let item = run === null && block === null && !rules[i] ? listItem(line, i, column) : null;
+                if (item !== null && interrupts && (item.text < 0 || (item.start !== null && item.start !== 1))) {
+                  item = null;
+                }
                 if (indent <= limit && line[i] === '>') {
                   open.length = parent + 1;
+                  paragraphAt = -1;
                   return { found, next: enterQuote(held, line, i, column, container) };
-                } else if (indent <= limit && rules[i]) {
+                } else if (indent <= limit && (headingAt(line, i) || rules[i])) {
                   open.length = parent + 1;
                   paragraph = false;
+                  paragraphAt = -1;
                 } else if (run !== null) {
                   open.length = parent + 1;
                   fence = { char: run.char, length: run.length, container };
                   paragraph = false;
+                  paragraphAt = -1;
+                } else if (block !== null) {
+                  open.length = parent + 1;
+                  openHtml(block, line, i, container);
                 } else if (item && indent <= limit) {
                   open.length = parent + 1;
-                  // An item's text can open a fence or a quote, be a rule, or
-                  // start another list item, which nests on the same line.
+                  // An item's text can open a fence, an HTML block or a quote,
+                  // be a heading or a rule, or start another list item, which
+                  // nests on the same line.
                   let current = item;
                   let at = indent;
                   for (;;) {
@@ -377,32 +536,44 @@ jobs:
                     if (current.ticked !== null) found.push(current.ticked);
                     if (current.text < 0) {
                       paragraph = false;
+                      paragraphAt = -1;
                       break;
                     }
                     if (line[current.text] === '>') {
-                      return { found, next: enterQuote(held, line, current.text, start + content, content) };
+                      paragraphAt = -1;
+                      return { found, next: enterQuote(null, line, current.text, start + content, content) };
                     }
                     const inner = fenceRun(line, current.text);
                     if (inner !== null) {
                       fence = { char: inner.char, length: inner.length, container: content };
                       paragraph = false;
+                      paragraphAt = -1;
+                      break;
+                    }
+                    const innerBlock = htmlBlock(line, current.text, false);
+                    if (innerBlock !== null) {
+                      openHtml(innerBlock, line, current.text, content);
                       break;
                     }
                     const nested = rules[current.text] ? null : listItem(line, current.text, start + content);
                     if (nested === null) {
-                      paragraph = !rules[current.text];
+                      paragraph = !rules[current.text] && !headingAt(line, current.text);
+                      paragraphAt = paragraph ? open.length : -1;
                       break;
                     }
                     current = nested;
                     at = content;
                   }
                 } else {
-                  if (!paragraph) open.length = parent + 1;
+                  // Four columns past the item's text, a line that does not
+                  // continue a paragraph starts indented code.
+                  if (!paragraph) {
+                    open.length = parent + 1;
+                    paragraphAt = indent - container < 4 ? open.length : -1;
+                  }
                   // A lazy line continues the paragraph inside the quote the
                   // line before was in, so that quote stays open.
                   if (paragraph) quote = held;
-                  // Four columns past the item's text, a line that does not
-                  // continue a paragraph starts indented code.
                   paragraph = paragraph || indent - container < 4;
                 }
                 return { found, next: null };
@@ -414,7 +585,8 @@ jobs:
                 setParagraph: (value) => {
                   paragraph = value;
                 },
-                inTopLevelFence: () => fence !== null && fence.container === 0,
+                inTopLevelBlock: () =>
+                  (fence !== null && fence.container === 0) || (html !== null && html.container === 0),
                 // Reads the next line through each quote it opens or goes on
                 // in, outermost first, in a loop rather than by recursion, so
                 // a line of many nested quotes cannot exhaust the stack, and
@@ -446,12 +618,13 @@ jobs:
             // with another name is ignored, a repeated heading adds to the
             // same section, and text before the first heading belongs to
             // none. A "## " line inside a fenced code block is code, not a
-            // heading. Only a fence outside every list item can hold one,
-            // because a line at column 0 ends a fence that a list item holds,
-            // so the description is scanned once, in order, and a "## " line
-            // is a heading unless the scanner has such a fence open. Each
-            // heading starts a new scanner, because a heading also ends every
-            // list item before it; a fence left open runs to the end of the
+            // heading, and so is one inside an HTML block. Only a fence or an
+            // HTML block outside every list item can hold one, because a line
+            // at column 0 ends one that a list item holds, so the description
+            // is scanned once, in order, and a "## " line is a heading unless
+            // the scanner has such a block open. Each heading starts a new
+            // scanner, because a heading also ends every list item before it;
+            // a fence or an HTML block left open runs to the end of the
             // description.
             // The heading name is cut with slice and trim rather than a
             // capturing pattern: quantifiers that can share a run of spaces
@@ -461,7 +634,7 @@ jobs:
             let current = null;
             let scanner = blockScanner();
             for (const line of body.split('\n')) {
-              const name = /^##[ \t]/.test(line) && !scanner.inTopLevelFence() ? line.slice(2).trim() : '';
+              const name = /^##[ \t]/.test(line) && !scanner.inTopLevelBlock() ? line.slice(2).trim() : '';
               if (name) {
                 current = name.toLowerCase();
                 if (!sections.has(current)) sections.set(current, { text: '', ticked: [] });

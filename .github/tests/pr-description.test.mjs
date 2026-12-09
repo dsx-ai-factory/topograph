@@ -263,12 +263,17 @@ test('trivial fix accepts every ticked task list form GitHub renders', async (t)
   // satisfy the rule. The box follows the Related: line, so an indented line
   // there is paragraph text.
   const trivial = fixture('trivial-fix.md');
-  for (const prefix of TICKED_ACCEPTED) {
+  // An ordered list that interrupts the Related: paragraph has to start at 1,
+  // so 123456789. there continues the paragraph and renders no box (GitHub's
+  // renderer, 2026-12-09).
+  const interrupting = TICKED_ACCEPTED.filter((prefix) => prefix !== '123456789. [x] ');
+  assert.equal(interrupting.length, TICKED_ACCEPTED.length - 1);
+  for (const prefix of interrupting) {
     await t.test(`accepts ${JSON.stringify(prefix)}`, async () => {
       assert.deepEqual(await check(edit(trivial, '- [x] Trivial fix', `${prefix}Trivial fix`)), PASS_LOG);
     });
   }
-  for (const prefix of TICKED_REJECTED) {
+  for (const prefix of [...TICKED_REJECTED, '123456789. [x] ', '2) [x] ']) {
     await t.test(`rejects ${JSON.stringify(prefix)}`, async () => {
       const log = await check(edit(trivial, '- [x] Trivial fix', `${prefix}Trivial fix`));
       assert.deepEqual(log.error, [LINKED_ISSUE]);
@@ -422,6 +427,11 @@ const QUOTE_ACCEPTED = [
   // A > outside the item that held the quote starts a new quote; the old one
   // ended with the item, and so did the fence in it.
   '- > ```\n> - [x] Build or CI\n',
+  // A quote on a new item's line is a new quote, even with its > in the same
+  // column as the one in the item before, so the fence there ended with it.
+  '- > ```\n- > - [x] Build or CI\n',
+  '> - > ```\n> - > - [x] Build or CI\n',
+  '- > a\n  > ```\n- > - [x] Build or CI\n',
 ];
 const QUOTE_REJECTED = [
   // Four columns of indentation make code, before the marker or after its
@@ -451,6 +461,9 @@ const QUOTE_REJECTED = [
   // quote's text rather than nesting in the item.
   '- Code changes\n> Some text\n    - [x] Build or CI\n',
   '> [x] Build or CI\n',
+  // A new item's quote starts with no list open, so four columns make code.
+  '- > - Code\n- >     - [x] Build or CI\n',
+  '> - > - Code\n> - >     - [x] Build or CI\n',
 ];
 
 test('type of change counts a ticked box in a block quote', async (t) => {
@@ -480,6 +493,272 @@ test('trivial fix counts a ticked box in a block quote', async (t) => {
     const log = await check(edit(trivial, '- [x] Trivial fix', '>     - [x] Trivial fix'));
     assert.deepEqual(log.error, [LINKED_ISSUE]);
   });
+});
+
+// A heading line, one to six # and then a space, a tab or nothing, is never
+// paragraph text, so it does not continue a paragraph inside a quote or a
+// list item: it ends the quote, and it closes the items it is indented less
+// than. An item whose text is a heading holds no paragraph either. Each
+// expectation is what GitHub's renderer did with the lines on their own (POST
+// /markdown, mode gfm, on 2026-12-09).
+const HEADING_ACCEPTED = [
+  '# Head\n- [x] Build or CI\n',
+  '> # Head\n> - [x] Build or CI\n',
+  '- # Head\nlazy\n  - [x] Build or CI\n',
+  // Seven #, or a # with no space after it, is paragraph text.
+  '- Code\n####### x\n    - [x] Build or CI\n',
+  '- Code\n#5 more\n    - [x] Build or CI\n',
+];
+const HEADING_REJECTED = [
+  'text\n> - Code\n# Boundary\n>     - [x] Build or CI\n',
+  '> - Code\n# Boundary\n>     - [x] Build or CI\n',
+  '> - # Head\nlazy\n>     - [x] Build or CI\n',
+  '- # Head\nlazy\n    - [x] Build or CI\n',
+  '- Code\n# x\n    - [x] Build or CI\n',
+  '- Code\n#\n    - [x] Build or CI\n',
+  '- Code\n#\tx\n    - [x] Build or CI\n',
+];
+
+test('type of change reads a heading as the end of a paragraph', async (t) => {
+  const complete = fixture('complete.md');
+  const list =
+    '- [ ] Bug fix\n- [ ] New feature\n- [ ] Breaking change\n- [ ] Documentation\n' +
+    '- [ ] Refactoring (no behavior change)\n- [x] Build or CI\n';
+  for (const lines of HEADING_ACCEPTED) {
+    await t.test(`accepts ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
+    });
+  }
+  for (const lines of HEADING_REJECTED) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(complete, list, lines));
+      assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+});
+
+// A list that interrupts a paragraph, on the line after its text in the same
+// container, must start with an item that is not empty, and an ordered one
+// must start at 1; otherwise the line continues the paragraph. A line that a
+// closed item's paragraph or a quote's paragraph would continue only lazily
+// is not interrupting one, so any list may start there. Each expectation is
+// what GitHub's renderer did with the lines on their own (POST /markdown,
+// mode gfm, on 2026-12-09).
+const INTERRUPT_ACCEPTED = [
+  'Some text\n1. [x] Build or CI\n',
+  'Some text\n01. [x] Build or CI\n',
+  'Some text\n\n2. [x] Build or CI\n',
+  'Some text\n- 2. [x] Build or CI\n',
+  'Some text\n*\n  - [x] Build or CI\n',
+  '1. a\n2. [x] Build or CI\n',
+  '- Some text\n2. [x] Build or CI\n',
+  '- a\nlazy\n2. [x] Build or CI\n',
+  '> Some text\n2. [x] Build or CI\n',
+  '> - a\n2. [x] Build or CI\n',
+  '- > a\n  2. [x] Build or CI\n',
+  // A block that is not a paragraph ends the paragraph before it, so the
+  // list after it interrupts nothing.
+  '    code\n2. [x] Build or CI\n',
+  'Some text\n> quote\n2. [x] Build or CI\n',
+  'Some text\n- > a\n2. [x] Build or CI\n',
+  'Some text\n# H\n2. [x] Build or CI\n',
+  'Some text\n***\n2. [x] Build or CI\n',
+  'Some text\n```\nx\n```\n2. [x] Build or CI\n',
+  'Some text\n<pre>x</pre>\n2. [x] Build or CI\n',
+  'Some text\n- ```\n  x\n  ```\n  2. [x] Build or CI\n',
+  '- a\n-\n  2. [x] Build or CI\n',
+  '- # H\n  2. [x] Build or CI\n',
+];
+const INTERRUPT_REJECTED = [
+  'Some text\n2. [x] Build or CI\n',
+  'Some text\n2) [x] Build or CI\n',
+  'Some text\n0. [x] Build or CI\n',
+  'Some text\n2. - [x] Build or CI\n',
+  '> Some text\n> 2. [x] Build or CI\n',
+  '- Some text\n  2. [x] Build or CI\n',
+  '- a\n  lazy\n  2. [x] Build or CI\n',
+  // An empty item cannot interrupt a paragraph either, so the indented line
+  // after it continues the paragraph; after "-" the text is a heading.
+  'Some text\n*\n    - [x] Build or CI\n',
+  'Some text\n1.\n    - [x] Build or CI\n',
+  'Some text\n-\n    - [x] Build or CI\n',
+];
+
+test('type of change applies the rules for a list that interrupts a paragraph', async (t) => {
+  const complete = fixture('complete.md');
+  const list =
+    '- [ ] Bug fix\n- [ ] New feature\n- [ ] Breaking change\n- [ ] Documentation\n' +
+    '- [ ] Refactoring (no behavior change)\n- [x] Build or CI\n';
+  for (const lines of INTERRUPT_ACCEPTED) {
+    await t.test(`accepts ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
+    });
+  }
+  for (const lines of INTERRUPT_REJECTED) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(complete, list, lines));
+      assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+});
+
+// A ticked box inside an HTML block is HTML, not a task: GitHub renders the
+// raw text. A line opens an HTML block where a list item could start, or as
+// an item's text, in one of CommonMark's seven ways, as cmark-gfm reads them:
+// <pre, <script, <style or <textarea, in any case, up to a line holding
+// </pre>, </script>, </style> or </textarea>; <!-- up to -->; <? up to ?>;
+// <! and an uppercase letter up to >; <![CDATA[, in any case, up to ]]>; a
+// block tag such as <div>, <details> or </div> up to a blank line; and a line
+// that is one complete tag and nothing else, up to a blank line. The last
+// kind cannot interrupt a paragraph. The block ends early when its item or
+// quote does. Each expectation is what GitHub's renderer did with the lines
+// on their own (POST /markdown, mode gfm, on 2026-12-09). Each block that
+// an end string ends is closed within its lines: left open, it would run to
+// the end of the description and hide Testing as well.
+const HTML_REJECTED = [
+  '<pre>\n- [x] Build or CI\n</pre>\n',
+  '<PRE>\n- [x] Build or CI\n</PRE>\n',
+  '<pre class="x">\n- [x] Build or CI\n</pre>\n',
+  '<pre\n- [x] Build or CI\n</pre>\n',
+  '<pre\t>\n- [x] Build or CI\n</pre>\n',
+  '<script>\n- [x] Build or CI\n</script>\n',
+  '<style>\n- [x] Build or CI\n</style>\n',
+  '<textarea>\n\n- [x] Build or CI\n</textarea>\n',
+  '<pre>\nx\n\n- [x] Build or CI\n</pre>\n',
+  '<pre>\n- [x] Build or CI\n</pre >\n- [x] Build or CI\n</pre>\n',
+  '<?php\n- [x] Build or CI\n?>\n',
+  '<?php\n- [x] Build or CI\n? >\n- [x] Build or CI\n?>\n',
+  '<!DOCTYPE html\n- [x] Build or CI\n>\n',
+  '<![CDATA[\n- [x] Build or CI\n]]>\n',
+  '<![cdata[\n- [x] Build or CI\n]]>\n',
+  '<div>\n- [x] Build or CI\n</div>\n',
+  '<DIV>\n- [x] Build or CI\n',
+  '<div\n- [x] Build or CI\n',
+  '<div class="a"\n- [x] Build or CI\n',
+  '<div\t>\n- [x] Build or CI\n',
+  '<div/>\n- [x] Build or CI\n',
+  '</div>\n- [x] Build or CI\n',
+  '   <div>\n- [x] Build or CI\n',
+  '<div>\n  - [x] Build or CI\n',
+  '<details>\n<summary>Changes</summary>\n- [x] Build or CI\n</details>\n',
+  '<details open>\n- [x] Build or CI\n',
+  '<summary>Changes</summary>\n- [x] Build or CI\n',
+  '<hr />\n- [x] Build or CI\n',
+  '<td>\n- [x] Build or CI\n',
+  '<h1>\n- [x] Build or CI\n',
+  'Some text\n<div>\n- [x] Build or CI\n',
+  'Some text\n<pre>\n- [x] Build or CI\n</pre>\n',
+  'Some text\n<textarea>\n- [x] Build or CI\n</textarea>\n',
+  'Some text\n<source>\n- [x] Build or CI\n',
+  // A line that is one complete tag.
+  '<img src="x.png">\n- [x] Build or CI\n',
+  '<img src="x.png" />\n- [x] Build or CI\n',
+  '<img src="x.png">\t \n- [x] Build or CI\n',
+  '<IMG SRC="x">\n- [x] Build or CI\n',
+  "<a href='x' title=y data-x>\n- [x] Build or CI\n",
+  '<img a = "b">\n- [x] Build or CI\n',
+  '<img a />\n- [x] Build or CI\n',
+  '<img/>\n- [x] Build or CI\n',
+  '<img src="">\n- [x] Build or CI\n',
+  '<img\tsrc="x">\n- [x] Build or CI\n',
+  '<img _a:b.c-d>\n- [x] Build or CI\n',
+  "<img a='b\"c'>\n- [x] Build or CI\n",
+  '<a>\n- [x] Build or CI\n',
+  '<x-1>\n- [x] Build or CI\n',
+  '<divx>\n- [x] Build or CI\n',
+  '<del>\n- [x] Build or CI\n',
+  '<scripts>\n- [x] Build or CI\n',
+  '<pre/>\n- [x] Build or CI\n',
+  '</span>\n- [x] Build or CI\n',
+  '</a >\n- [x] Build or CI\n',
+  '- a\n<img src="x">\n- [x] Build or CI\n',
+  '> text\n<custom-x>\n- [x] Build or CI\n',
+  // Inside a list item or a quote.
+  '- <pre>\n  - [x] Build or CI\n  </pre>\n',
+  '- a\n  <div>\n  - [x] Build or CI\n',
+  '- a\n\n  <img src="x">\n  - [x] Build or CI\n',
+  '> <pre>\n> - [x] Build or CI\n> </pre>\n',
+  '> <div>\n> - [x] Build or CI\n',
+];
+const HTML_ACCEPTED = [
+  // The block ends on the line holding its end, the first line included.
+  '<pre>x</pre>\n- [x] Build or CI\n',
+  '<pre>\nx\n</pre>\n- [x] Build or CI\n',
+  '<pre>\n- [x] Build or CI\nx </PRE> y\n- [x] Build or CI\n',
+  '<style>\n- [x] Build or CI\n</pre>\n- [x] Build or CI\n',
+  '<textarea>\n- [x] Build or CI\n</textarea>\n- [x] Build or CI\n',
+  '<?php ?>\n- [x] Build or CI\n',
+  '<!DOCTYPE html>\n- [x] Build or CI\n',
+  '<![CDATA[x]]>\n- [x] Build or CI\n',
+  // A blank line ends a block tag's block and a lone tag's.
+  '<div>\n\n- [x] Build or CI\n\n</div>\n',
+  '<div>\n  \n- [x] Build or CI\n',
+  '<details>\n<summary>Changes</summary>\n\n- [x] Build or CI\n\n</details>\n',
+  '<a href="x">\n\n- [x] Build or CI\n',
+  // <pre/> is not <pre followed by a space or >, so it is a lone tag, which a
+  // blank line ends.
+  '<pre/>\n\n- [x] Build or CI\n',
+  // Not an HTML block: a lowercase letter after <!, a tag that is not
+  // complete or has text after it, or a lone tag after paragraph text.
+  '<!doctype html\n- [x] Build or CI\n>\n',
+  '<!x\n- [x] Build or CI\n>\n',
+  '<span\n- [x] Build or CI\n',
+  '<img src="x"\n- [x] Build or CI\n',
+  '<img src="x.png"> text\n- [x] Build or CI\n',
+  '<img src="a" alt="b>\n- [x] Build or CI\n',
+  '<img src=a=b>\n- [x] Build or CI\n',
+  '<img a=b\'c>\n- [x] Build or CI\n',
+  '<img a=`b`>\n- [x] Build or CI\n',
+  '<img a=>\n- [x] Build or CI\n',
+  '<img a\n- [x] Build or CI\n',
+  '<img / >\n- [x] Build or CI\n',
+  '<img a="b"c="d">\n- [x] Build or CI\n',
+  '</img a>\n- [x] Build or CI\n',
+  '</ a>\n- [x] Build or CI\n',
+  '<1x>\n- [x] Build or CI\n',
+  '<my:tag>\n- [x] Build or CI\n',
+  '<div:x>\n- [x] Build or CI\n',
+  '    <div>\n- [x] Build or CI\n',
+  'Some text\n<img src="x.png">\n- [x] Build or CI\n',
+  'Some text\n<search>\n- [x] Build or CI\n',
+  '> a\n> <img src="x">\n> - [x] Build or CI\n',
+  // The block ends with its item or quote.
+  '- <pre>\n- [x] Build or CI\n',
+  '- <div>\n- [x] Build or CI\n',
+  '- <div>\nfoo\n- [x] Build or CI\n',
+  '> <pre>\n- [x] Build or CI\n',
+  '> <div>\n\n> - [x] Build or CI\n',
+];
+
+test('type of change ignores a ticked box inside an HTML block', async (t) => {
+  const complete = fixture('complete.md');
+  const list =
+    '- [ ] Bug fix\n- [ ] New feature\n- [ ] Breaking change\n- [ ] Documentation\n' +
+    '- [ ] Refactoring (no behavior change)\n- [x] Build or CI\n';
+  for (const lines of HTML_REJECTED) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(complete, list, lines));
+      assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+  for (const lines of HTML_ACCEPTED) {
+    await t.test(`accepts ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
+    });
+  }
+});
+
+test('trivial fix ignores a ticked box inside an HTML block', async (t) => {
+  // The box follows the Related: line, which a block tag or <pre> may
+  // interrupt; the fixture's text after "Trivial fix" stays on the box's line,
+  // after the </pre> that ends the block there.
+  const trivial = fixture('trivial-fix.md');
+  for (const lines of ['<pre>\n- [x] Trivial fix</pre>', '<div>\n- [x] Trivial fix']) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(trivial, '- [x] Trivial fix', lines));
+      assert.deepEqual(log.error, [LINKED_ISSUE]);
+    });
+  }
 });
 
 // A ticked box inside a fenced code block is code, not a task: GitHub renders
@@ -775,6 +1054,35 @@ test('a heading inside fenced code is not a heading', async (t) => {
   });
 });
 
+// A "## " line inside an HTML block is HTML, not a heading. A block tag's
+// block ends at a blank line, so a heading right after its last line is still
+// inside it; <pre> runs to its </pre>, and left open, to the end. Each
+// expectation is what GitHub's renderer did with the whole description (POST
+// /markdown, mode gfm, on 2026-12-09).
+test('a heading inside an HTML block is not a heading', async (t) => {
+  const complete = fixture('complete.md');
+  await t.test('a heading right after a block tag is inside its block', async () => {
+    const log = await check(edit(complete, '## Testing\n', '<details>\n## Testing\n'));
+    assert.deepEqual(log.error, [TESTING]);
+  });
+  await t.test('a blank line ends the block before the heading', async () => {
+    assert.deepEqual(await check(edit(complete, '## Testing\n', '<div>\n\n## Testing\n')), PASS_LOG);
+  });
+  // The check removes HTML comments first, so only a <!-- with no --> after
+  // it anywhere is left to open a block, which runs to the end.
+  await t.test('a comment left open hides the box after it', async () => {
+    const body =
+      '## Summary\nAdds a check.\n\n## Linked issue\nFixes #612\n\n## Testing\nRan the tests.\n\n' +
+      '## Type of change\n<!--\n- [x] Build or CI\n';
+    assert.deepEqual((await check(body)).error, [TYPE_OF_CHANGE]);
+    assert.deepEqual(await check(body.replace('<!--\n', '')), PASS_LOG);
+  });
+  await t.test('a <pre> left open hides every heading after it', async () => {
+    const log = await check(edit(complete, '- [x] Build or CI\n', '<pre>\n- [x] Build or CI\n'));
+    assert.deepEqual(log.error, [TYPE_OF_CHANGE, TESTING]);
+  });
+});
+
 test('crlf body behaves like lf', async () => {
   const crlf = fixture('crlf-complete.md');
   // Guard the fixture itself: if git or an editor rewrote it to LF, this test
@@ -858,6 +1166,23 @@ test('long line of nested quotes finishes fast', { timeout: 5000 }, async () => 
   assert.ok(ms < 500, `the check took ${ms} ms`);
   assert.deepEqual(calls, []);
   assert.deepEqual(log.error, [LINKED_ISSUE, TYPE_OF_CHANGE, TESTING]);
+});
+
+test('long HTML tag line finishes fast', { timeout: 5000 }, async () => {
+  // Two lines of 20000 attributes, about 80000 characters each, whose tags
+  // never finish: the first has no >, the second ends in = with no value. A
+  // scan that went back over the attributes before each one would take
+  // quadratic time on them. Neither is a complete tag, so the box between
+  // them is a list item that interrupts the first line's paragraph.
+  const body =
+    `## Summary\nx\n## Type of change\n<img${' a=b'.repeat(20000)}\n- [x] Build or CI\n` +
+    `<img${' a '.repeat(20000)}=\n`;
+
+  const { ms, log, calls } = await checkWithDeadline(body, 500);
+
+  assert.ok(ms < 500, `the check took ${ms} ms`);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(log.error, [LINKED_ISSUE, TESTING]);
 });
 
 test('injection text is data', async () => {
