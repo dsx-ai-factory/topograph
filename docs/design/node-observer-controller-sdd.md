@@ -214,7 +214,13 @@ spec:
 {{- end }}
 ```
 
-- `values.yaml` and `NOTES.txt`: `replicaCount > 1` is supported and only the leader acts. The default stays 1.
+- `values.schema.json`: allow `nodeObserver.replicaCount: 0`, which pauses the observer. It currently requires at least 1, and the strict single-writer upgrade below needs 0.
+
+```json
+"replicaCount": { "type": "integer", "minimum": 0 }
+```
+
+- `values.yaml` and `NOTES.txt`: `replicaCount > 1` is supported and only the leader acts, and 0 pauses the observer. The default stays 1.
 - No other new values. The Lease namespace comes from the pod's service account.
 
 ## Testing
@@ -224,13 +230,13 @@ spec:
 - Acquisition: the first reconcile runs on a new leader whose caches are empty.
 - Release scoping: two releases in one namespace use different Lease IDs.
 - Handover: two instances on one Lease, leader stops, standby takes over. Needs envtest or a kind cluster.
-- Chart: helm-unittest suites and render snapshots.
+- Chart: helm-unittest suites and render snapshots, including `replicaCount: 0` passing schema validation and rendering no PodDisruptionBudget.
 
 ## Rollout
 
 - `replicaCount` defaults to 1, so a default install behaves as before, plus the Lease.
 - Operators opt into `replicaCount > 1`. The PodDisruptionBudget keeps one pod available during voluntary disruptions such as node drains.
-- First upgrade: the Deployment uses the default `RollingUpdate`, and the old image ignores the Lease. The old and new pod can both send requests until the old one stops. This is today's behaviour on every rollout, and the request is idempotent. For a strict single writer, upgrade once with `nodeObserver.replicaCount: 0`, then set it back to 1.
+- First upgrade: the Deployment uses the default `RollingUpdate`, and the old image ignores the Lease. The old and new pod can both send requests until the old one stops. This is today's behaviour on every rollout, and the request is idempotent. For a strict single writer, upgrade once with `nodeObserver.replicaCount: 0` (allowed by the schema change above), then set it back to 1.
 - Rollback: first set `nodeObserver.replicaCount` to 1 and wait for the extra pods to stop, then restore the previous image. The previous image ignores the Lease, so it would run the observer on every replica. The extra RBAC is harmless.
 
 ## Decisions
