@@ -16,7 +16,6 @@
 package netq
 
 import (
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -27,13 +26,12 @@ import (
 )
 
 // acquireNetqToken delegates HTTP execution and access-token extraction to the
-// shared helper. NetQ reads premises metadata and retains its transport settings.
-func acquireNetqToken(factory httpreq.RequestFunc) (string, []Premises, *httperr.Error) {
+// shared helper. NetQ reads premises metadata and uses the provider client, which
+// verifies the server certificate unless insecureSkipVerify is set.
+func acquireNetqToken(factory httpreq.RequestFunc, client *http.Client) (string, []Premises, *httperr.Error) {
 	var metadata struct {
 		Premises []Premises `json:"premises"`
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	defer client.CloseIdleConnections()
 	token, body, err := httpauth.AcquireBearerToken(factory, "/access_token", client)
 	if err != nil {
 		return "", nil, err

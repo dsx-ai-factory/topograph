@@ -40,9 +40,10 @@ project's load-bearing boundaries by accident:
 Trivial fixes (typos, broken links, small doc corrections) don't need an
 issue first — a pull request is fine.
 
-Name the issue in the pull request's **Linked issue** section: `Fixes: #123`
-when the pull request closes it, or `Related: #123` when it is partial work. A
-trivial fix needs neither; tick the template's "Trivial fix" box instead.
+In the pull request's **Linked issue** section, use `Fixes #123` or
+`Closes #123` to close the issue when the PR merges into the default branch.
+Use `Related: #123` for partial work. For a trivial fix without an issue,
+tick the template's "Trivial fix" box.
 
 ## Issue priority
 

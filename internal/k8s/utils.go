@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"hash/fnv"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -34,6 +35,14 @@ import (
 	internalconfig "github.com/dsx-ai-factory/topograph/internal/config"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
+
+// HashLabelValue returns a stable substitute for val that is always a valid
+// Kubernetes label value: "x" followed by the hex FNV-64a hash of val.
+func HashLabelValue(val string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(val))
+	return fmt.Sprintf("x%x", h.Sum64())
+}
 
 type nodeSelectorConfig struct {
 	NodeSelector map[string]string `mapstructure:"nodeSelector"`

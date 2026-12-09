@@ -156,3 +156,25 @@ tests:
     asserts:
       - notExists:
           path: data["provider-credentials.yaml"]
+
+  - it: renders HTTP endpoint parameters with the credentials secret
+    set:
+      provider:
+        name: http
+        params:
+          request:
+            url: https://topology.example.invalid/v1/nodes
+          auth:
+            type: apiKey
+            headerName: X-API-Key
+      config.credentialsSecret: topograph-http-credentials
+    asserts:
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'provider:\s+name: http\s+params:\s+auth:\s+headerName: X-API-Key\s+type: apiKey\s+request:\s+url: https://topology.example.invalid/v1/nodes'
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: '(?m)^credentialsPath: /etc/topograph/credentials/credentials.yaml$'
+      - notMatchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: 'providerParams:'

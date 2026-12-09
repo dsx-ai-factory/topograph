@@ -22,34 +22,57 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"strconv"
-	"strings"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/internal/httpreq"
+	"github.com/dsx-ai-factory/topograph/internal/jsonptr"
 )
 
 // Match the OAuth2 library's response limit for custom login responses.
 const maxTokenResponseBytes = 1 << 20
 
-func acquireConfiguredBearerToken(ctx context.Context, auth AuthConfig, creds Credentials, client *http.Client) (string, *httperr.Error) {
+// validateBearer checks a bearer configuration and its credentials without
+// network I/O.
+func validateBearer(auth AuthConfig, creds Credentials) *httperr.Error {
 	if auth.Type != "bearer" || auth.Bearer == nil || auth.OAuth2 != nil {
-		return "", httperr.NewError(http.StatusBadRequest, "bearer authentication requires type bearer and only the bearer configuration block")
+		return httperr.NewError(http.StatusBadRequest, "bearer authentication requires type bearer and only the bearer configuration block")
 	}
-	config := *auth.Bearer
+	config := auth.Bearer
 	if !validTokenURL(config.URL) {
-		return "", httperr.NewError(http.StatusBadRequest, "bearer login URL must be an absolute HTTPS URL without user information or fragment")
+		return httperr.NewError(http.StatusBadRequest, "bearer login URL must be an absolute HTTPS URL without user information or fragment")
 	}
 	method := cmp.Or(config.Method, http.MethodPost)
 	if method != http.MethodPost && method != http.MethodPut {
-		return "", httperr.NewError(http.StatusBadRequest, "bearer login method must be POST or PUT")
+		return httperr.NewError(http.StatusBadRequest, "bearer login method must be POST or PUT")
+	}
+	if _, _, err := loginBody(config.Encoding, nil); err != nil {
+		return err
+	}
+	if _, ok := tokenPointer(config.TokenPointer); !ok {
+		return httperr.NewError(http.StatusBadRequest, "bearer tokenPointer must be a nonempty JSON Pointer such as /access_token")
 	}
 	if len(creds) == 0 {
-		return "", httperr.NewError(http.StatusBadRequest, "bearer authentication requires nonempty credentials")
+		return httperr.NewError(http.StatusBadRequest, "bearer authentication requires nonempty credentials")
+	}
+	return nil
+}
+
+// tokenPointer parses a token pointer. A nonempty pointer is required; "/"
+// selects an empty object key.
+func tokenPointer(value string) (jsonptr.Pointer, bool) {
+	p, ok := jsonptr.Parse(value)
+	return p, ok && value != ""
+}
+
+func acquireConfiguredBearerToken(ctx context.Context, auth AuthConfig, creds Credentials, client *http.Client) (string, *httperr.Error) {
+	if err := validateBearer(auth, creds); err != nil {
+		return "", err
 	}
 	if client == nil {
 		return "", httperr.NewError(http.StatusBadRequest, "bearer authentication requires an explicit HTTP client")
 	}
+	config := *auth.Bearer
+	method := cmp.Or(config.Method, http.MethodPost)
 	body, contentType, httpErr := loginBody(config.Encoding, creds)
 	if httpErr != nil {
 		return "", httpErr
@@ -94,8 +117,8 @@ func loginBody(encoding string, creds Credentials) ([]byte, string, *httperr.Err
 // metadata without callbacks or another HTTP request. The factory must supply
 // the request/body with the invocation context. Use AcquireToken for
 // configuration-driven login requests.
-func AcquireBearerToken(factory httpreq.RequestFunc, tokenPointer string, client *http.Client) (string, []byte, *httperr.Error) {
-	parts, valid := tokenPointerParts(tokenPointer)
+func AcquireBearerToken(factory httpreq.RequestFunc, tokenPointerValue string, client *http.Client) (string, []byte, *httperr.Error) {
+	pointer, valid := tokenPointer(tokenPointerValue)
 	if !valid || client == nil || factory == nil {
 		return "", nil, httperr.NewError(http.StatusBadRequest, "bearer token acquisition requires a valid request factory, client and JSON Pointer")
 	}
@@ -118,48 +141,10 @@ func AcquireBearerToken(factory httpreq.RequestFunc, tokenPointer string, client
 	if json.Unmarshal(data, &document) != nil {
 		return "", nil, invalidResponse
 	}
-	token, ok := tokenAtPointer(document, parts).(string)
+	value, _ := pointer.Lookup(document)
+	token, ok := value.(string)
 	if !ok || ValidateBearerToken(token, "Bearer") != nil {
 		return "", nil, invalidResponse
 	}
 	return token, data, nil
-}
-
-// tokenPointerParts validates RFC 6901 escapes before any credentials are sent.
-// A nonempty pointer is required; "/" selects an empty object key.
-func tokenPointerParts(pointer string) ([]string, bool) {
-	if !strings.HasPrefix(pointer, "/") {
-		return nil, false
-	}
-	parts := strings.Split(pointer[1:], "/")
-	for index, part := range parts {
-		for i := 0; i < len(part); i++ {
-			if part[i] == '~' {
-				if i+1 == len(part) || (part[i+1] != '0' && part[i+1] != '1') {
-					return nil, false
-				}
-				i++
-			}
-		}
-		parts[index] = strings.ReplaceAll(strings.ReplaceAll(part, "~1", "/"), "~0", "~")
-	}
-	return parts, true
-}
-
-func tokenAtPointer(value any, parts []string) any {
-	for _, part := range parts {
-		switch current := value.(type) {
-		case map[string]any:
-			value = current[part]
-		case []any:
-			index, err := strconv.Atoi(part)
-			if err != nil || index < 0 || index >= len(current) || strconv.Itoa(index) != part {
-				return nil
-			}
-			value = current[index]
-		default:
-			return nil
-		}
-	}
-	return value
 }
