@@ -327,10 +327,11 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
   opened, edited, reopened, or pushed to, and fails until the description
   fills in four parts of the
   [pull request template](.github/PULL_REQUEST_TEMPLATE.md): Summary is not
-  empty; Linked issue has `Fixes: #N` or `Related: #N`, or the "Trivial fix"
-  box is ticked for a change [Open an issue first](#open-an-issue-first)
-  exempts; at least one Type of change box is ticked; and Testing is not
-  empty. The template's guidance is in HTML comments, so a section left as
+  empty; Linked issue has `Fixes #N`, `Closes #N` or `Related: #N` (another
+  of GitHub's closing keywords, or a colon after the keyword, counts too), or
+  the "Trivial fix" box is ticked for a change
+  [Open an issue first](#open-an-issue-first) exempts; at least one Type of
+  change box is ticked; and Testing is not empty. The template's guidance is in HTML comments, so a section left as
   the template has it counts as empty. Editing the description re-runs the
   check, and PRs opened by a bot account are skipped. It becomes a required
   check only when maintainers add it to the `main-enforced` ruleset. A PR

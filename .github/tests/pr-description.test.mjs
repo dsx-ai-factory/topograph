@@ -43,7 +43,7 @@ const TEMPLATE = join(GITHUB_DIR, 'PULL_REQUEST_TEMPLATE.md');
 
 const SUMMARY = 'Summary is empty or missing.';
 const LINKED_ISSUE =
-  'Linked issue: add "Fixes: #N" or "Related: #N", or tick "Trivial fix" when CONTRIBUTING.md exempts the change.';
+  'Linked issue: add "Fixes #N", "Closes #N" or "Related: #N", or tick "Trivial fix" when CONTRIBUTING.md exempts the change.';
 const TYPE_OF_CHANGE = 'Type of change: tick at least one box.';
 const TESTING = 'Testing is empty or missing.';
 const ALL_FOUR = [SUMMARY, LINKED_ISSUE, TYPE_OF_CHANGE, TESTING];
@@ -169,7 +169,7 @@ test('untouched template fails all four rules', async () => {
   assert.deepEqual(log.summary, [
     '<h3>The pull request description is incomplete</h3>\n' +
       '<ul><li>Summary is empty or missing.</li>' +
-      '<li>Linked issue: add "Fixes: #N" or "Related: #N", or tick "Trivial fix" when CONTRIBUTING.md exempts the change.</li>' +
+      '<li>Linked issue: add "Fixes #N", "Closes #N" or "Related: #N", or tick "Trivial fix" when CONTRIBUTING.md exempts the change.</li>' +
       '<li>Type of change: tick at least one box.</li>' +
       '<li>Testing is empty or missing.</li></ul>\n' +
       '<p>Edit the pull request description to fill in each part listed above. Saving the edit re-runs this check.</p>\n',
@@ -585,21 +585,44 @@ test('N/A as the issue fails linked issue only', async () => {
 
 test('linked issue accepts the documented reference forms only', async (t) => {
   const complete = fixture('complete.md');
+  // The template asks for Fixes #N or Closes #N, the keywords GitHub uses to
+  // close an issue when the pull request merges; GitHub's other closing
+  // keywords count too, and so does Related, each with or without a colon.
   const accepted = [
+    'Fixes #612',
+    'Closes #612',
     'Related: #612',
+    'Related #612',
     'fixes: #612',
     'RELATED:#612',
+    'Close #612',
+    'closed: #612',
+    'Fix #612',
+    'FIXED #612',
+    'Resolve #612',
+    'resolves: #612',
+    'Resolved\t#612',
+    'Fixes dsx-ai-factory/topograph#612',
+    'Closes: https://github.com/dsx-ai-factory/topograph/issues/612',
     'Fixes: dsx-ai-factory/topograph#612',
     'Fixes: https://github.com/dsx-ai-factory/topograph/issues/612',
   ];
   const rejected = [
     'Fixes: 612',
+    'Fixes 612',
     'Fixes: #612abc',
     'Fixes: other-org/topograph#612',
     'Fixes: https://github.com/other-org/topograph/issues/612',
     'Fixes: https://github.com/dsx-ai-factory/topograph/pull/612',
+    // A keyword runs into the reference with neither a colon nor a space.
+    'Fixes#612',
+    // Only GitHub's closing keywords and Related count.
+    'Fixing #612',
+    'Refs #612',
+    'Closing: #612',
     // The keyword has to start the line.
     'see Fixes: #12',
+    'see Closes #12',
   ];
   for (const line of accepted) {
     await t.test(`accepts ${line}`, async () => {
@@ -620,6 +643,21 @@ test('linked issue accepts the documented reference forms only', async (t) => {
       assert.deepEqual(log.error, [LINKED_ISSUE]);
     });
   }
+});
+
+// The template as it is on main, filled in the way its comments ask: the
+// issue number after Fixes, which closes the issue when the pull request
+// merges. If the template changes its Linked issue lines, edit() fails here
+// rather than the test passing on a body nobody would write.
+test('template filled in as its comments ask passes', async () => {
+  let body = readFileSync(TEMPLATE, 'utf8');
+  body = edit(body, '## Summary\n', '## Summary\nAdds a check.\n');
+  body = edit(body, 'Fixes <!-- #123 -->', 'Fixes #612');
+  body = edit(body, '- [ ] Build or CI', '- [x] Build or CI');
+  body = edit(body, '## Testing\n', '## Testing\nRan the tests.\n');
+  assert.deepEqual(await check(body), PASS_LOG);
+  assert.deepEqual((await check(edit(body, 'Fixes #612', 'Closes #612'))).error, []);
+  assert.deepEqual((await check(edit(body, 'Fixes #612', 'Fixes'))).error, [LINKED_ISSUE]);
 });
 
 test('null body fails all four rules', async () => {

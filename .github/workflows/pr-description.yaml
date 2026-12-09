@@ -16,9 +16,11 @@
 # Checks that the pull request description fills in the parts of
 # .github/PULL_REQUEST_TEMPLATE.md that a reviewer reads before the diff:
 #   - Summary is not empty;
-#   - Linked issue has "Fixes: #N" or "Related: #N" (also as
-#     dsx-ai-factory/topograph#N or the issue URL), or a ticked "Trivial fix"
-#     box for a change CONTRIBUTING.md "Open an issue first" exempts;
+#   - Linked issue has "Fixes #N", "Closes #N" or "Related: #N" (any of
+#     GitHub's closing keywords counts, with or without a colon, and the
+#     issue also as dsx-ai-factory/topograph#N or its URL), or a ticked
+#     "Trivial fix" box for a change CONTRIBUTING.md "Open an issue first"
+#     exempts;
 #   - at least one Type of change box is ticked;
 #   - Testing is not empty.
 # HTML comments are removed first, and the template's guidance is all in HTML
@@ -130,8 +132,12 @@ jobs:
               .replace(/\r\n/g, '\n')
               .replace(/<!--[\s\S]*?-->/g, '');
 
+            // A reference to an issue of this repository at the start of a
+            // line, after one of the keywords GitHub closes an issue with
+            // (close, closes, closed, fix, fixes, fixed, resolve, resolves,
+            // resolved) or Related, and a colon, spaces or both.
             const issueLink =
-              /^(fixes|related):\s*(#\d+|dsx-ai-factory\/topograph#\d+|https:\/\/github\.com\/dsx-ai-factory\/topograph\/issues\/\d+)\b/im;
+              /^(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?|related)(?::\s*|\s+)(?:#\d+|dsx-ai-factory\/topograph#\d+|https:\/\/github\.com\/dsx-ai-factory\/topograph\/issues\/\d+)\b/im;
             // The list item whose marker starts at index `i` of `line`, at
             // column `column`, or null. A marker is -, * or +, or 1 to 9
             // digits and . or ). The space after it is measured in columns, a
@@ -479,7 +485,7 @@ jobs:
             const trivialFix = ticked('linked issue').some((item) => item.startsWith('Trivial fix'));
             if (!issueLink.test(section('linked issue')) && !trivialFix) {
               failures.push(
-                'Linked issue: add "Fixes: #N" or "Related: #N", or tick "Trivial fix" when CONTRIBUTING.md exempts the change.',
+                'Linked issue: add "Fixes #N", "Closes #N" or "Related: #N", or tick "Trivial fix" when CONTRIBUTING.md exempts the change.',
               );
             }
             if (ticked('type of change').length === 0) {
