@@ -262,7 +262,7 @@ renders default values.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -468,7 +468,7 @@ renders default values.yaml:
         namespace: topograph
   15: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -531,7 +531,7 @@ renders default values.yaml:
       type: ClusterIP
   19: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -935,7 +935,7 @@ renders values.k8s.gateway-api-example.yaml:
         namespace: topograph
   9: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -1141,7 +1141,7 @@ renders values.k8s.gateway-api-example.yaml:
         namespace: topograph
   16: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -1204,7 +1204,7 @@ renders values.k8s.gateway-api-example.yaml:
       type: ClusterIP
   20: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -1614,7 +1614,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -1832,7 +1832,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         namespace: topograph
   15: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -1895,7 +1895,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
       type: ClusterIP
   19: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -2291,7 +2291,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -2507,7 +2507,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         namespace: topograph
   15: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -2570,7 +2570,7 @@ renders values.k8s.gcp-service-account-example.yaml:
       type: ClusterIP
   19: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -2974,7 +2974,7 @@ renders values.k8s.ib-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -3193,7 +3193,7 @@ renders values.k8s.ib-example.yaml:
         namespace: topograph
   15: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -3274,7 +3274,7 @@ renders values.k8s.ib-example.yaml:
       type: ClusterIP
   19: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -3679,7 +3679,7 @@ renders values.slinky.block-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -3892,7 +3892,7 @@ renders values.slinky.block-example.yaml:
         namespace: topograph
   15: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -3967,7 +3967,7 @@ renders values.slinky.block-example.yaml:
       type: ClusterIP
   19: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -4386,7 +4386,7 @@ renders values.slinky.partition-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -4596,7 +4596,7 @@ renders values.slinky.partition-example.yaml:
         namespace: topograph
   15: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -4672,7 +4672,7 @@ renders values.slinky.partition-example.yaml:
       type: ClusterIP
   19: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -5066,7 +5066,7 @@ renders values.slinky.tree-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -5276,7 +5276,7 @@ renders values.slinky.tree-example.yaml:
         namespace: topograph
   15: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
@@ -5351,7 +5351,7 @@ renders values.slinky.tree-example.yaml:
       type: ClusterIP
   19: |
     apiVersion: v1
-    automountServiceAccountToken: false
+    automountServiceAccountToken: true
     kind: ServiceAccount
     metadata:
       labels:
