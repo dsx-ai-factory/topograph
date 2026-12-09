@@ -43,7 +43,7 @@ func (p *Provider) getNvlDomains(ctx context.Context) (topology.DomainMap, *http
 	headers := map[string]string{"Authorization": httpauth.BasicHeader(p.creds.Username, p.creds.Password)}
 
 	f := httpreq.GetRequestFunc(ctx, http.MethodGet, headers, nil, nil, p.params.ApiURL, ComputeURL)
-	_, data, err := httpreq.DoRequest(f, true)
+	_, data, err := httpreq.DoRequestWithOptions(f, false, httpreq.RequestOptions{Client: p.client})
 	if err != nil {
 		return nil, err
 	}
