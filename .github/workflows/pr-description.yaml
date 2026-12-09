@@ -239,6 +239,16 @@ jobs:
               return j > i && j - i <= 6 && (j === line.length || line[j] === ' ' || line[j] === '\t');
             }
 
+            // Whether `line` from index `i` could underline paragraph text as
+            // a heading: a run of = or of -, then only spaces and tabs.
+            function underlineAt(line, i) {
+              const char = line[i];
+              if (char !== '=' && char !== '-') return false;
+              let j = i;
+              while (j < line.length && line[j] === char) j += 1;
+              return blankFrom(line, j);
+            }
+
             const isLetter = (char) => (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z');
             const isDigit = (char) => char >= '0' && char <= '9';
 
@@ -379,7 +389,10 @@ jobs:
             // line); whatever the quote holds ends with it. GitHub also stops
             // nesting quotes near 100 levels, which the scan does not model.
             // A heading, one to six # and a space, is never paragraph text, so
-            // it continues no paragraph. A list that interrupts a paragraph,
+            // it continues no paragraph. Nor does a run of = or of - on the
+            // line after paragraph text in the same container: it underlines
+            // that text as a heading, which ends the paragraph. A lazy line
+            // underlines nothing. A list that interrupts a paragraph,
             // on a line that would otherwise continue it in the same
             // container, has to start with an item that is not empty, and an
             // ordered one at 1; a lone tag cannot interrupt one at all.
@@ -501,6 +514,9 @@ jobs:
                 const container = parent >= 0 ? open[parent] : 0;
                 const limit = container + 3;
                 const interrupts = paragraphAt >= 0 && parent + 1 >= paragraphAt;
+                // Under paragraph text in the same container, a line of = or
+                // of - makes that text a heading instead of continuing it.
+                const underline = interrupts && underlineAt(line, i);
                 const run = indent <= limit ? fenceRun(line, i) : null;
                 const block = indent <= limit && run === null ? htmlBlock(line, i, interrupts) : null;
                 let item = run === null && block === null && !rules[i] ? listItem(line, i, column) : null;
@@ -511,7 +527,7 @@ jobs:
                   open.length = parent + 1;
                   paragraphAt = -1;
                   return { found, next: enterQuote(held, line, i, column, container) };
-                } else if (indent <= limit && (headingAt(line, i) || rules[i])) {
+                } else if (indent <= limit && (headingAt(line, i) || rules[i] || underline)) {
                   open.length = parent + 1;
                   paragraph = false;
                   paragraphAt = -1;

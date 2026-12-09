@@ -537,6 +537,59 @@ test('type of change reads a heading as the end of a paragraph', async (t) => {
   }
 });
 
+// A run of = or of -, indented up to three columns and followed only by spaces
+// and tabs, on the line after paragraph text in the same container makes that
+// text a heading, so the list after it interrupts no paragraph and may start
+// at any number. A lazy line, an indented one, or one after anything but
+// paragraph text is paragraph text itself. Each expectation is what GitHub's
+// renderer did with the lines on their own (POST /markdown, mode gfm, on
+// 2026-12-09).
+const UNDERLINE_ACCEPTED = [
+  'Changes\n===\n2. [x] Build or CI\n',
+  'Changes\n=\n2. [x] Build or CI\n',
+  'Changes\n   ===\n2. [x] Build or CI\n',
+  'Changes\n=== \t\n2. [x] Build or CI\n',
+  'Changes\n-\n2. [x] Build or CI\n',
+  'Changes\n--\n2. [x] Build or CI\n',
+  'Changes\n  -  \n2. [x] Build or CI\n',
+  '> Changes\n> ===\n> 2. [x] Build or CI\n',
+  '- Changes\n  ===\n  2. [x] Build or CI\n',
+  '1. Changes\n   ===\n   2. [x] Build or CI\n',
+  '- Changes\n     ===\n     2. [x] Build or CI\n',
+  // The quote's paragraph takes the lazy line, and the list after it starts
+  // outside the quote, where it interrupts nothing.
+  '> Changes\n===\n2. [x] Build or CI\n',
+];
+const UNDERLINE_REJECTED = [
+  'Changes\n    ===\n2. [x] Build or CI\n',
+  'Changes\n\t===\n2. [x] Build or CI\n',
+  'Changes\n= =\n2. [x] Build or CI\n',
+  'Changes\n===x\n2. [x] Build or CI\n',
+  '- Changes\n      ===\n  2. [x] Build or CI\n',
+  '- Changes\n===\n  2. [x] Build or CI\n',
+  'Changes\n===\n===\n2. [x] Build or CI\n',
+  '    code\n===\n2. [x] Build or CI\n',
+  '# H\n===\n2. [x] Build or CI\n',
+];
+
+test('type of change reads an underlined heading as the end of a paragraph', async (t) => {
+  const complete = fixture('complete.md');
+  const list =
+    '- [ ] Bug fix\n- [ ] New feature\n- [ ] Breaking change\n- [ ] Documentation\n' +
+    '- [ ] Refactoring (no behavior change)\n- [x] Build or CI\n';
+  for (const lines of UNDERLINE_ACCEPTED) {
+    await t.test(`accepts ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
+    });
+  }
+  for (const lines of UNDERLINE_REJECTED) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(complete, list, lines));
+      assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+});
+
 // A list that interrupts a paragraph, on the line after its text in the same
 // container, must start with an item that is not empty, and an ordered one
 // must start at 1; otherwise the line continues the paragraph. A line that a
