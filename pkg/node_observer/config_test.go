@@ -192,6 +192,44 @@ trigger:
 `,
 			err: "healthzPort must not be negative",
 		},
+		{
+			name: "Case 10: provider none needs no URL, trigger or engine",
+			data: `
+healthzPort: 8080
+provider:
+  name: none
+`,
+			cfg: &Config{
+				HealthzPort: 8080,
+				Provider:    topology.Provider{Name: "none"},
+			},
+		},
+		{
+			name: "Case 11: provider none still rejects a negative health port",
+			data: `
+healthzPort: -1
+provider:
+  name: none
+`,
+			err: "healthzPort must not be negative",
+		},
+		{
+			name: "Case 12: provider none skips trigger validation",
+			data: `
+generateTopologyUrl: "http://topograph.default.svc.cluster.local:49021/v1/generate"
+healthzPort: 8080
+provider:
+  name: none
+trigger:
+  nodeLabels: ["Not A Valid Label Key!"]
+`,
+			cfg: &Config{
+				GenerateTopologyURL: "http://topograph.default.svc.cluster.local:49021/v1/generate",
+				HealthzPort:         8080,
+				Provider:            topology.Provider{Name: "none"},
+				Trigger:             Trigger{NodeLabels: []string{"Not A Valid Label Key!"}},
+			},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -220,5 +258,16 @@ trigger:
 				require.Equal(t, tc.cfg, cfg)
 			}
 		})
+	}
+}
+
+func TestTopologyEnabled(t *testing.T) {
+	for name, want := range map[string]bool{
+		"none": false,
+		"aws":  true,
+		"":     true, // empty provider is validated as a topology config
+	} {
+		cfg := &Config{Provider: topology.Provider{Name: name}}
+		require.Equal(t, want, cfg.TopologyEnabled(), "provider %q", name)
 	}
 }

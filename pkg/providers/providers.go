@@ -32,6 +32,9 @@ import (
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
+// NoneName is the provider name for running the broker and observer without topology discovery.
+const NoneName = "none"
+
 type Provider interface {
 	GenerateTopologyConfig(ctx context.Context, pageSize *int, instances []topology.ComputeInstances) (*topology.Graph, *httperr.Error)
 }

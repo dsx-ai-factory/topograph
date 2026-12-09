@@ -57,6 +57,10 @@ Topology discovery is performed asynchronously. The /v1/generate endpoint first 
 
 An em dash (—) indicates that no corresponding provider variant is registered.
 
+`none` is not a provider. In a Kubernetes deployment, `provider.name: none` turns
+off topology discovery and deploys no API server. See
+[Running without topology discovery](./engines/k8s.md#running-without-topology-discovery-providername-none).
+
 Use [Nautobot](./providers/nautobot.md) when fabric cabling is inventoried in Nautobot; switch roles, locations, and platforms select the initial fabric switches, and compute roles identify their attached endpoints. Connected switches are followed beyond the location and platform filters. Switch names must be unique throughout the discovered fabric.
 
 Currently supported engines:

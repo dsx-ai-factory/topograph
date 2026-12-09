@@ -97,3 +97,10 @@ Create topograph service URL
 {{- define "topograph.url" -}}
 http://{{ include "topograph.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
 {{- end }}
+
+{{/*
+Renders "true" unless provider.name is none.
+*/}}
+{{- define "topograph.topologyEnabled" -}}
+{{- ne .Values.provider.name "none" -}}
+{{- end }}

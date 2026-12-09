@@ -21,6 +21,8 @@
 # requests and retains provider settings only to derive its resource watches.
 provider:
   # See [supported providers](https://github.com/dsx-ai-factory/topograph/blob/main/docs/overview.md#supported-providers).
+  # Set "none" to run only the node-observer and node-data-broker, without the API server.
+  # Ingress, gatewayAPI and serviceMonitor are then rejected.
   name: test
   # Use config.credentialsSecret for secrets. provider.creds is only for nonsecret
   # identifiers (such as Lambda workspaceId); it is stored in the API ConfigMap.

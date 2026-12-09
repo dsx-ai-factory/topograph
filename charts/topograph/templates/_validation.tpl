@@ -16,6 +16,18 @@ limitations under the License.
 */ -}}
 {{- define "topograph.validation" -}}
 
+{{- if ne (include "topograph.topologyEnabled" .) "true" }}
+{{- if .Values.ingress.enabled }}
+  {{- fail "ingress.enabled requires the topograph API server, which is not deployed when provider.name is none" }}
+{{- end }}
+{{- if .Values.gatewayAPI.enabled }}
+  {{- fail "gatewayAPI.enabled requires the topograph API server, which is not deployed when provider.name is none" }}
+{{- end }}
+{{- if .Values.serviceMonitor.enabled }}
+  {{- fail "serviceMonitor.enabled requires the topograph API server, which is not deployed when provider.name is none" }}
+{{- end }}
+{{- else }}
+
 {{- if and .Values.ingress.enabled .Values.gatewayAPI.enabled }}
   {{- fail "ingress.enabled and gatewayAPI.enabled are mutually exclusive; deploying both routing resources against the same Service is almost always a misconfiguration. Pick one." }}
 {{- end }}
@@ -102,4 +114,5 @@ limitations under the License.
 
 {{- end }}
 
+{{- end }}
 {{- end }}

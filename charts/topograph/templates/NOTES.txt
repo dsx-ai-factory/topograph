@@ -14,6 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 */ -}}
+{{- if eq (include "topograph.topologyEnabled" .) "true" -}}
 1. Get the application URL by running these commands:
 {{- if .Values.gatewayAPI.enabled }}
 {{- if .Values.gatewayAPI.hostnames }}
@@ -83,6 +84,12 @@ limitations under the License.
         and burst={{ default 10 (get $kubeClient "burst") }}.
         Configure these limits only through kubeClient.
 {{- end }}
+{{- else -}}
+1. Topograph is installed with provider.name "none". Topology discovery is off,
+   and the topograph API server is not deployed. Only the node-observer
+   {{ if .Values.nodeDataBroker.enabled }}and node-data-broker {{ end }}will run. Check the pods with
+     kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
+{{- end }}
 
 {{- if .Values.networkPolicy.enabled }}
 
@@ -102,9 +109,9 @@ limitations under the License.
                port: {{ .Values.service.port }}
 {{- end }}
    If egress is constrained via extraEgress, ensure the Kubernetes API server
-   and provider topology source are included. See docs/engines/k8s.md.
+   {{ if eq (include "topograph.topologyEnabled" .) "true" }}and provider topology source are{{ else }}is{{ end }} included. See docs/engines/k8s.md.
 {{- end }}
-{{- if not .Values.serviceAccount.create }}
+{{- if and (not .Values.serviceAccount.create) (eq (include "topograph.topologyEnabled" .) "true") }}
 
 2. Topograph is configured to use the existing ServiceAccount "{{ include "topograph.serviceAccountName" . }}".
 {{- if .Values.rbac.create }}

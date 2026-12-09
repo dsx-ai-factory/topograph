@@ -182,3 +182,30 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "provider.params.accelerator.source must be kubernetes-label for the dra provider"
+
+  - it: rejects ingress with provider none
+    set:
+      provider.name: none
+      ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "ingress.enabled requires the topograph API server, which is not deployed when provider.name is none"
+
+  - it: rejects gatewayAPI with provider none
+    set:
+      provider.name: none
+      gatewayAPI:
+        enabled: true
+        parentRefs:
+          - name: gw
+    asserts:
+      - failedTemplate:
+          errorMessage: "gatewayAPI.enabled requires the topograph API server, which is not deployed when provider.name is none"
+
+  - it: rejects serviceMonitor with provider none
+    set:
+      provider.name: none
+      serviceMonitor.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "serviceMonitor.enabled requires the topograph API server, which is not deployed when provider.name is none"

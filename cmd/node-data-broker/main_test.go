@@ -27,6 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 
+	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/infiniband"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/nscale"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
@@ -159,6 +160,16 @@ healthzPort: 18080
 	require.NoError(t, os.WriteFile(negativePortPath, []byte("provider:\n  name: test\nhealthzPort: -1"), 0o600))
 	_, err = newNodeDataBrokerConfig(negativePortPath)
 	require.EqualError(t, err, "must specify a positive healthzPort")
+}
+
+func TestAnnotationsEnabled(t *testing.T) {
+	for name, want := range map[string]bool{
+		providers.NoneName: false,
+		"aws":              true,
+	} {
+		cfg := nodeDataBrokerConfig{Provider: topology.Provider{Name: name}}
+		require.Equal(t, want, cfg.annotationsEnabled(), "provider %q", name)
+	}
 }
 
 func TestMergeNodeAnnotations(t *testing.T) {
