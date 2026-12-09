@@ -167,21 +167,22 @@ jobs:
       # Checkov writes a check skipped by a checkov.io/skip annotation (the
       # helm test pods' CKV_K8S_8 and CKV_K8S_9) into the SARIF as a result with
       # an inSource suppression. Code scanning still opens an alert for it and
-      # does not close it, so drop suppressed results before the upload. The
-      # reviewed justification stays in the chart annotation. The unfiltered
-      # file is kept in the run artifact.
+      # does not close it, so upload a copy without the suppressed results. The
+      # reviewed justification stays in the chart annotation. The original is
+      # kept in the run artifact. Checkov runs in a container and leaves
+      # results.sarif owned by root, so write a new file instead of
+      # overwriting it.
       - name: Drop suppressed results from the SARIF
         if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
         run: |
-          cp results.sarif results.unfiltered.sarif
           jq '.runs |= map(.results |= map(select((.suppressions // []) | length == 0)))' \
-            results.unfiltered.sarif > results.sarif
+            results.sarif > results.filtered.sarif
 
       - name: Upload results to code scanning
-        if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
+        if: ${{ !cancelled() && hashFiles('results.filtered.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          sarif_file: results.sarif
+          sarif_file: results.filtered.sarif
           category: checkov-helm-chart
 
       # Code scanning locations point into rendered-chart/, which is not in the
@@ -195,6 +196,6 @@ jobs:
           path: |
             rendered-chart/
             results.sarif
-            results.unfiltered.sarif
+            results.filtered.sarif
           if-no-files-found: warn
           retention-days: 14
