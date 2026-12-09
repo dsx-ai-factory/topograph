@@ -21,6 +21,7 @@ limitations under the License.
 {{- $kubeClient := default dict .Values.kubeClient }}
 {{- $hasKubeQPS := hasKey $kubeClient "qps" }}
 {{- $hasKubeBurst := hasKey $kubeClient "burst" }}
+{{- $automountToken := include "topograph.automountServiceAccountToken" . }}
 
 apiVersion: apps/v1
 kind: Deployment
@@ -29,6 +30,11 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "topograph.labels" . | nindent 4 }}
+  {{- if eq $automountToken "true" }}
+  annotations:
+    {{- /* Read by the Checkov chart scan (.checkov.yaml); Kubernetes ignores it. */}}
+    checkov.io/skip1: "CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token"
+  {{- end }}
 spec:
   replicas: {{ .Values.replicaCount }}
   selector:
@@ -53,6 +59,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "topograph.serviceAccountName" . }}
+      automountServiceAccountToken: {{ $automountToken }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- with .Values.initContainers }}

@@ -470,3 +470,49 @@ tests:
           path: spec.template.spec.containers[0].imagePullPolicy
           value: Always
         template: templates/deployment.yaml
+
+  - it: mounts the service account token when the engine calls the Kubernetes API
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: true
+        template: templates/deployment.yaml
+      - matchRegex:
+          path: metadata.annotations["checkov.io/skip1"]
+          pattern: ^CKV_K8S_38=
+        template: templates/deployment.yaml
+
+  - it: mounts the service account token when only the provider calls the Kubernetes API
+    set:
+      engine.name: slurm
+      provider.name: dra
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: true
+        template: templates/deployment.yaml
+
+  - it: does not mount the service account token when neither engine nor provider calls the Kubernetes API
+    set:
+      engine.name: slurm
+      provider.name: aws
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+        template: templates/deployment.yaml
+      - notExists:
+          path: metadata.annotations
+        template: templates/deployment.yaml
+
+  - it: does not mount the service account token when serviceAccount.automount is false
+    set:
+      serviceAccount.automount: false
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+        template: templates/deployment.yaml
+      - notExists:
+          path: metadata.annotations
+        template: templates/deployment.yaml

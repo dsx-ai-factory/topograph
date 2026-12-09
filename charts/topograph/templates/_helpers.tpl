@@ -85,6 +85,34 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+Whether the API server calls the Kubernetes API: "true" when the selected
+engine or provider builds an in-cluster client, otherwise empty. rbac.yaml
+grants the main ClusterRole on this, and deployment.yaml mounts the service
+account token on it, so the two cannot drift apart. Keep it in step with the
+engines and providers that call rest.InClusterConfig().
+*/}}
+{{- define "topograph.needsKubeAPI" -}}
+{{- $engine := .Values.engine.name -}}
+{{- $provider := .Values.provider.name -}}
+{{- if or (has $engine (list "k8s" "slinky" "nfd")) (has $provider (list "dra" "k8s-node-labels" "infiniband-k8s" "crusoe")) -}}
+true
+{{- end -}}
+{{- end }}
+
+{{/*
+Whether to mount the service account token into the API server pod: only when
+the API server calls the Kubernetes API and serviceAccount.automount allows
+it. Renders "true" or "false".
+*/}}
+{{- define "topograph.automountServiceAccountToken" -}}
+{{- if and .Values.serviceAccount.automount (include "topograph.needsKubeAPI" .) -}}
+true
+{{- else -}}
+false
+{{- end -}}
+{{- end }}
+
+{{/*
 Create the name of the RBAC resources.
 */}}
 {{- define "topograph.rbacName" -}}
