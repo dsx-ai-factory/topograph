@@ -21,6 +21,11 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "nodeObserver.labels" . | nindent 4 }}
+  {{- if .Values.nodeObserver.serviceAccount.automount }}
+  annotations:
+    {{- /* Read by the Checkov chart scan (.checkov.yaml); Kubernetes ignores it. */}}
+    checkov.io/skip1: "CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token"
+  {{- end }}
 spec:
   replicas: {{ .Values.nodeObserver.replicaCount }}
   selector:
@@ -44,6 +49,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "nodeObserver.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.nodeObserver.serviceAccount.automount }}
       securityContext:
         {{- toYaml .Values.nodeObserver.podSecurityContext | nindent 8 }}
       {{- with .Values.nodeObserver.initContainers }}

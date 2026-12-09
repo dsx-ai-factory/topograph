@@ -24,10 +24,14 @@
 #     accepted design need. A finding that points at a real hardening gap stays
 #     failing (the scan is soft fail) and becomes a follow-up issue instead.
 #   - Checkov cannot scope a skip to one resource without an inline annotation
-#     in the chart, so a check that fails for both reasons is not skipped.
-#     CKV_K8S_38 (service account token automount) is the main example: the
-#     API server, Node Observer, and Node Data Broker call the Kubernetes API
-#     and need the token, but the helm test pods do not.
+#     in the chart, so a check that fails for both reasons is not skipped here.
+#     CKV_K8S_38 (service account token automount) is the main example. The
+#     chart sets automountServiceAccountToken on every pod: false on the helm
+#     test pods, and on the API server when its engine and provider do not
+#     call the Kubernetes API. The Node Observer, the Node Data Broker, and an
+#     API server that does call the API mount the token, and each of those
+#     workloads carries a checkov.io/skip1 annotation with the reason, which
+#     the chart renders only while the token is mounted.
 #
 # The scan is non-blocking while the hardening gaps that stay failing here are
 # tracked as follow-up issues; whether findings then block merges is a

@@ -23,6 +23,11 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "nodeDataBroker.labels" . | nindent 4 }}
+  {{- if .Values.nodeDataBroker.serviceAccount.automount }}
+  annotations:
+    {{- /* Read by the Checkov chart scan (.checkov.yaml); Kubernetes ignores it. */}}
+    checkov.io/skip1: "CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token"
+  {{- end }}
 spec:
   selector:
     matchLabels:
@@ -39,6 +44,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "nodeDataBroker.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.nodeDataBroker.serviceAccount.automount }}
       securityContext:
         {{- toYaml .Values.nodeDataBroker.podSecurityContext | nindent 8 }}
       {{- with .Values.nodeDataBroker.initContainers }}

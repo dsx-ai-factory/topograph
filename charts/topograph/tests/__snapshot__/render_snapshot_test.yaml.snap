@@ -37,6 +37,8 @@ renders default values.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -63,6 +65,7 @@ renders default values.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -139,6 +142,8 @@ renders default values.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -163,6 +168,7 @@ renders default values.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -256,7 +262,7 @@ renders default values.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -298,6 +304,8 @@ renders default values.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -323,6 +331,7 @@ renders default values.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -414,7 +423,7 @@ renders default values.yaml:
         namespace: topograph
   13: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -477,7 +486,7 @@ renders default values.yaml:
       type: ClusterIP
   17: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -634,6 +643,8 @@ renders values.k8s.gateway-api-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -660,6 +671,7 @@ renders values.k8s.gateway-api-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -758,6 +770,8 @@ renders values.k8s.gateway-api-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -782,6 +796,7 @@ renders values.k8s.gateway-api-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -875,7 +890,7 @@ renders values.k8s.gateway-api-example.yaml:
         namespace: topograph
   9: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -917,6 +932,8 @@ renders values.k8s.gateway-api-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -942,6 +959,7 @@ renders values.k8s.gateway-api-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -1033,7 +1051,7 @@ renders values.k8s.gateway-api-example.yaml:
         namespace: topograph
   14: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -1096,7 +1114,7 @@ renders values.k8s.gateway-api-example.yaml:
       type: ClusterIP
   18: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -1257,6 +1275,8 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1283,6 +1303,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -1381,6 +1402,8 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1405,6 +1428,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -1500,7 +1524,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -1547,6 +1571,8 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1572,6 +1598,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -1670,7 +1697,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         namespace: topograph
   13: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -1733,7 +1760,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
       type: ClusterIP
   17: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -1892,6 +1919,8 @@ renders values.k8s.gcp-service-account-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1918,6 +1947,7 @@ renders values.k8s.gcp-service-account-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -2004,6 +2034,8 @@ renders values.k8s.gcp-service-account-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2028,6 +2060,7 @@ renders values.k8s.gcp-service-account-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -2123,7 +2156,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -2168,6 +2201,8 @@ renders values.k8s.gcp-service-account-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2193,6 +2228,7 @@ renders values.k8s.gcp-service-account-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -2291,7 +2327,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         namespace: topograph
   13: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -2354,7 +2390,7 @@ renders values.k8s.gcp-service-account-example.yaml:
       type: ClusterIP
   17: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -2519,6 +2555,8 @@ renders values.k8s.ib-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2545,6 +2583,7 @@ renders values.k8s.ib-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -2626,6 +2665,8 @@ renders values.k8s.ib-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2650,6 +2691,7 @@ renders values.k8s.ib-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -2752,7 +2794,7 @@ renders values.k8s.ib-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -2800,6 +2842,8 @@ renders values.k8s.ib-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2825,6 +2869,7 @@ renders values.k8s.ib-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -2923,7 +2968,7 @@ renders values.k8s.ib-example.yaml:
         namespace: topograph
   13: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -3004,7 +3049,7 @@ renders values.k8s.ib-example.yaml:
       type: ClusterIP
   17: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -3177,6 +3222,8 @@ renders values.slinky.block-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3203,6 +3250,7 @@ renders values.slinky.block-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -3286,6 +3334,8 @@ renders values.slinky.block-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3310,6 +3360,7 @@ renders values.slinky.block-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -3403,7 +3454,7 @@ renders values.slinky.block-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -3450,6 +3501,8 @@ renders values.slinky.block-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3475,6 +3528,7 @@ renders values.slinky.block-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -3568,7 +3622,7 @@ renders values.slinky.block-example.yaml:
         namespace: topograph
   13: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -3643,7 +3697,7 @@ renders values.slinky.block-example.yaml:
       type: ClusterIP
   17: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -3833,6 +3887,8 @@ renders values.slinky.partition-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3859,6 +3915,7 @@ renders values.slinky.partition-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -3939,6 +3996,8 @@ renders values.slinky.partition-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3963,6 +4022,7 @@ renders values.slinky.partition-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -4056,7 +4116,7 @@ renders values.slinky.partition-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -4100,6 +4160,8 @@ renders values.slinky.partition-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4125,6 +4187,7 @@ renders values.slinky.partition-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -4218,7 +4281,7 @@ renders values.slinky.partition-example.yaml:
         namespace: topograph
   13: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -4294,7 +4357,7 @@ renders values.slinky.partition-example.yaml:
       type: ClusterIP
   17: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -4459,6 +4522,8 @@ renders values.slinky.tree-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4485,6 +4550,7 @@ renders values.slinky.tree-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -4565,6 +4631,8 @@ renders values.slinky.tree-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4589,6 +4657,7 @@ renders values.slinky.tree-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -4682,7 +4751,7 @@ renders values.slinky.tree-example.yaml:
         namespace: topograph
   8: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -4726,6 +4795,8 @@ renders values.slinky.tree-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4751,6 +4822,7 @@ renders values.slinky.tree-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -4844,7 +4916,7 @@ renders values.slinky.tree-example.yaml:
         namespace: topograph
   13: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
@@ -4919,7 +4991,7 @@ renders values.slinky.tree-example.yaml:
       type: ClusterIP
   17: |
     apiVersion: v1
-    automountServiceAccountToken: true
+    automountServiceAccountToken: false
     kind: ServiceAccount
     metadata:
       labels:
