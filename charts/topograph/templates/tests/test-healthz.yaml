@@ -25,6 +25,11 @@ metadata:
   annotations:
     "helm.sh/hook": test
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+    # Checkov skips for this pod only. It runs one command and exits, with
+    # restartPolicy Never and no Service in front of it, so the exit code is the
+    # health signal that helm test reads.
+    checkov.io/skip1: "CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart"
+    checkov.io/skip2: "CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing"
 spec:
   restartPolicy: Never
   # The probes only call the Topograph Service over HTTP, never the Kubernetes API.
