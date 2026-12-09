@@ -37,7 +37,7 @@ proposal; the API server and node-data-broker are not touched here.
 ## Design
 
 ```
-            Lease "topograph-node-observer" (release namespace)
+            Lease "<release>-node-observer" (release namespace)
                  ▲ acquire / renew                 ▲ standby polls
                  │                                 │
         ┌────────┴─────────┐              ┌────────┴─────────┐
@@ -69,16 +69,17 @@ proposal; the API server and node-data-broker are not touched here.
 
 ### Leader election
 
-- Lease lock in the release namespace, ID `topograph-node-observer`.
+- Lease lock in the release namespace. The ID is the release-scoped observer name (`nodeObserver.fullname`), passed as `--leader-election-id`, so two releases in one namespace never share a leader.
 - controller-runtime defaults: 15s lease, 10s renew, 2s retry.
 - `ReleaseOnCancel`: a rolling update hands over without waiting for expiry.
 - On Lease loss the process exits and Kubernetes restarts it. Two writers never overlap.
 
-### Idempotency
+### Idempotency and handover
 
 - The request body is always `{}`. The API server resolves provider, credentials and engine, and coalesces by request hash.
-- A handover mid-reconcile can at worst send one duplicate request.
-- The new leader re-lists its caches. Existing objects arrive as add events, so the first reconcile follows.
+- A handover mid-reconcile can send one duplicate request. The observer side is safe: only the leader sends, and repeating a request has no side effect there.
+- On every leadership acquisition the controller enqueues one initial reconcile, even when all caches are empty. Retry state lives in the old leader's memory, so without it a failed request could be lost if the triggering Pod is already gone.
+- Out of scope: ordering of generations inside the API server. `TrailingDelayQueue` runs a handler outside its lock, so a duplicate submitted after the first timer fired runs concurrently with it. This is the same overlap two close events cause today. Serializing generations on the server is a separate change.
 
 ### Failure handling
 
@@ -95,10 +96,10 @@ proposal; the API server and node-data-broker are not touched here.
 ### Manager with leader election (`pkg/node_observer/manager.go`)
 
 ```go
-func ManagerOptions() ctrl.Options {
+func ManagerOptions(leaderElectionID string) ctrl.Options {
 	return ctrl.Options{
 		LeaderElection:                true,
-		LeaderElectionID:              "topograph-node-observer",
+		LeaderElectionID:              leaderElectionID, // release-scoped, from --leader-election-id
 		LeaderElectionResourceLock:    "leases",
 		LeaderElectionReleaseOnCancel: true,
 		Metrics:                       metricsserver.Options{BindAddress: "0"},
@@ -147,6 +148,16 @@ func (s *TopologyReconciler) Reconcile(ctx context.Context, _ reconcile.Request)
 }
 ```
 
+### Initial reconcile on every leadership acquisition
+
+```go
+// Started only on the leader, so it runs once per acquisition.
+ctl.Watch(source.Func(func(_ context.Context, q workqueue.TypedRateLimitingInterface[reconcile.Request]) error {
+	q.Add(r.request()) // bumps requestedGeneration, so Reconcile does not skip it
+	return nil
+}))
+```
+
 ### Fixed retry cadence
 
 ```go
@@ -167,6 +178,7 @@ controller.NewUnmanaged("node-observer", controller.Options{
 - Namespaced `Role` and `RoleBinding` for `coordination.k8s.io/leases` (`get`, `create`, `update`):
 
 ```yaml
+apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: {{ include "nodeObserver.rbacName" . }}-leader-election
@@ -175,6 +187,14 @@ rules:
 - apiGroups: [coordination.k8s.io]
   resources: [leases]
   verbs: [get,create,update]
+```
+
+- `deployment.yaml` passes the release-scoped Lease ID:
+
+```yaml
+args:
+  - -v={{ .Values.verbosity }}
+  - --leader-election-id={{ include "nodeObserver.fullname" . }}
 ```
 
 - New `charts/topograph/templates/nodeObserver/pdb.yaml`, rendered only when more than one replica runs:
@@ -201,6 +221,8 @@ spec:
 
 - Unit: reconciler generations and retries, event filters, tombstones, stop on cancel.
 - Controller: fake informers drive end-to-end runs (retry until success, cancellation).
+- Acquisition: the first reconcile runs on a new leader whose caches are empty.
+- Release scoping: two releases in one namespace use different Lease IDs.
 - Handover: two instances on one Lease, leader stops, standby takes over. Needs envtest or a kind cluster.
 - Chart: helm-unittest suites and render snapshots.
 
@@ -208,7 +230,8 @@ spec:
 
 - `replicaCount` defaults to 1, so a default install behaves as before, plus the Lease.
 - Operators opt into `replicaCount > 1`. The PodDisruptionBudget keeps one pod available during voluntary disruptions such as node drains.
-- Rollback: the previous image ignores the Lease, so the extra RBAC is harmless.
+- First upgrade: the Deployment uses the default `RollingUpdate`, and the old image ignores the Lease. The old and new pod can both send requests until the old one stops. This is today's behaviour on every rollout, and the request is idempotent. For a strict single writer, upgrade once with `nodeObserver.replicaCount: 0`, then set it back to 1.
+- Rollback: first set `nodeObserver.replicaCount` to 1 and wait for the extra pods to stop, then restore the previous image. The previous image ignores the Lease, so it would run the observer on every replica. The extra RBAC is harmless.
 
 ## Decisions
 
