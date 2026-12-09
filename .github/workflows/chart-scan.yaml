@@ -164,6 +164,19 @@ jobs:
           # then block merges is a maintainer decision (#600).
           soft_fail: true
 
+      # Checkov writes a check skipped by a checkov.io/skip annotation (the
+      # helm test pods' CKV_K8S_8 and CKV_K8S_9) into the SARIF as a result with
+      # an inSource suppression. Code scanning still opens an alert for it and
+      # does not close it, so drop suppressed results before the upload. The
+      # reviewed justification stays in the chart annotation. The unfiltered
+      # file is kept in the run artifact.
+      - name: Drop suppressed results from the SARIF
+        if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
+        run: |
+          cp results.sarif results.unfiltered.sarif
+          jq '.runs |= map(.results |= map(select((.suppressions // []) | length == 0)))' \
+            results.unfiltered.sarif > results.sarif
+
       - name: Upload results to code scanning
         if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -182,5 +195,6 @@ jobs:
           path: |
             rendered-chart/
             results.sarif
+            results.unfiltered.sarif
           if-no-files-found: warn
           retention-days: 14
