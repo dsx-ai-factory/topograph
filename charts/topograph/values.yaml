@@ -90,7 +90,14 @@ fullnameOverride: ""
 serviceAccount:
   # Specifies whether a service account should be created
   create: true
-  # Automatically mount a ServiceAccount's API credentials?
+  # Automatically mount a ServiceAccount's API credentials? Sets
+  # automountServiceAccountToken on the ServiceAccount and on the API server
+  # pod. The pod mounts the token only when this is true and the selected
+  # engine (k8s, slinky, nfd) or provider (dra, k8s-node-labels,
+  # infiniband-k8s, crusoe) calls the Kubernetes API; with any other engine
+  # and provider the API server needs no token, so it is not mounted.
+  # Workload identity tokens (provider.params.workloadIdentityFederation, the
+  # Lambda pod identity webhook) are projected separately and are unaffected.
   automount: true
   # Annotations to add to the service account
   annotations: {}
@@ -375,6 +382,10 @@ nodeObserver:
 
   serviceAccount:
     create: true
+    # Sets automountServiceAccountToken on the ServiceAccount and on the Node
+    # Observer pod. The Node Observer watches the cluster through the
+    # Kubernetes API with this token; set false only if the pod gets API
+    # credentials another way.
     automount: true
     annotations: {}
     # Required when create is false; set to "default" to explicitly use the
@@ -448,6 +459,10 @@ nodeDataBroker:
 
   serviceAccount:
     create: true
+    # Sets automountServiceAccountToken on the ServiceAccount and on the Node
+    # Data Broker pods. The broker writes annotations to its Node through the
+    # Kubernetes API with this token; set false only if the pods get API
+    # credentials another way.
     automount: true
     annotations: {}
     # Required when create is false; set to "default" to explicitly use the
