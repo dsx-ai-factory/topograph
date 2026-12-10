@@ -133,7 +133,31 @@ The main chart directly manages all three runtime workloads:
 - **`node-data-broker`** — DaemonSet that collects per-node attributes (NVLink clique IDs, etc.) as node annotations for the Kubernetes engine
 - **`node-observer`** — watches configured node/pod changes and Topograph API readiness, waits for desired node-data-broker replicas when the broker is enabled, then triggers topology regeneration
 
-The component templates live under `templates/nodeDataBroker` and `templates/nodeObserver`. Their settings use the top-level `nodeDataBroker` and `nodeObserver` values keys; the broker is enabled by default.
+The component templates live under `templates/nodeDataBroker` and `templates/nodeObserver`. Their settings use the top-level `nodeDataBroker` and `nodeObserver` values keys. Both components are enabled by default.
+
+Set `nodeObserver.enabled=false` to submit topology generation requests directly to
+`POST /v1/generate`. The chart omits the Node Observer Deployment, ConfigMap,
+ServiceAccount, and RBAC. The API server and its Helm tests remain available.
+Arrange for a caller to request the initial topology after installation and to
+refresh it when nodes change. The Kubernetes and NFD engines publish topology
+only after a request runs.
+
+The API returns `202 Accepted` with a request ID. Fetch the result with
+`GET /v1/topology?uid=<id>`. See the [topology API reference](https://github.com/dsx-ai-factory/topograph/blob/main/docs/api.md#2-topology-request-endpoint).
+When `networkPolicy.enabled=true`, use `networkPolicy.extraIngress` to allow
+callers outside the release to reach the API server's port.
+
+The broker is configured separately. For request-driven deployments whose
+provider and engine can use existing node metadata, you can disable both.
+If you keep the broker enabled, wait until all desired pods in its DaemonSet
+are Ready before submitting requests that depend on broker annotations.
+
+```yaml
+nodeObserver:
+  enabled: false
+nodeDataBroker:
+  enabled: false
+```
 
 The API server, node-observer, and node-data-broker containers all support `env`, `initContainers`, and `lifecycle` overrides for deployment-specific integration hooks.
 

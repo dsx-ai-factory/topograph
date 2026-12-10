@@ -147,7 +147,7 @@ Topology labels are most valuable when nodes in a topology domain are available 
 
 ## Configuration
 Topograph is deployed as a standard Kubernetes application using a [Helm chart](https://github.com/dsx-ai-factory/topograph/tree/main/charts/topograph).
-The main chart directly renders the API server, node-observer, and node-data-broker; the component-specific settings remain under `nodeObserver.*` and `nodeDataBroker.*`. When the broker is enabled, the chart passes its name and namespace to the node-observer through `NODE_DATA_BROKER_NAME` and `NODE_DATA_BROKER_NAMESPACE`. The observer waits until the broker DaemonSet's ready replica count matches its desired count before requesting topology generation. When `nodeDataBroker.enabled=false`, those variables are omitted and there is no broker readiness gate.
+The main chart renders the API server and enables the node-observer and node-data-broker by default. The component-specific settings are under `nodeObserver.*` and `nodeDataBroker.*`. When both are enabled, the chart passes the broker's name and namespace to the node-observer through `NODE_DATA_BROKER_NAME` and `NODE_DATA_BROKER_NAMESPACE`. The observer waits until the broker DaemonSet's ready replica count matches its desired count before requesting topology generation. When `nodeDataBroker.enabled=false`, those variables are omitted and there is no broker readiness gate.
 Topograph is configured using a configuration file stored in a ConfigMap and mounted to the Topograph container at `/etc/topograph/topograph-config.yaml`.
 In addition, when sending a topology request, the request payload includes additional parameters.
 The provider and engine are defined as top-level Helm values, as shown below:
@@ -239,6 +239,18 @@ The `infiniband-k8s` provider requires broker pods to run `ibnetdiscover`, so ke
 `nodeDataBroker.enabled: true` for that provider even with custom identity sources.
 
 ## Exposing the Topograph API
+
+For request-driven generation, set `nodeObserver.enabled=false` to omit the
+Node Observer. Have a caller submit the initial `POST /v1/generate` after
+installation and refresh topology when nodes change. The Kubernetes and NFD
+engines publish topology after a generation request runs. The API returns
+`202 Accepted` with a request ID. Retrieve the result with
+`GET /v1/topology?uid=<id>`. See the [topology API reference](../api.md#2-topology-request-endpoint).
+
+For requests that depend on broker annotations, wait until all desired pods
+in the broker DaemonSet are Ready. If you enable [NetworkPolicy](#networkpolicy),
+use `networkPolicy.extraIngress` to allow callers outside the release to reach
+the API server's port.
 
 The Helm chart copies the `provider` and `engine` mappings into the API server's
 configuration, excluding `provider.creds`, which is stored separately as described

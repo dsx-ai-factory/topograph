@@ -20,6 +20,33 @@ release:
   name: chart-ci
   namespace: topograph
 tests:
+  - it: omits all observer resources when disabled
+    templates:
+      - templates/nodeObserver/deployment.yaml
+      - templates/nodeObserver/configmap.yml
+      - templates/nodeObserver/serviceaccount.yaml
+      - templates/nodeObserver/rbac.yaml
+    set:
+      nodeObserver.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: retains the broker when only the observer is disabled
+    templates:
+      - templates/nodeObserver/deployment.yaml
+      - templates/nodeDataBroker/daemonset.yaml
+    set:
+      nodeObserver.enabled: false
+      nodeDataBroker.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/nodeObserver/deployment.yaml
+      - isKind:
+          of: DaemonSet
+        template: templates/nodeDataBroker/daemonset.yaml
+
   - it: derives its name from the root fullname override
     templates:
       - templates/nodeObserver/deployment.yaml
