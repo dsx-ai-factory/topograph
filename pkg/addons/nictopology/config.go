@@ -1,0 +1,102 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package nictopology
+
+import (
+	"fmt"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+// Defaults.
+const (
+	DefaultRefreshInterval = 10 * time.Minute
+	DefaultLLDPSocket      = "/var/run/lldpd.socket"
+	SwitchSourceHostLLDP   = "host-lldp"
+)
+
+// AddonsConfig is the `addons` section of the broker and observer
+// configuration files.
+type AddonsConfig struct {
+	NICTopology *PluginConfig `json:"nicTopology,omitempty"`
+}
+
+// PluginConfig configures the nic-topology plugin.
+type PluginConfig struct {
+	Enabled bool `json:"enabled"`
+	// ReleaseName and Namespace identify the Topograph release and the
+	// namespace that holds the mapping resources. They are set by the chart.
+	ReleaseName     string          `json:"releaseName,omitempty"`
+	Namespace       string          `json:"namespace,omitempty"`
+	RefreshInterval metav1.Duration `json:"refreshInterval,omitempty"`
+	SwitchSource    SwitchSource    `json:"switchSource,omitempty"`
+}
+
+// SwitchSource selects how NIC switch names are discovered.
+type SwitchSource struct {
+	Name     string          `json:"name"`
+	HostLLDP *HostLLDPSource `json:"hostLLDP,omitempty"`
+}
+
+// HostLLDPSource configures switch-name discovery from the host lldpd.
+type HostLLDPSource struct {
+	// Socket is the lldpd control socket. Default /var/run/lldpd.socket.
+	Socket string `json:"socket,omitempty"`
+}
+
+// Enabled reports whether c is present and enabled.
+func (c *AddonsConfig) Enabled() bool {
+	p := c.NICTopology
+	return p != nil && p.Enabled
+}
+
+// ValidateIdentity checks only the release identity. The Node Observer needs
+// nothing else: it never runs discovery, only cleanup of this release's
+// resources, and the chart gives it just the enabled flag and the identity.
+func (c *PluginConfig) ValidateIdentity() error {
+	if c.ReleaseName == "" || c.Namespace == "" {
+		return fmt.Errorf("nicTopology: releaseName and namespace are required")
+	}
+	return nil
+}
+
+// Validate checks an enabled plugin and fills defaults. A disabled plugin only
+// needs the release identity so the observer can clean up after it.
+func (c *PluginConfig) Validate() error {
+	if err := c.ValidateIdentity(); err != nil {
+		return err
+	}
+	if !c.Enabled {
+		return nil
+	}
+	if c.RefreshInterval.Duration == 0 {
+		c.RefreshInterval.Duration = DefaultRefreshInterval
+	}
+	if c.RefreshInterval.Duration < 0 {
+		return fmt.Errorf("nicTopology: refreshInterval must be positive")
+	}
+	if c.SwitchSource.Name != SwitchSourceHostLLDP {
+		return fmt.Errorf("nicTopology: switchSource must select %q as the switch source", SwitchSourceHostLLDP)
+	}
+	if c.SwitchSource.HostLLDP == nil {
+		c.SwitchSource.HostLLDP = &HostLLDPSource{}
+	}
+	if c.SwitchSource.HostLLDP.Socket == "" {
+		c.SwitchSource.HostLLDP.Socket = DefaultLLDPSocket
+	}
+	return nil
+}

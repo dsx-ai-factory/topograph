@@ -435,6 +435,43 @@ nodeObserver:
   tolerations: []
   affinity: {}
 
+# Optional addons publish extra node-scoped data next to the topology the
+# provider discovers. They are independent of provider.name and need
+# nodeDataBroker.enabled=true. The NodeNICTopology CRD ships in crds/; Helm
+# installs it but never upgrades or deletes it.
+addons:
+  # Pairs each neighbor-bearing PCI NIC with the closest GPUs, reports optional
+  # LLDP switch names, and publishes one NodeNICTopology per Node for the
+  # SR-IOV DRA driver. See docs/reference/nic-topology.md.
+  nicTopology:
+    enabled: false
+    # How often each broker re-collects and, if the mapping changed, republishes.
+    refreshInterval: 10m
+    switchSource:
+      # LLDP advertises the remote switch name when available. NIC discovery
+      # selection requires an LLDP neighbor, but no interface-name pattern.
+      name: host-lldp
+      hostLLDP:
+        # Absolute path of the host lldpd control socket. Its parent directory
+        # must exist on the Node and is mounted read-only at /host/lldpd; a
+        # missing socket is logged and retried. The whole directory is visible
+        # to the broker, so run lldpd with its socket in a dedicated directory
+        # (for example /run/lldpd/lldpd.socket) rather than /var/run or /run.
+        # The broker runs as a non-root user: grant it access to the socket's
+        # group through nodeDataBroker.podSecurityContext.supplementalGroups,
+        # never group 0.
+        socket: /var/run/lldpd.socket
+    # GPUs and their PCI paths to each NIC are read from host sysfs and the
+    # NVIDIA driver's /proc/driver/nvidia entries; nvidia-smi is not used.
+    # Pairing a ConnectX-8 Data Direct function with its NIC needs PCI VPD,
+    # which the kernel exposes to root only. A short-lived init container
+    # (vpd-reader) therefore runs as UID 0, with all capabilities dropped
+    # and host sysfs read-only, and hands the VPD to the non-root broker
+    # through an emptyDir. The broker pod also mounts host paths (host-sys
+    # and host-lldpd-socket). The release namespace must therefore admit
+    # hostPath volumes and a root init container: Pod Security "privileged".
+    # "baseline" and "restricted" both reject the pod.
+
 # Node Data Broker collects per-node topology attributes as annotations.
 nodeDataBroker:
   enabled: true
