@@ -249,6 +249,72 @@ jobs:
               return blankFrom(line, j);
             }
 
+            // Whether the character at index `k` of `line` is a backslash
+            // that escapes the next one, which only ASCII punctuation can be.
+            const escapes = (line, k) => line[k] === '\\' && '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~'.includes(line[k + 1]);
+
+            // Whether `line` holds a whole link reference definition from
+            // index `i`, as GitHub's renderer reads one that fits on a line:
+            // a label in brackets with a character other than a space or a
+            // tab and no bracket that is not escaped, then a colon, then a
+            // destination, either in < and > or a run without spaces in
+            // which a ) ends it unless a ( opened it, then optionally a
+            // title, then only spaces and tabs. A label that starts with ^
+            // names a footnote instead.
+            function refDefAt(line, i) {
+              if (line[i] !== '[' || line[i + 1] === '^') return false;
+              let k = i + 1;
+              let label = false;
+              for (; k < line.length && line[k] !== ']'; k += 1) {
+                if (line[k] === '[') return false;
+                if (escapes(line, k)) k += 1;
+                if (line[k] !== ' ' && line[k] !== '\t') label = true;
+              }
+              if (!label || line[k + 1] !== ':') return false;
+              k = skipSpace(line, k + 2);
+              const destination = k;
+              if (line[k] === '<') {
+                for (k += 1; line[k] !== '>'; k += 1) {
+                  if (k >= line.length || line[k] === '<') return false;
+                  if (escapes(line, k)) k += 1;
+                }
+                k += 1;
+              } else {
+                let depth = 0;
+                for (; k < line.length && line[k] !== ' ' && line[k] !== '\t'; k += 1) {
+                  if (escapes(line, k)) {
+                    k += 1;
+                  } else if (line[k] === '(') {
+                    depth += 1;
+                  } else if (line[k] === ')') {
+                    if (depth === 0) break;
+                    depth -= 1;
+                  }
+                }
+                if (k === destination) return false;
+              }
+              const gap = skipSpace(line, k);
+              return gap === line.length || (gap > k && titleAt(line, gap));
+            }
+
+            // Whether `line` holds a link title from index `at` to its end:
+            // in " or ', or in ( and ), closed by the last character other
+            // than a space or a tab. A quote or parenthesis between them needs
+            // a backslash before it, while one before the closing character
+            // does not stop it closing the title.
+            function titleAt(line, at) {
+              const open = line[at];
+              const close = open === '(' ? ')' : open;
+              if (open !== '"' && open !== "'" && open !== '(') return false;
+              let end = line.length - 1;
+              while (line[end] === ' ' || line[end] === '\t') end -= 1;
+              if (end === at || line[end] !== close) return false;
+              for (let k = at + 1; k < end; k += 1) {
+                if ((line[k] === open || line[k] === close) && line[k - 1] !== '\\') return false;
+              }
+              return true;
+            }
+
             const isLetter = (char) => (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z');
             const isDigit = (char) => char >= '0' && char <= '9';
 
@@ -391,8 +457,14 @@ jobs:
             // A heading, one to six # and a space, is never paragraph text, so
             // it continues no paragraph. Nor does a run of = or of - on the
             // line after paragraph text in the same container: it underlines
-            // that text as a heading, which ends the paragraph. A lazy line
-            // underlines nothing. A list that interrupts a paragraph,
+            // that text as a heading, which ends the paragraph, and a box the
+            // text starts with is not drawn, so a ticked item counts only once
+            // its first paragraph ends without one. A lazy line underlines
+            // nothing, and so does a line under a paragraph made only of link
+            // reference definitions, which has no text: such a line is text
+            // itself. A definition whose destination or title runs onto a
+            // later line, and a footnote definition, [^label]:, are read as
+            // paragraph text. A list that interrupts a paragraph,
             // on a line that would otherwise continue it in the same
             // container, has to start with an item that is not empty, and an
             // ordered one at 1; a lone tag cannot interrupt one at all.
@@ -415,6 +487,14 @@ jobs:
               // line that continues those items would continue the paragraph,
               // so a list or a lone tag there would interrupt it.
               let paragraphAt = -1;
+              // Whether every line of that paragraph so far is a link
+              // reference definition, which leaves it no text.
+              let defsOnly = false;
+              // The text after the box when that paragraph is a ticked item's
+              // first one, and null otherwise. The box counts once the
+              // paragraph ends, unless a line underlines it as a heading,
+              // which GitHub draws without a box.
+              let pending = null;
               // The open HTML block: the strings that end it (null when a
               // blank line does), and the column where the text of the item
               // holding it starts (0 at the top level).
@@ -462,6 +542,18 @@ jobs:
                 const found = [];
                 const held = quote;
                 quote = null;
+                // The box of the paragraph the line before was in. The line
+                // keeps it pending when it goes on with that paragraph and
+                // drops it when it underlines it; otherwise it counts.
+                let carry = pending;
+                pending = null;
+                // Ends the step, counting the box the line carried and every
+                // box still pending in a quote the line does not go on in.
+                function finish(next) {
+                  if (carry !== null) found.push(carry);
+                  if (held !== null && quote !== held) found.push(...held.scanner.flush());
+                  return { found, next };
+                }
                 let i = from;
                 let column = start;
                 while (i < line.length && (line[i] === ' ' || line[i] === '\t')) {
@@ -472,7 +564,7 @@ jobs:
                   paragraph = false;
                   paragraphAt = -1;
                   if (html !== null && html.ends === null) html = null;
-                  return { found, next: null };
+                  return finish(null);
                 }
                 // Tab stops above are those of the whole line; structure is
                 // measured from where this scanner's text starts.
@@ -488,12 +580,12 @@ jobs:
                   ) {
                     fence = null;
                   }
-                  return { found, next: null };
+                  return finish(null);
                 }
                 fence = null;
                 if (html !== null && indent >= html.container) {
                   if (html.ends !== null && endsHtml(line, i, html.ends)) html = null;
-                  return { found, next: null };
+                  return finish(null);
                 }
                 html = null;
                 // The deepest open item this line could belong to. Each open
@@ -516,7 +608,12 @@ jobs:
                 const interrupts = paragraphAt >= 0 && parent + 1 >= paragraphAt;
                 // Under paragraph text in the same container, a line of = or
                 // of - makes that text a heading instead of continuing it.
-                const underline = interrupts && underlineAt(line, i);
+                // Under a paragraph of link reference definitions alone there
+                // is no text to underline, and the line is text itself, not a
+                // rule or a list item.
+                const underlineRun = interrupts && underlineAt(line, i);
+                const underline = underlineRun && !defsOnly;
+                const asText = underlineRun && defsOnly;
                 const run = indent <= limit ? fenceRun(line, i) : null;
                 const block = indent <= limit && run === null ? htmlBlock(line, i, interrupts) : null;
                 let item = run === null && block === null && !rules[i] ? listItem(line, i, column) : null;
@@ -526,11 +623,12 @@ jobs:
                 if (indent <= limit && line[i] === '>') {
                   open.length = parent + 1;
                   paragraphAt = -1;
-                  return { found, next: enterQuote(held, line, i, column, container) };
-                } else if (indent <= limit && (headingAt(line, i) || rules[i] || underline)) {
+                  return finish(enterQuote(held, line, i, column, container));
+                } else if (indent <= limit && (headingAt(line, i) || (rules[i] && !asText) || underline)) {
                   open.length = parent + 1;
                   paragraph = false;
                   paragraphAt = -1;
+                  if (underline) carry = null;
                 } else if (run !== null) {
                   open.length = parent + 1;
                   fence = { char: run.char, length: run.length, container };
@@ -549,7 +647,9 @@ jobs:
                   for (;;) {
                     const content = at + current.width;
                     open.push(content);
-                    if (current.ticked !== null) found.push(current.ticked);
+                    // A ticked item's text starts with its box, so it is the
+                    // innermost item on the line and its text is a paragraph.
+                    if (current.ticked !== null) pending = current.ticked;
                     if (current.text < 0) {
                       paragraph = false;
                       paragraphAt = -1;
@@ -557,7 +657,7 @@ jobs:
                     }
                     if (line[current.text] === '>') {
                       paragraphAt = -1;
-                      return { found, next: enterQuote(null, line, current.text, start + content, content) };
+                      return finish(enterQuote(null, line, current.text, start + content, content));
                     }
                     const inner = fenceRun(line, current.text);
                     if (inner !== null) {
@@ -575,24 +675,29 @@ jobs:
                     if (nested === null) {
                       paragraph = !rules[current.text] && !headingAt(line, current.text);
                       paragraphAt = paragraph ? open.length : -1;
+                      defsOnly = refDefAt(line, current.text);
                       break;
                     }
                     current = nested;
                     at = content;
                   }
+                } else if (paragraph) {
+                  // The line goes on with the paragraph, which keeps its box
+                  // pending. A lazy line continues the paragraph inside the
+                  // quote the line before was in, so that quote stays open.
+                  quote = held;
+                  pending = carry;
+                  carry = null;
+                  defsOnly = defsOnly && refDefAt(line, i);
                 } else {
                   // Four columns past the item's text, a line that does not
                   // continue a paragraph starts indented code.
-                  if (!paragraph) {
-                    open.length = parent + 1;
-                    paragraphAt = indent - container < 4 ? open.length : -1;
-                  }
-                  // A lazy line continues the paragraph inside the quote the
-                  // line before was in, so that quote stays open.
-                  if (paragraph) quote = held;
-                  paragraph = paragraph || indent - container < 4;
+                  open.length = parent + 1;
+                  paragraph = indent - container < 4;
+                  paragraphAt = paragraph ? open.length : -1;
+                  defsOnly = refDefAt(line, i);
                 }
-                return { found, next: null };
+                return finish(null);
               }
 
               const scanner = {
@@ -603,6 +708,27 @@ jobs:
                 },
                 inTopLevelBlock: () =>
                   (fence !== null && fence.container === 0) || (html !== null && html.container === 0),
+                // Takes the box pending at this level, if any, and says which
+                // scanner reads the quote open inside it.
+                take: () => {
+                  const box = pending;
+                  pending = null;
+                  return { box, quote: quote === null ? null : quote.scanner };
+                },
+                // Takes every box still pending here and in the quotes open
+                // inside, in a loop rather than by recursion, as feed reads
+                // them. A section's heading or the end of the description
+                // ends the paragraphs that hold them, and so does a line that
+                // leaves their quote, so each of these boxes counts.
+                flush() {
+                  const found = [];
+                  for (let level = scanner; level !== null; ) {
+                    const taken = level.take();
+                    if (taken.box !== null) found.push(taken.box);
+                    level = taken.quote;
+                  }
+                  return found;
+                },
                 // Reads the next line through each quote it opens or goes on
                 // in, outermost first, in a loop rather than by recursion, so
                 // a line of many nested quotes cannot exhaust the stack, and
@@ -652,6 +778,7 @@ jobs:
             for (const line of body.split('\n')) {
               const name = /^##[ \t]/.test(line) && !scanner.inTopLevelBlock() ? line.slice(2).trim() : '';
               if (name) {
+                if (current !== null) sections.get(current).ticked.push(...scanner.flush());
                 current = name.toLowerCase();
                 if (!sections.has(current)) sections.set(current, { text: '', ticked: [] });
                 scanner = blockScanner();
@@ -664,7 +791,8 @@ jobs:
                 }
               }
             }
-            const section = (name) => (sections.get(name)?.text ?? '').trim();
+            if (current !== null) sections.get(current).ticked.push(...scanner.flush());
+            const section =(name) => (sections.get(name)?.text ?? '').trim();
             const ticked = (name) => sections.get(name)?.ticked ?? [];
 
             const failures = [];

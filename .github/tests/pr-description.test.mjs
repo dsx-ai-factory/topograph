@@ -590,6 +590,170 @@ test('type of change reads an underlined heading as the end of a paragraph', asy
   }
 });
 
+// A line of = or of - that underlines a ticked item's first paragraph makes
+// that text a heading, which GitHub draws without a box. A line that ends the
+// paragraph any other way, or that does not reach it, leaves the box drawn.
+// Each expectation is what GitHub's renderer did with the lines on their own
+// (POST /markdown, mode gfm, on 2026-12-10).
+const UNDERLINED_TICK_DROPPED = [
+  '- [x] Build or CI\n  ===\n',
+  '- [x] Build or CI\n  ---\n',
+  '- [x] Build or CI\n  -\n',
+  '- [x] Build or CI\n  =\n',
+  '- [x] Build or CI\n  --\n',
+  '- [x] Build or CI\n     ===\n',
+  '- [x] Build or CI\n  more\n  ===\n',
+  '- [x] Build or CI\nmore\n  ===\n',
+  '1. [x] Build or CI\n   ===\n',
+  '- - [x] Build or CI\n    ===\n',
+  '> - [x] Build or CI\n>   ===\n',
+  '- [ ] Bug fix\n- [x] Build or CI\n  ===\n',
+];
+const UNDERLINED_TICK_KEPT = [
+  '- [x] Build or CI\n---\n',
+  '- [x] Build or CI\n===\n',
+  '- [x] Build or CI\nmore\n===\n',
+  '- [x] Build or CI\n\n  ===\n',
+  '- [x] Build or CI\n      ===\n',
+  '- [x] Build or CI\n  ===x\n',
+  '- [x] Build or CI\n  - - -\n',
+  '- [x] Build or CI\n  > ===\n',
+  '> - [x] Build or CI\n===\n',
+  '- [x] Bug fix\n- [x] Build or CI\n  ===\n',
+];
+
+test('type of change drops a box whose text is underlined as a heading', async (t) => {
+  const complete = fixture('complete.md');
+  const list =
+    '- [ ] Bug fix\n- [ ] New feature\n- [ ] Breaking change\n- [ ] Documentation\n' +
+    '- [ ] Refactoring (no behavior change)\n- [x] Build or CI\n';
+  for (const lines of UNDERLINED_TICK_DROPPED) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(complete, list, lines));
+      assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+  for (const lines of UNDERLINED_TICK_KEPT) {
+    await t.test(`accepts ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
+    });
+  }
+});
+
+// A box counts once its paragraph ends, and the next section's heading, the
+// end of the description, or a line that leaves the box's quote each end it.
+test('type of change counts a box whose paragraph the section or its quote ends', async (t) => {
+  const complete = fixture('complete.md');
+  const section =
+    '## Type of change\n<!-- Tick every box that applies. -->\n- [ ] Bug fix\n- [ ] New feature\n' +
+    '- [ ] Breaking change\n- [ ] Documentation\n- [ ] Refactoring (no behavior change)\n' +
+    '- [x] Build or CI\n\n';
+  const rest = edit(complete, section, '');
+  for (const lines of ['- [x] Build or CI', '> - [x] Build or CI']) {
+    await t.test(`accepts ${JSON.stringify(lines)} right before the next heading`, async () => {
+      const body = edit(complete, '- [x] Build or CI\n\n## Area', `${lines}\n## Area`);
+      assert.deepEqual(await check(body), PASS_LOG);
+    });
+    await t.test(`accepts ${JSON.stringify(lines)} at the end of the description`, async () => {
+      assert.deepEqual(await check(`${rest}\n## Type of change\n${lines}`), PASS_LOG);
+    });
+  }
+  await t.test('accepts a box in a quote that the next line leaves', async () => {
+    const body = edit(complete, '- [x] Build or CI\n', '> - [x] Build or CI\n- [ ] Other\n');
+    assert.deepEqual(await check(body), PASS_LOG);
+  });
+});
+
+// A line of = or of - under a paragraph made only of link reference
+// definitions has no text to underline, so it is paragraph text itself, and
+// an ordered list after it that does not start at 1 continues that text. A
+// line that is not a whole definition is text the line underlines. Each
+// expectation is what GitHub's renderer did with the lines on their own
+// (POST /markdown, mode gfm, on 2026-12-10).
+const DEFINITION_REJECTED = [
+  '[ref]: /url\n===\n2. [x] Build or CI\n',
+  '[ref]: /url\n---\n2. [x] Build or CI\n',
+  '[ref]: /url\n-\n2. [x] Build or CI\n',
+  '[ref]: /url\n   ===\n2. [x] Build or CI\n',
+  '[ref]: /url\n    ===\n2. [x] Build or CI\n',
+  '[ref]: /url\n2. [x] Build or CI\n',
+  '   [ref]: /url\n===\n2. [x] Build or CI\n',
+  '[ref]: /url\n[other]: /x\n===\n2. [x] Build or CI\n',
+  '[ref]:/url\n===\n2. [x] Build or CI\n',
+  '[ref]: <url>\n===\n2. [x] Build or CI\n',
+  '[ref]: <>\n===\n2. [x] Build or CI\n',
+  '[ref]: <u\\>rl>\n===\n2. [x] Build or CI\n',
+  '[ref]: /u(r)l\n===\n2. [x] Build or CI\n',
+  '[ref]: /u(rl\n===\n2. [x] Build or CI\n',
+  '[ref]: /u\\)rl\n===\n2. [x] Build or CI\n',
+  '[ref]: /url"title"\n===\n2. [x] Build or CI\n',
+  '[ref]: /url "title"\n===\n2. [x] Build or CI\n',
+  "[ref]: /url 'title'\n===\n2. [x] Build or CI\n",
+  '[ref]: /url (title)\n===\n2. [x] Build or CI\n',
+  '[ref]: /url\t"title"\n===\n2. [x] Build or CI\n',
+  '[ref]: <url> "title"\n===\n2. [x] Build or CI\n',
+  '[ref]: /url ""\n===\n2. [x] Build or CI\n',
+  '[ref]: /url "title"   \n===\n2. [x] Build or CI\n',
+  '[ref]: /url "ti\\"tle"\n===\n2. [x] Build or CI\n',
+  '[ref]: /url "ti\\"\n===\n2. [x] Build or CI\n',
+  '[ref]: /url (ti\\(tle)\n===\n2. [x] Build or CI\n',
+  '[r\\]f]: /url\n===\n2. [x] Build or CI\n',
+  '[r\\[f]: /url\n===\n2. [x] Build or CI\n',
+  '- [ref]: /url\n  ===\n  2. [x] Build or CI\n',
+  '> [ref]: /url\n> ===\n> 2. [x] Build or CI\n',
+];
+const DEFINITION_ACCEPTED = [
+  '[ref]: /url\nChanges\n===\n2. [x] Build or CI\n',
+  'Changes\n[ref]: /url\n===\n2. [x] Build or CI\n',
+  '[ref]: /url\n===\n===\n2. [x] Build or CI\n',
+  '[ref]: /url\n===\n- [x] Build or CI\n',
+  '[ref]: /url\n- [x] Build or CI\n',
+  '[ref]: /url\n***\n2. [x] Build or CI\n',
+  '[ref]: /url\n- - -\n2. [x] Build or CI\n',
+  '[ref] : /url\n===\n2. [x] Build or CI\n',
+  '[ref]; /url\n===\n2. [x] Build or CI\n',
+  '[]: /url\n===\n2. [x] Build or CI\n',
+  '[ \t]: /url\n===\n2. [x] Build or CI\n',
+  '\\[ref]: /url\n===\n2. [x] Build or CI\n',
+  '[a[b]]: /url\n===\n2. [x] Build or CI\n',
+  '[a[b]: /url\n===\n2. [x] Build or CI\n',
+  '[^1]: /url\n===\n2. [x] Build or CI\n',
+  '[ref]:\n===\n2. [x] Build or CI\n',
+  '[ref]: <url\n===\n2. [x] Build or CI\n',
+  '[ref]: <u<rl>\n===\n2. [x] Build or CI\n',
+  '[ref]: <url>x\n===\n2. [x] Build or CI\n',
+  '[ref]: /u)rl\n===\n2. [x] Build or CI\n',
+  '[ref]: /u(r))l\n===\n2. [x] Build or CI\n',
+  '[ref]: /u\\ rl\n===\n2. [x] Build or CI\n',
+  '[ref]: <url>"title"\n===\n2. [x] Build or CI\n',
+  '[ref]: /url title\n===\n2. [x] Build or CI\n',
+  '[ref]: /url "\n===\n2. [x] Build or CI\n',
+  '[ref]: /url "title" x\n===\n2. [x] Build or CI\n',
+  '[ref]: /url "title\n===\n2. [x] Build or CI\n',
+  "[ref]: /url 'ti'tle'\n===\n2. [x] Build or CI\n",
+  '[ref]: /url (ti(tle)\n===\n2. [x] Build or CI\n',
+  '[ref]: /url (ti)tle)\n===\n2. [x] Build or CI\n',
+  '[ref]: /url *title*\n===\n2. [x] Build or CI\n',
+];
+
+test('type of change reads link reference definitions as no text to underline', async (t) => {
+  const complete = fixture('complete.md');
+  const list =
+    '- [ ] Bug fix\n- [ ] New feature\n- [ ] Breaking change\n- [ ] Documentation\n' +
+    '- [ ] Refactoring (no behavior change)\n- [x] Build or CI\n';
+  for (const lines of DEFINITION_REJECTED) {
+    await t.test(`rejects ${JSON.stringify(lines)}`, async () => {
+      const log = await check(edit(complete, list, lines));
+      assert.deepEqual(log.error, [TYPE_OF_CHANGE]);
+    });
+  }
+  for (const lines of DEFINITION_ACCEPTED) {
+    await t.test(`accepts ${JSON.stringify(lines)}`, async () => {
+      assert.deepEqual(await check(edit(complete, list, lines)), PASS_LOG);
+    });
+  }
+});
+
 // A list that interrupts a paragraph, on the line after its text in the same
 // container, must start with an item that is not empty, and an ordered one
 // must start at 1; otherwise the line continues the paragraph. A line that a
