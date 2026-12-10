@@ -102,7 +102,7 @@ func TestAuthenticatedPagination(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		assert.Equal(t, "1", r.URL.Query().Get("page_size"))
+		assert.Equal(t, "25", r.URL.Query().Get("page_size"))
 		pageCalls.Add(1)
 		page, parseErr := strconv.Atoi(r.URL.Query().Get("page"))
 		if !assert.NoError(t, parseErr) || page < 1 || page > pages {
@@ -115,7 +115,7 @@ func TestAuthenticatedPagination(t *testing.T) {
 	defer server.Close()
 	p, err := Loader(context.Background(), providers.Config{Creds: fakeCredentials(), Params: map[string]any{"apiUrl": server.URL + "/api/"}})
 	require.Nil(t, err)
-	size := 1
+	size := minPageSize
 	requested := requestedFixture(snapshot)
 	graphs := make(chan *topology.Graph, 4)
 	generate := func() {
@@ -332,7 +332,7 @@ func TestRequestValidationAndCancellation(t *testing.T) {
 		require.NotNil(t, err)
 		require.Equal(t, 400, err.Code())
 	}
-	for _, size := range []int{0, -1} {
+	for _, size := range []int{0, -1, 24, 101} {
 		_, err := p.GenerateTopologyConfig(context.Background(), &size, nil)
 		require.Equal(t, 400, err.Code())
 	}

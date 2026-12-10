@@ -37,7 +37,8 @@ import (
 
 const (
 	NAME                     = "akamai"
-	defaultPageSize          = 100
+	minPageSize              = 25  // the API rejects page_size outside 25-100 with 400
+	maxPageSize              = 100 // also the default
 	requestTimeout           = 30 * time.Second
 	discoveryTimeout         = 10 * time.Minute
 	maxTopologyResponseBytes = 16 << 20

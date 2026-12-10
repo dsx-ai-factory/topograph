@@ -68,7 +68,8 @@ precedence. If either timeout expires, discovery fails without returning a
 partial graph.
 
 Topograph's server `pageSize` setting controls the number of switch records
-requested per page (default 100). Every page request includes
+requested per page (default 100). It must be between 25 and 100, the range the
+API accepts; other values are rejected with HTTP 400 before any request is made. Every page request includes
 `fabric=gpu_fabric`, so the API filters the response to the GPU fabric.
 
 ```text

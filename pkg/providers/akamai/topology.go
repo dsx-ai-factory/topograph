@@ -282,10 +282,10 @@ func groupRequests(instances []topology.ComputeInstances) (map[string]map[string
 }
 
 func (p *Provider) generateGraph(ctx context.Context, pageSize *int, instances []topology.ComputeInstances) (*topology.Graph, *httperr.Error) {
-	size := defaultPageSize
+	size := maxPageSize
 	if pageSize != nil {
-		if *pageSize <= 0 {
-			return nil, httperr.NewError(http.StatusBadRequest, "pageSize must be positive")
+		if *pageSize < minPageSize || *pageSize > maxPageSize {
+			return nil, httperr.NewError(http.StatusBadRequest, fmt.Sprintf("pageSize must be between %d and %d", minPageSize, maxPageSize))
 		}
 		size = *pageSize
 	}

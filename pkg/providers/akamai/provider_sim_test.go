@@ -62,8 +62,7 @@ func TestModelSimulation(t *testing.T) {
 		instances, err := p.(*simProvider).GetComputeInstances(context.Background())
 		require.Nil(t, err)
 		require.Len(t, instances, 2)
-		// One switch per page forces parent and host records onto different pages.
-		size := 1
+		size := minPageSize
 		g, err := p.GenerateTopologyConfig(context.Background(), &size, instances)
 		require.Nil(t, err)
 		require.Len(t, g.Instances, 3)
