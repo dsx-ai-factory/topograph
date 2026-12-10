@@ -2,6 +2,8 @@
 
 For the SLURM engine, topograph supports [tree](https://slurm.schedmd.com/topology.conf.html#SECTION_topology/tree) and [block](https://slurm.schedmd.com/topology.conf.html#SECTION_topology/block) topology configurations.
 
+Topograph rejects a switch, node, or block name with a character that `topology.conf` or `topology.yaml` cannot represent, instead of writing a file that `slurmctld` fails to load. A name returned by the provider fails with HTTP 502, so fix it at the source. A `blockName.format` containing an unsupported character fails with HTTP 400.
+
 ![Topograph Slurm topology formats diagram](../assets/topograph-slurm-topology-formats-community-light.png)
 
 ## Automatic block-size inference

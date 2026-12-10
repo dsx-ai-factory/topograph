@@ -244,6 +244,23 @@ func TestValidateConfig(t *testing.T) {
 			},
 			err: `topology "topo": blockName is only supported with plugin "topology/block"`,
 		},
+		{
+			name: "Case 11: per-topology block name format with a space",
+			root: emptyRoot,
+			cfg: &Config{
+				Topologies: map[string]*TopologySpec{
+					"topo": {
+						Plugin: topology.TopologyBlock,
+						BlockName: &BlockNameConfig{
+							NodeNameRegexp: `^node([0-9]+)$`,
+							Format:         `block ${1}`,
+						},
+						Nodes: []string{"node001"},
+					},
+				},
+			},
+			err: `topology "topo": blockName.format "block ${1}" contains ' ', which topology.yaml cannot represent`,
+		},
 	}
 
 	for _, tc := range testCases {

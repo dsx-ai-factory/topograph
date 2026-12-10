@@ -73,7 +73,7 @@ func TestTreeYamlTopology(t *testing.T) {
 	require.Equal(t, expected, buf.String())
 
 	buf = &bytes.Buffer{}
-	_, err = nt.GenerateTopologyConfig(buf, true)
+	_, err = nt.GenerateTopologyConfig(buf, true, false)
 	require.Nil(t, err)
 	require.Equal(t, expectedSkeleton, buf.String())
 }
@@ -133,7 +133,7 @@ func TestBlockYamlTopology(t *testing.T) {
 	require.Equal(t, expected, buf.String())
 
 	buf = &bytes.Buffer{}
-	_, err = nt.GenerateTopologyConfig(buf, true)
+	_, err = nt.GenerateTopologyConfig(buf, true, false)
 	require.Nil(t, err)
 	require.Equal(t, expectedSkeleton, buf.String())
 }
@@ -349,7 +349,7 @@ func TestEmptyPartitionTopology(t *testing.T) {
 	require.Equal(t, expected, buf.String())
 
 	buf = &bytes.Buffer{}
-	_, err = nt.GenerateTopologyConfig(buf, true)
+	_, err = nt.GenerateTopologyConfig(buf, true, false)
 	require.Nil(t, err)
 	require.Equal(t, expectedSkeleton, buf.String())
 }
