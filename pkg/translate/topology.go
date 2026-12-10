@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -163,6 +164,11 @@ func (cfg *Config) Validate(graph *topology.Graph) error {
 	if err := ValidateBlockNameConfig(cfg.BlockName); err != nil {
 		return err
 	}
+	if cfg.BlockName != nil {
+		if err := checkBlockNameFormat(cfg.BlockName.Format, false); err != nil {
+			return err
+		}
+	}
 	if len(cfg.Topologies) != 0 { // per-partition topology
 		if len(cfg.Plugin) != 0 {
 			return fmt.Errorf("plugin and topologies parameters are mutually exclusive")
@@ -173,6 +179,11 @@ func (cfg *Config) Validate(graph *topology.Graph) error {
 			}
 			if err := ValidateBlockNameConfig(spec.BlockName); err != nil {
 				return fmt.Errorf("topology %q: %v", topo, err)
+			}
+			if spec.BlockName != nil {
+				if err := checkBlockNameFormat(spec.BlockName.Format, true); err != nil {
+					return fmt.Errorf("topology %q: %v", topo, err)
+				}
 			}
 			switch spec.Plugin {
 			case topology.TopologyTree:
@@ -417,21 +428,34 @@ func (nt *NetworkTopology) markBlockNodes(block *blockInfo, indx int) *blockInfo
 }
 
 func (nt *NetworkTopology) Generate(wr io.Writer) *httperr.Error {
-	_, err := nt.GenerateTopologyConfig(wr, false)
+	_, err := nt.GenerateTopologyConfig(wr, false, false)
 	return err
 }
 
-func (nt *NetworkTopology) GenerateTopologyConfig(wr io.Writer, skeletonOnly bool) ([]*TopologyUnit, *httperr.Error) {
+// GenerateTopologyConfig writes the topology file. dynamicNodes is true when the caller also writes per-node topology specs.
+func (nt *NetworkTopology) GenerateTopologyConfig(wr io.Writer, skeletonOnly, dynamicNodes bool) ([]*TopologyUnit, *httperr.Error) {
 	topologies, httpErr := nt.GetTopologies()
 	if httpErr != nil {
 		return topologies, httpErr
 	}
 
+	if dynamicNodes {
+		if err := nt.checkSpecBlockNameFormats(); err != nil {
+			return topologies, httperr.NewError(http.StatusBadRequest, err.Error())
+		}
+	}
+
 	if len(nt.config.Topologies) != 0 {
+		if err := nt.validateYamlNames(topologies, skeletonOnly, dynamicNodes); err != nil {
+			return topologies, httperr.NewError(http.StatusBadGateway, err.Error())
+		}
 		return topologies, nt.toYamlTopology(wr, topologies, skeletonOnly)
 	} else {
 		if nt.config.Plugin == topology.TopologyBlock {
-			return topologies, nt.toBlockTopology(wr, skeletonOnly)
+			return topologies, nt.toBlockTopology(wr, skeletonOnly, dynamicNodes)
+		}
+		if err := nt.validateTreeNames(skeletonOnly, dynamicNodes); err != nil {
+			return topologies, httperr.NewError(http.StatusBadGateway, err.Error())
 		}
 		return topologies, nt.toTreeTopology(wr, skeletonOnly)
 	}

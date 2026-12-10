@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The `slurm` and `slinky` engines reject a switch, node, or block name with a character that `topology.conf` or `topology.yaml` cannot represent, instead of writing a file that `slurmctld` fails to load. With `useDynamicNodes: true`, the `slinky` engine also rejects a switch ID or block name that the node topology spec cannot represent. Only names the requested output writes are checked. A name from the provider returns HTTP 502, and an unsupported character in `blockName.format` returns HTTP 400. See [Topograph with SLURM](docs/engines/slurm.md) and [Topograph Slinky Engine](docs/engines/slinky.md).
+
 ## [v1.3.0] - 2026-12-10
 
 ### Added

@@ -562,6 +562,8 @@ func TestGetTranslateConfig(t *testing.T) {
 func TestGenerateOutput(t *testing.T) {
 	ctx := context.TODO()
 	graph, _ := translate.GetTreeTestSet(false)
+	unsafeGraph, _ := translate.GetTreeTestSet(false)
+	unsafeGraph.Tiers.Vertices["S1"].Name = "Spine S1"
 	cfg := `SwitchName=S1 Switches=S[2-3]
 SwitchName=S2 Nodes=Node[201-202,205]
 SwitchName=S3 Nodes=Node[304-306]
@@ -599,6 +601,12 @@ SwitchName=S3 Nodes=Node[304-306]
 			name:  "Case 4: valid input",
 			graph: graph,
 			cfg:   cfg,
+		},
+		{
+			name:  "Case 5: switch name topology.conf cannot represent",
+			graph: unsafeGraph,
+			err:   `name cannot be represented in Slurm topology output: switch name "Spine S1" (ID "S1") contains ' '`,
+			code:  http.StatusBadGateway,
 		},
 	}
 
