@@ -38,14 +38,29 @@ IMAGE_REPO ?=$(RELEASE_IMAGE_REPO)
 #   3. the short commit SHA, for any other detached checkout;
 #   4. "unknown" when git or the .git directory is unavailable, for example
 #      when building from a source tarball.
-# A GIT_REF from the command line or environment takes precedence. The second
-# assignment evaluates the git commands once instead of on every reference.
+# A GIT_REF from the command line or environment takes precedence and is kept
+# literally: make would otherwise expand a ref such as feature/$(id) again,
+# including in the sub-makes started by build-% and image-push. For a ref found
+# here, the second assignment evaluates the git commands once.
 GIT_REF ?=$(shell git describe --tags --exact-match --dirty --match 'v[0-9]*' 2>/dev/null || \
   { ref=$$(git rev-parse --abbrev-ref HEAD 2>/dev/null) && [ "$$ref" != HEAD ] && echo "$$ref"; } || \
   git rev-parse --short HEAD 2>/dev/null || \
   echo unknown)
+ifneq ($(filter environment command,$(firstword $(origin GIT_REF))),)
+override GIT_REF := $(value GIT_REF)
+else
 GIT_REF := $(GIT_REF)
+endif
+# Recipes read GIT_REF from the environment as "$$GIT_REF" instead of having make
+# paste it into the command line, so a ref such as feature/$(id) stays data.
+export GIT_REF
+# IMAGE_TAG defaults to the ref, so recipes read it as "$$IMAGE_TAG" too. An
+# explicit IMAGE_TAG is kept literally, like GIT_REF.
+ifneq ($(filter environment command,$(firstword $(origin IMAGE_TAG))),)
+override IMAGE_TAG := $(value IMAGE_TAG)
+endif
 IMAGE_TAG ?=$(GIT_REF)
+export IMAGE_TAG
 
 # Recipe guard for image-push and docker-buildx: on a release tag checkout
 # IMAGE_TAG defaults to vX.Y.Z (or vX.Y.Z-dirty), and pushing that to
@@ -53,8 +68,8 @@ IMAGE_TAG ?=$(GIT_REF)
 # Fails unless IMAGE_TAG was set explicitly or IMAGE_REPO points elsewhere.
 define guard-release-image-tag
 @if [ "$(IMAGE_REPO)" = "$(RELEASE_IMAGE_REPO)" ] && [ "$(origin IMAGE_TAG)" = file ]; then \
-  case "$(IMAGE_TAG)" in v[0-9]*) \
-    echo "error: refusing to push the release-like tag $(IMAGE_REPO):$(IMAGE_TAG);" \
+  case "$$IMAGE_TAG" in v[0-9]*) \
+    echo "error: refusing to push the release-like tag $(IMAGE_REPO):$$IMAGE_TAG;" \
       "release images are published by the Docker workflow." \
       "Set IMAGE_TAG explicitly or use another IMAGE_REPO." >&2; \
     exit 1;; \
@@ -67,7 +82,7 @@ build:
 	@set -e; for target in $(TARGETS); do \
 	  echo "Building $${target} for $(GOOS)/$(GOARCH)"; \
 	  CGO_ENABLED=0 go build -a -trimpath -o $(OUTPUT_DIR)/$${target} \
-	    -ldflags '-extldflags "-static" -X github.com/dsx-ai-factory/topograph/internal/version.Version=$(GIT_REF)' \
+	    -ldflags '-extldflags "-static" -X github.com/dsx-ai-factory/topograph/internal/version.Version='"$$GIT_REF" \
 	    $(CMD_DIR)/$${target}; \
 	done
 
@@ -171,22 +186,22 @@ coverage: test
 
 .PHONY: image-build
 image-build:
-	$(DOCKER_BIN) build --build-arg TARGETOS=$(GOOS) --build-arg TARGETARCH=$(GOARCH) --build-arg GIT_REF="$(GIT_REF)" -t $(IMAGE_REPO):$(IMAGE_TAG) -f ./Dockerfile .
+	$(DOCKER_BIN) build --build-arg TARGETOS=$(GOOS) --build-arg TARGETARCH=$(GOARCH) --build-arg GIT_REF="$$GIT_REF" -t $(IMAGE_REPO):"$$IMAGE_TAG" -f ./Dockerfile .
 
 # The guard runs before the build, so image-build is invoked as a sub-make
 # (with the resolved repository and tag) rather than listed as a prerequisite.
 .PHONY: image-push
 image-push:
 	$(guard-release-image-tag)
-	$(MAKE) image-build IMAGE_REPO=$(IMAGE_REPO) IMAGE_TAG=$(IMAGE_TAG)
-	$(DOCKER_BIN) push $(IMAGE_REPO):$(IMAGE_TAG)
+	$(MAKE) image-build IMAGE_REPO=$(IMAGE_REPO) IMAGE_TAG="$$IMAGE_TAG"
+	$(DOCKER_BIN) push $(IMAGE_REPO):"$$IMAGE_TAG"
 
 .PHONY: docker-buildx
 docker-buildx:
 	$(guard-release-image-tag)
 	- $(DOCKER_BIN) buildx create --name=topograph-builder
 	$(DOCKER_BIN) buildx use topograph-builder
-	$(DOCKER_BIN) buildx build --platform $(PLATFORMS) --build-arg GIT_REF="$(GIT_REF)" -t $(IMAGE_REPO):$(IMAGE_TAG) -f ./Dockerfile --push .
+	$(DOCKER_BIN) buildx build --platform $(PLATFORMS) --build-arg GIT_REF="$$GIT_REF" -t $(IMAGE_REPO):"$$IMAGE_TAG" -f ./Dockerfile --push .
 	- $(DOCKER_BIN) buildx rm topograph-builder
 
 .PHONY: ssl
@@ -195,8 +210,8 @@ ssl:
 
 .PHONY: deb rpm
 deb rpm: build
-	@if [ "$(GIT_REF)" = unknown ]; then \
+	@if [ "$$GIT_REF" = unknown ]; then \
 	  echo "warning: no git metadata found, so the package version is \"unknown\";" \
 	    "pass GIT_REF=vX.Y.Z to set it." >&2; \
 	fi
-	ARCH=$(GOARCH) scripts/build-$@.sh $(GIT_REF) $(PACKAGE_REVISION)
+	ARCH=$(GOARCH) scripts/build-$@.sh "$$GIT_REF" $(PACKAGE_REVISION)
