@@ -312,4 +312,4 @@ curl -s -X POST -H "Content-Type: application/json" -d @payload.json http://loca
 ### 5. Metrics Endpoint
 
 - **URL:** `GET http://<server>:<port>/metrics`
-- **Description:** This endpoint serves Prometheus metrics for the API server on the same port as the rest of the API. Topograph-specific metrics are `topograph_version`, `topograph_http_request_duration_seconds`, `topograph_request_duration_seconds`, `topograph_missing_topology`, and `topograph_validation_error_total`.
+- **Description:** This endpoint serves Prometheus metrics for the API server on the same port as the rest of the API. Topograph-specific metrics are `topograph_version`, `topograph_http_request_duration_seconds`, `topograph_request_duration_seconds`, `topograph_missing_topology`, `topograph_validation_error_total`, and the [configured topology refresh gauges](architecture.md#metrics).

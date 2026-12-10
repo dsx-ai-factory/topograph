@@ -18,20 +18,29 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
+	"github.com/dsx-ai-factory/topograph/internal/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/config"
 	"github.com/dsx-ai-factory/topograph/pkg/engines"
+	graphengine "github.com/dsx-ai-factory/topograph/pkg/engines/graph"
+	k8sengine "github.com/dsx-ai-factory/topograph/pkg/engines/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/nodelabels"
 	"github.com/dsx-ai-factory/topograph/pkg/registry"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 )
 
@@ -91,14 +100,14 @@ func TestKubernetesProviderFailurePreservesOutput(t *testing.T) {
 		Engine:   topology.Engine{Name: "test-output"},
 		Nodes:    []topology.ComputeInstances{{Instances: map[string]string{"worker-a": "worker-a"}}},
 	}
-	_, herr := processTopologyRequest(request)
+	_, herr := processTopologyRequest(request, false)
 	require.Nil(t, herr)
 	require.Equal(t, 1, outputCalls)
 	before, err := client.CoreV1().ConfigMaps("slurm").Get(ctx, "topology", metav1.GetOptions{})
 	require.NoError(t, err)
 	client.ClearActions()
 	require.NoError(t, client.CoreV1().Nodes().Delete(ctx, "worker-a", metav1.DeleteOptions{}))
-	data, herr := processTopologyRequest(request)
+	data, herr := processTopologyRequest(request, false)
 	require.Nil(t, data)
 	require.NotNil(t, herr)
 	require.Equal(t, http.StatusServiceUnavailable, herr.Code())
@@ -148,7 +157,7 @@ func TestProcessTopologyRequestUsesRequestCredentials(t *testing.T) {
 				_, err := processTopologyRequest(&topology.Request{
 					Provider: topology.Provider{Name: name, Creds: creds},
 					Engine:   topology.Engine{Name: "slurm"},
-				})
+				}, false)
 				require.Nil(t, err)
 			}
 		})
@@ -224,6 +233,148 @@ func (r *retrier) callback(_ *topology.Request) ([]byte, *httperr.Error) {
 	}
 
 	return nil, httperr.NewError(code, "error")
+}
+
+type discoveringProvider struct {
+	providers.Provider
+	client kubernetes.Interface
+}
+
+func (p *discoveringProvider) GetComputeInstances(ctx context.Context) ([]topology.ComputeInstances, *httperr.Error) {
+	nodes, err := p.client.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, httperr.NewError(http.StatusBadGateway, err.Error())
+	}
+	return k8s.GetComputeInstances(nodes), nil
+}
+
+func TestConfiguredRefreshMetrics(t *testing.T) {
+	const (
+		statusName  = "topograph_topology_last_refresh_status_code"
+		successName = "topograph_topology_last_success_timestamp_seconds"
+	)
+	value := func(name string) float64 {
+		t.Helper()
+		families, err := prometheus.DefaultGatherer.Gather()
+		require.NoError(t, err)
+		for _, family := range families {
+			if family.GetName() == name {
+				require.Len(t, family.GetMetric(), 1)
+				return family.GetMetric()[0].GetGauge().GetValue()
+			}
+		}
+		t.Fatalf("metric %s is missing", name)
+		return 0
+	}
+
+	oldSrv, oldBackOff := srv, backOff
+	t.Cleanup(func() { srv, backOff = oldSrv, oldBackOff })
+	topologyPath := filepath.Join(t.TempDir(), "topology.json")
+	srv = &HttpServer{cfg: &config.Config{
+		Provider: topology.Provider{Name: "test-refresh"},
+		Engine:   topology.Engine{Name: graphengine.NAME, Params: map[string]any{"topologyConfigPath": topologyPath}},
+	}}
+	backOff = time.Millisecond
+
+	ctx := context.Background()
+	node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{
+		Name:   "worker-a",
+		Labels: map[string]string{"rack": "r1"},
+		Annotations: map[string]string{
+			topology.KeyNodeInstance: "worker-a",
+			topology.KeyNodeRegion:   "test-region",
+		},
+	}}
+	client := fake.NewSimpleClientset(node)
+	prv, err := nodelabels.New(client, map[string]any{"topologyLabels": []string{"rack"}})
+	require.NoError(t, err)
+	oldEngine := registry.Engines[graphengine.NAME]
+	registry.Engines[graphengine.NAME] = graphengine.Loader
+	registry.Providers["test-refresh"] = func(context.Context, providers.Config) (providers.Provider, *httperr.Error) {
+		return &discoveringProvider{Provider: prv, client: client}, nil
+	}
+	t.Cleanup(func() {
+		delete(registry.Providers, "test-refresh")
+		registry.Engines[graphengine.NAME] = oldEngine
+	})
+
+	parseRequest := func(body string) *generationRequest {
+		t.Helper()
+		response := httptest.NewRecorder()
+		request := readRequest(response, httptest.NewRequest(http.MethodPost, "/v1/generate", strings.NewReader(body)))
+		require.NotNil(t, request, response.Body.String())
+		return request
+	}
+	_, herr := processRequest(parseRequest("{}"))
+	require.Nil(t, herr)
+	require.EqualValues(t, http.StatusOK, value(statusName))
+	success := value(successName)
+	require.Positive(t, success)
+	before, err := os.ReadFile(topologyPath)
+	require.NoError(t, err)
+	require.Contains(t, string(before), "worker-a")
+
+	require.NoError(t, client.CoreV1().Nodes().Delete(ctx, "worker-a", metav1.DeleteOptions{}))
+	_, herr = processRequest(parseRequest("{}"))
+	require.NotNil(t, herr)
+	require.Equal(t, http.StatusServiceUnavailable, herr.Code())
+	require.EqualValues(t, http.StatusServiceUnavailable, value(statusName))
+	require.Equal(t, success, value(successName))
+	after, err := os.ReadFile(topologyPath)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+
+	// A Kubernetes refresh also fails before the engine can reconcile labels.
+	oldK8sEngine := registry.Engines[k8sengine.NAME]
+	t.Cleanup(func() { registry.Engines[k8sengine.NAME] = oldK8sEngine })
+	outputCalls := 0
+	registry.Engines[k8sengine.NAME] = func(context.Context, engines.Config) (engines.Engine, *httperr.Error) {
+		return &resolvingEngine{output: func() ([]byte, *httperr.Error) {
+			outputCalls++
+			return nil, nil
+		}}, nil
+	}
+	srv.cfg.Engine.Name = k8sengine.NAME
+	_, herr = processRequest(parseRequest("{}"))
+	require.NotNil(t, herr)
+	require.Equal(t, http.StatusServiceUnavailable, herr.Code())
+	require.Zero(t, outputCalls)
+	srv.cfg.Engine.Name = graphengine.NAME
+
+	// Explicit engine and provider selection still permits an empty graph.
+	_, herr = processRequest(parseRequest(`{"provider":{"name":"test-refresh"},"engine":{"name":"graph"}}`))
+	require.Nil(t, herr)
+	require.EqualValues(t, http.StatusServiceUnavailable, value(statusName))
+	require.Equal(t, success, value(successName))
+
+	_, err = client.CoreV1().Nodes().Create(ctx, node.DeepCopy(), metav1.CreateOptions{})
+	require.NoError(t, err)
+	_, herr = processRequest(parseRequest(`{"nodes":[{"instances":{"worker-a":"worker-a"}}]}`))
+	require.Nil(t, herr)
+	require.EqualValues(t, http.StatusServiceUnavailable, value(statusName))
+	require.Equal(t, success, value(successName))
+
+	// Use a retryable error different from the last completed 503 so
+	// recording an intermediate outcome would change the observed status.
+	attempts := 0
+	eng := &resolvingEngine{output: func() ([]byte, *httperr.Error) {
+		attempts++
+		if attempts == 1 {
+			return nil, httperr.NewError(http.StatusInternalServerError, "temporary output failure")
+		}
+		require.EqualValues(t, http.StatusServiceUnavailable, value(statusName))
+		require.Equal(t, success, value(successName))
+		return nil, nil
+	}}
+	registry.Engines[graphengine.NAME] = func(context.Context, engines.Config) (engines.Engine, *httperr.Error) {
+		return eng, nil
+	}
+
+	_, herr = processRequest(parseRequest("{}"))
+	require.Nil(t, herr)
+	require.Equal(t, 2, attempts)
+	require.EqualValues(t, http.StatusOK, value(statusName))
+	require.Greater(t, value(successName), success)
 }
 
 func TestProcessRequestWithRetries(t *testing.T) {
@@ -356,7 +507,7 @@ SwitchName=S3 Nodes=I[34-36]
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			data, err := processTopologyRequest(tc.tr)
+			data, err := processTopologyRequest(tc.tr, false)
 			if len(tc.err) != 0 {
 				require.NotNil(t, err)
 				require.EqualError(t, err, tc.err)
