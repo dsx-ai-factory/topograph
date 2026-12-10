@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"k8s.io/klog/v2"
@@ -34,6 +35,9 @@ type IBNetDiscover interface {
 func getIbTree(ctx context.Context, cis []topology.ComputeInstances, ibnetdiscover IBNetDiscover) (*topology.Vertex, error) {
 	nodeVisited := make(map[string]bool)
 	rootMap := make(map[string]*topology.Vertex)
+	// nodes whose own ibnetdiscover run returned a topology; the ones that a
+	// run resolved to an HCA host name are dropped by warnUnmatchedNodes
+	var unmatched []string
 
 	for _, node := range topology.GetNodeNameList(cis) {
 		if _, exists := nodeVisited[node]; !exists {
@@ -54,11 +58,13 @@ func getIbTree(ctx context.Context, cis []topology.ComputeInstances, ibnetdiscov
 				for _, v := range ibRoots {
 					rootMap[v.ID] = v
 				}
+				unmatched = append(unmatched, node)
 			} else {
 				klog.Warningf("Missing ibnetdiscover output for node %q", node)
 			}
 		}
 	}
+	warnUnmatchedNodes(unmatched, nodeVisited)
 
 	roots := make([]*topology.Vertex, 0, len(rootMap))
 	for _, v := range rootMap {
@@ -74,4 +80,25 @@ func getIbTree(ctx context.Context, cis []topology.ComputeInstances, ibnetdiscov
 	}
 
 	return treeRoot, nil
+}
+
+// warnUnmatchedNodes logs, in one line, the nodes that ibnetdiscover ran from
+// but that no HCA host name resolved to, so no run left them in the topology.
+// The usual cause is that its HCAs still have the node description that the
+// firmware sets, which carries no host name. Another is a host name that
+// resolveNodeNames rejects as ambiguous or conflicting, which has its own
+// earlier warning.
+func warnUnmatchedNodes(nodes []string, visited map[string]bool) {
+	unmatched := slices.DeleteFunc(nodes, func(node string) bool { return visited[node] })
+	if len(unmatched) == 0 {
+		return
+	}
+	slices.Sort(unmatched)
+	unmatched = slices.Compact(unmatched)
+	klog.Warningf("%d node(s) left out of the topology because no HCA host name resolved to them: %q. "+
+		"An HCA node description must read \"<host name> <device>\", for example \"node-01 mlx5_0\"; "+
+		"one that still has the firmware default, such as \"MT4129 ConnectX7   Mellanox Technologies\", has no host name. "+
+		"Run rdma-ndd or write the description to /sys/class/infiniband/<device>/node_desc. "+
+		"If the descriptions already carry host names, look for earlier warnings about ambiguous or conflicting host names.",
+		len(unmatched), unmatched)
 }
