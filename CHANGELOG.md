@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `conflict-check.yaml` checks only open, non-draft pull requests that target `main`. Before, a pull request that targets another branch was checked against that branch but told to update from `main`. A pull request whose mergeability GitHub has not computed yet is read again after 5 seconds and after 10 more; if it is still unknown, the run leaves it unchanged. A pull request that kept `needs-rebase` without the comment, because posting it failed, gets the comment from the next run that still finds it conflicting.
+
 ## [v1.3.0] - 2026-12-10
 
 ### Added
