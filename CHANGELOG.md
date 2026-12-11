@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- The runtime image build applies published Ubuntu 24.04 package updates on top of the pinned `ubuntu:24.04` base. Package versions are set when the image is built, so rebuilds of the same commit can contain newer Ubuntu packages.
+
 ## [v1.3.0] - 2026-12-10
 
 ### Added

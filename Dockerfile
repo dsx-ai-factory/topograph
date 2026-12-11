@@ -42,7 +42,10 @@ ARG LLDP_VERSION=1.0.18-*
 # broker. Socket access still requires the appropriate supplementalGroups.
 # wget serves the helm test probes. Ubuntu splits the InfiniBand utilities out
 # of rdma-core.
+# The upgrade applies the Ubuntu updates published after the pinned base image
+# was built, so a rebuild picks up fixes for packages from the base image.
 RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates \
         wget \
