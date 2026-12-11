@@ -70,7 +70,7 @@ func (p *Provider) getNetworkTree(ctx context.Context, cis []topology.ComputeIns
 		"Accept":       "application/json",
 	}
 	f := httpreq.GetRequestFunc(ctx, http.MethodPost, headers, nil, payload, p.params.ApiURL, LoginURL)
-	token, premisesList, httpErr := acquireNetqToken(f)
+	token, premisesList, httpErr := acquireNetqToken(f, p.client)
 	if httpErr != nil {
 		return nil, httperr.NewError(httpErr.Code(), "NetQ login: "+httpErr.Error())
 	}
@@ -98,7 +98,7 @@ func (p *Provider) getPremisesTopology(ctx context.Context, cis []topology.Compu
 		"Authorization": httpauth.BearerHeader(token),
 	}
 	f := httpreq.GetRequestFunc(ctx, http.MethodGet, headers, nil, nil, p.params.ApiURL, OpIdURL, opid)
-	tokenResult, _, httpErr := acquireNetqToken(f)
+	tokenResult, _, httpErr := acquireNetqToken(f, p.client)
 	if httpErr != nil {
 		return httperr.NewError(httpErr.Code(), "NetQ premises selection: "+httpErr.Error())
 	}
@@ -111,7 +111,7 @@ func (p *Provider) getPremisesTopology(ctx context.Context, cis []topology.Compu
 	}
 	query := map[string]string{"timestamp": "0"}
 	f = httpreq.GetRequestFunc(ctx, http.MethodPost, headers, query, payload, p.params.ApiURL, TopologyURL)
-	_, data, httpErr := httpreq.DoRequest(f, true)
+	_, data, httpErr := httpreq.DoRequestWithOptions(f, false, httpreq.RequestOptions{Client: p.client})
 	if httpErr != nil {
 		return httpErr
 	}

@@ -57,14 +57,17 @@ engine, or emitting scheduler-specific output from a provider, stop and reconsid
 cmd/                  # Entry points: topograph, node-observer, node-data-broker, kwok-nodes
 pkg/
   accelerator/        # Pluggable accelerator-domain discovery composed by providers
-  providers/          # One directory per provider: aws, crusoe, dra, dsx, firebird, gcp, http, infiniband, lambdai, minerva, nautobot, nebius, netq, nodelabels, nscale, oci, test
+  providers/          # One directory per provider: akamai, aws, crusoe, dra, dsx, firebird, gcp, http, infiniband, lambdai, minerva, nautobot, nebius, netq, nodelabels, nscale, oci, test
   engines/            # One directory per engine: graph, k8s, nfd, slinky, slurm
   topology/           # Canonical Graph, Vertex tree, and topology constants (DO NOT CHANGE CASUALLY)
   registry/           # Central NamedLoader wiring for providers + engines
   translate/          # topology.conf and block/tree generation shared by engines
   server/             # HTTP server and request aggregator
   node_observer/      # Kubernetes Node watcher
+  addons/             # Optional node-metadata addons, independent of topology.Graph
+    nictopology/     # GPU/NIC locality and optional LLDP switch names; broker collector/publisher, observer cleanup
   ib/                 # InfiniBand fabric discovery helpers
+  pcitopo/            # Host PCI hierarchy from sysfs: nvidia-smi-style path categories (PIX..SYS), ConnectX Data Direct pairing
   config/             # Config file parser
   metrics/            # Prometheus metrics
   models/             # Go types and loader for YAML simulation models (the YAML files live in tests/models/)
@@ -94,7 +97,7 @@ carries the doc updates named in the Documentation Impact Evaluation table below
 |---|---|
 | Add a provider, or fix or extend an existing one | `pkg/providers/<name>/`, the one-line registry entry in `pkg/registry/registry.go`, and the docs the provider checklist requires: `docs/providers/<name>.md`, the supported providers table in `docs/overview.md`, and a `docs/index.yml` entry when the page is new |
 | Fix a bug or add tests inside an existing engine, without changing its output format | `pkg/engines/<engine>/`, `pkg/translate/` |
-| Server plumbing, config parsing, metrics, shared helpers | `pkg/server/`, `pkg/config/`, `pkg/metrics/`, `pkg/ib/`, `pkg/node_observer/`, `internal/` |
+| Server plumbing, config parsing, metrics, shared helpers | `pkg/server/`, `pkg/config/`, `pkg/metrics/`, `pkg/ib/`, `pkg/pcitopo/`, `pkg/node_observer/`, `pkg/addons/`, `internal/` |
 | Command-line entry points and flags | `cmd/` |
 | Helm chart templates, values, and the helm-unittest suites and snapshots | `charts/topograph/` |
 | Documentation, release notes, simulation fixtures, demos, build scripts | `docs/`, `CHANGELOG.md`, `tests/models/`, `demos/`, `scripts/` |
@@ -366,9 +369,10 @@ auto-populates the body with eight sections: Summary, Linked issue, Type of chan
 Area, Testing, Documentation impact, Risk, and Checklist. The guidance in each section
 is an HTML comment, which does not render: left as they are, Summary, Testing,
 Documentation impact and Risk read as empty, and the other sections show only
-`Fixes:`, `Related:` and unticked boxes. Write each section below its comment, put the
-issue number after `Fixes:` or `Related:` under Linked issue (or tick its trivial-fix
-box), and tick the boxes that apply; do not delete or replace the template wholesale.
+`Fixes`, `Related:` and unticked boxes. Write each section below its comment.
+Under Linked issue, use `Fixes #123` or `Closes #123` to close the issue, use
+`Related: #123` for partial work, or tick the trivial-fix box if no issue is needed.
+Keep the template structure and tick the boxes that apply.
 
 - [ ] `make qualify` passes (runs fmt, vet, lint, test)
 - [ ] `make chart-test` passes when `charts/topograph/` changed

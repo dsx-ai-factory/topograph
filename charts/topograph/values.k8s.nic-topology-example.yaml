@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Publishes a NodeNICTopology per Node: the GPUs closest to each NIC,
+# for the SR-IOV DRA driver. The plugin is independent of the provider and
+# engine below, which only decide how fabric topology is discovered and
+# expressed. See docs/reference/nic-topology.md.
+#
+# Prerequisites on every GPU Node:
+#   - lldpd runs on the host; only NICs with neighbors are published,
+#     with switch names included when advertised. Run it with its control
+#     socket in a dedicated directory (for example `lldpd -u
+#     /run/lldpd/lldpd.socket`): the broker mounts the socket's whole parent
+#     directory, which for /var/run would expose every host runtime socket.
+#   - NICs need no interface naming convention or regex configuration.
+#   - The NVIDIA driver is loaded (it provides /proc/driver/nvidia).
+#   - The release namespace admits hostPath volumes (host-sys and
+#     host-lldpd-socket) and the vpd-reader init container, which runs as root
+#     to read PCI VPD (Pod Security "privileged"; "baseline" and "restricted"
+#     both reject the pod).
+
+provider:
+  name: k8s-node-labels
+  params:
+    topologyLabels: [example.com/leaf, example.com/spine]
+engine:
+  name: k8s
+
+addons:
+  nicTopology:
+    enabled: true
+    refreshInterval: 10m
+    switchSource:
+      name: host-lldp
+      hostLLDP:
+        socket: /run/lldpd/lldpd.socket
+
+nodeDataBroker:
+  enabled: true
+  # Publish only on GPU Nodes.
+  nodeSelector:
+    nvidia.com/gpu.present: "true"
+  # The broker reads the host lldpd socket as a non-root user. Replace 998 with
+  # the GID of the group that owns the socket on the host (check with
+  # `ls -ln`). Do not use group 0: it would also grant access to root-group
+  # sockets such as the container runtime's.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    supplementalGroups: [998]
+    seccompProfile:
+      type: RuntimeDefault

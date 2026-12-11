@@ -115,8 +115,8 @@ artifact type (`.matches[].artifact.type` in Grype's JSON) and its location:
   `DEVELOPMENT.md`. A previous `upgrade Go to` commit shows the full set.
 - **Ubuntu package** (`deb`). The runtime stage is the digest-pinned
   `ubuntu:24.04` image plus `apt-get install` of `ca-certificates`, `wget`,
-  `rdma-core`, `ibverbs-utils` and `infiniband-diags`. Packages that
-  `apt-get install` pulls in
+  `rdma-core`, `ibverbs-utils`, `infiniband-diags` and `lldpd` (the version comes from the
+  `LLDP_VERSION` build argument). Packages that `apt-get install` pulls in
   resolve at build time, so a rebuild (the weekly run is one) picks up a fix
   as soon as Ubuntu publishes it. Packages already in the base image generally
   stay at the pinned digest's versions; the fix is a base digest bump, which
@@ -191,7 +191,9 @@ GHSA aliases. The statement must use Grype's ID instead (Step 5).
 **Ubuntu packages: say which executable loads the code.** The Go binaries are
 built with `CGO_ENABLED=0` and statically linked, so they never load an Ubuntu
 shared library. A vulnerable library only matters through an executable that
-links it. Topograph does run external tools. The InfiniBand provider runs
+links it. Topograph does run external tools. The `nic-topology` plugin runs
+`lldpcli` (from `lldpd`) in the node-data-broker pod against the host's lldpd
+socket (`cmd/node-data-broker/nictopology.go`). The InfiniBand provider runs
 `ibnetdiscover` two ways: on Kubernetes, inside the node-data-broker pod
 through `internal/k8s.ExecInPod` (`pkg/providers/infiniband/k8s.go`), which
 runs whatever the pod's image provides; on bare metal, as `sudo ibnetdiscover`
@@ -535,8 +537,8 @@ gh run list --workflow "Image Vulnerability Scan" --repo dsx-ai-factory/topograp
 - Workflow: `.github/workflows/vuln-scan-images.yaml` (Grype version pinned by
   the scan step's `grype-version`)
 - VEX document: `.openvex.json`; accepted risk: `.grype.yaml`
-- Image source: `Dockerfile` (golang builder, then `ubuntu` plus `rdma-core`
-  and the InfiniBand utilities)
+- Image source: `Dockerfile` (golang builder, then `ubuntu` plus `rdma-core`,
+  the InfiniBand utilities and `lldpd`)
 - Go reachability: govulncheck, as run by `.github/workflows/go.yml`
 - Carried state: `.claude/skills/topograph-managing-openvex/vex-state.yaml`
 - Future publication as a signed attestation: dsx-ai-factory/topograph#595

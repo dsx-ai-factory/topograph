@@ -2,8 +2,9 @@
 <!-- What this PR changes and why, in a few sentences a reviewer can follow without opening the diff. -->
 
 ## Linked issue
-<!-- Write the issue number after Fixes or Related, or tick the trivial-fix box. CONTRIBUTING.md "Open an issue first" says when an issue is needed. -->
-Fixes: <!-- #123 if this PR closes the issue -->
+<!-- Use Fixes #123 or Closes #123 to close the issue when this PR merges into the default branch. Use Related: #123 for partial work, or tick the trivial-fix box if no issue is needed. See "Open an issue first" in CONTRIBUTING.md. -->
+Fixes <!-- #123 -->
+
 Related: <!-- #123 if this PR is partial work -->
 - [ ] Trivial fix (typo, broken link, small doc correction): no issue needed, per CONTRIBUTING.md "Open an issue first"
 
