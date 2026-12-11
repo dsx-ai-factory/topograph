@@ -17,6 +17,8 @@ package netq
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net/http"
 
@@ -35,15 +37,26 @@ const NAME = "netq"
 type Provider struct {
 	params *ProviderParams
 	creds  *Credentials
+	client *http.Client
 }
 
 type ProviderParams struct {
 	ApiURL string `mapstructure:"apiUrl"`
+
+	// CACert is an optional PEM-encoded CA bundle trusted in addition to the
+	// system roots when verifying the NetQ server certificate. Use it for NetQ
+	// deployments with a self-signed or private-CA certificate.
+	CACert string `mapstructure:"caCert"`
 }
 
 type Credentials struct {
 	Username string `mapstructure:"username"`
 	Password string `mapstructure:"password"`
+
+	// InsecureSkipVerify turns off verification of the NetQ server certificate.
+	// It is a convenience for validating against a NetQ instance in a trusted
+	// environment, and is off by default. Prefer the caCert parameter.
+	InsecureSkipVerify bool `mapstructure:"insecureSkipVerify"`
 }
 
 // ToMap returns a fresh credential map for shared authentication helpers.
@@ -69,10 +82,42 @@ func Loader(ctx context.Context, config providers.Config) (providers.Provider, *
 		return nil, httperr.NewError(http.StatusBadRequest, err.Error())
 	}
 
+	client, err := newHTTPClient(params.CACert, creds.InsecureSkipVerify)
+	if err != nil {
+		return nil, httperr.NewError(http.StatusBadRequest, err.Error())
+	}
+	if creds.InsecureSkipVerify {
+		klog.Warning("NetQ TLS certificate verification is disabled by insecureSkipVerify: the server is not authenticated")
+	}
+
 	return &Provider{
 		params: params,
 		creds:  creds,
+		client: client,
 	}, nil
+}
+
+// newHTTPClient returns a client that verifies the NetQ server certificate
+// against the system roots plus the optional PEM-encoded caCert bundle, unless
+// insecureSkipVerify is set. caCert is validated either way.
+func newHTTPClient(caCert string, insecureSkipVerify bool) (*http.Client, error) {
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if insecureSkipVerify {
+		tlsConfig.InsecureSkipVerify = insecureSkipVerify
+	}
+	if len(caCert) != 0 {
+		pool, err := x509.SystemCertPool()
+		if err != nil || pool == nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM([]byte(caCert)) {
+			return nil, fmt.Errorf("caCert does not contain a valid PEM-encoded certificate")
+		}
+		tlsConfig.RootCAs = pool
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = tlsConfig
+	return &http.Client{Transport: transport}, nil
 }
 
 func getCreds(creds map[string]any) (*Credentials, error) {
@@ -103,6 +148,8 @@ func getParams(params map[string]any) (*ProviderParams, error) {
 }
 
 func (p *Provider) GenerateTopologyConfig(ctx context.Context, _ *int, instances []topology.ComputeInstances) (*topology.Graph, *httperr.Error) {
+	defer p.client.CloseIdleConnections()
+
 	treeRoot, err := p.getNetworkTree(ctx, instances)
 	if err != nil {
 		return nil, err

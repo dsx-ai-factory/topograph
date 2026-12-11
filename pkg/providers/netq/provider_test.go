@@ -17,6 +17,7 @@ package netq
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -60,7 +61,48 @@ func TestLoader(t *testing.T) {
 			err: "missing 'password'",
 		},
 		{
-			name: "Case 4: valid input",
+			name: "Case 4: invalid caCert",
+			config: providers.Config{
+				Params: map[string]any{
+					"apiUrl": "url",
+					"caCert": "not a certificate",
+				},
+				Creds: map[string]any{
+					"username": "user",
+					"password": "pwd",
+				},
+			},
+			err: "caCert does not contain a valid PEM-encoded certificate",
+		},
+		{
+			name: "Case 5: insecureSkipVerify of the wrong type",
+			config: providers.Config{
+				Params: map[string]any{
+					"apiUrl": "url",
+				},
+				Creds: map[string]any{
+					"username":           "user",
+					"password":           "pwd",
+					"insecureSkipVerify": []any{"yes"},
+				},
+			},
+			err: "failed to decode creds",
+		},
+		{
+			name: "Case 6: insecureSkipVerify enabled",
+			config: providers.Config{
+				Params: map[string]any{
+					"apiUrl": "url",
+				},
+				Creds: map[string]any{
+					"username":           "user",
+					"password":           "pwd",
+					"insecureSkipVerify": true,
+				},
+			},
+		},
+		{
+			name: "Case 7: valid input",
 			config: providers.Config{
 				Params: map[string]any{
 					"apiUrl": "url",
@@ -77,7 +119,9 @@ func TestLoader(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Loader(ctx, tc.config)
 			if len(tc.err) != 0 {
-				require.EqualError(t, err, tc.err)
+				require.NotNil(t, err)
+				require.Equal(t, http.StatusBadRequest, err.Code())
+				require.Contains(t, err.Error(), tc.err)
 			} else {
 				require.Nil(t, err)
 			}

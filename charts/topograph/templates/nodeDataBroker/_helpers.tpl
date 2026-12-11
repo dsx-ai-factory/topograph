@@ -129,3 +129,28 @@ Create the volume name for a generated ConfigMap mount.
 {{- $name := required "nodeDataBroker.configMapMounts[].name is required" .name | lower | replace "_" "-" -}}
 {{- printf "config-map-%s" $name | trunc 63 | trimSuffix "-" }}
 {{- end }}
+
+{{/*
+Whether the nic-topology addon is enabled. Renders
+"true" or nothing.
+*/}}
+{{- define "addons.nicTopology.enabled" -}}
+{{- $addons := default dict .Values.addons -}}
+{{- if (default dict (get $addons "nicTopology")).enabled -}}true{{- end -}}
+{{- end }}
+
+{{/*
+Plugin configuration shared by the broker and the observer. The observer gets
+only the enabled state and the release identity (full=false), which is all it
+needs to clean up.
+*/}}
+{{- define "addons.nicTopology.config" -}}
+{{- $plugin := deepCopy (default dict (get (default dict .root.Values.addons) "nicTopology")) -}}
+{{- $cfg := dict "enabled" (ternary true false (eq (include "addons.nicTopology.enabled" .root) "true")) "releaseName" .root.Release.Name "namespace" .root.Release.Namespace -}}
+{{- if and .full $cfg.enabled -}}
+{{- $_ := set $cfg "refreshInterval" (default "10m" $plugin.refreshInterval) -}}
+{{- $_ := set $plugin.switchSource.hostLLDP "socket" (printf "/host/lldpd/%s" (base $plugin.switchSource.hostLLDP.socket)) -}}
+{{- $_ := set $cfg "switchSource" $plugin.switchSource -}}
+{{- end -}}
+{{- toYaml (dict "nicTopology" $cfg) -}}
+{{- end }}

@@ -29,8 +29,8 @@ SCRIPT_PATH="update-topology-config.sh"
 PROVIDER=""
 TOPOLOGY_CONFIG_PATH=""
 # Providers accepted by -p. A request that names the provider carries no credentials or
-# provider params, so only providers that work without them belong here. netq, nscale,
-# lambdai, and firebird need credentials and an API URL from the server config.
+# provider params, so only providers that work without them belong here. akamai, netq,
+# nscale, lambdai, and firebird need credentials and an API URL from the server config.
 SUPPORTED_PROVIDERS=(aws gcp oci nebius infiniband-bm)
 if [[ ! -z "$SLURM_CONF" ]]; then 
   TOPOLOGY_CONFIG_PATH="$(dirname $SLURM_CONF)/topology.conf"

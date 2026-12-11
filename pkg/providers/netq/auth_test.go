@@ -18,6 +18,7 @@ package netq
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -27,15 +28,46 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dsx-ai-factory/topograph/internal/httperr"
+	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
-func TestAuthenticationFlow(t *testing.T) {
+// newTestProvider returns a provider for server. When trustServer is set, the
+// server's self-signed certificate is passed as the caCert parameter.
+func newTestProvider(t *testing.T, server *httptest.Server, trustServer bool) *Provider {
+	t.Helper()
+	return loadTestProvider(t, server, trustServer, false)
+}
+
+func loadTestProvider(t *testing.T, server *httptest.Server, trustServer, insecureSkipVerify bool) *Provider {
+	t.Helper()
+	params := map[string]any{"apiUrl": server.URL}
+	if trustServer && server.Certificate() != nil {
+		params["caCert"] = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+	}
+	creds := map[string]any{"username": "fake-user", "password": "fake-password"}
+	if insecureSkipVerify {
+		creds["insecureSkipVerify"] = true
+	}
+	p, err := Loader(context.Background(), providers.Config{
+		Params: params,
+		Creds:  creds,
+	})
+	require.Nil(t, err)
+	return p.(*Provider)
+}
+
+// newNetqServer starts a self-signed TLS server that serves the NetQ login,
+// premises selection, topology and NVLink Management endpoints, and records the
+// request paths in the order they arrive.
+func newNetqServer(t *testing.T) (*httptest.Server, *[]string) {
+	t.Helper()
 	graphData, err := os.ReadFile("../../../tests/output/netq/topologyGraph.json")
 	require.NoError(t, err)
-	var paths []string
+	paths := &[]string{}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.URL.Path)
+		*paths = append(*paths, r.URL.Path)
 		switch r.URL.Path {
 		case "/" + LoginURL:
 			assert.Equal(t, http.MethodPost, r.Method)
@@ -66,14 +98,25 @@ func TestAuthenticationFlow(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	defer server.Close()
-	p := &Provider{params: &ProviderParams{ApiURL: server.URL}, creds: &Credentials{Username: "fake-user", Password: "fake-password"}}
+	t.Cleanup(server.Close)
+	return server, paths
+}
+
+// requireFullTopology runs a topology request and checks that all four NetQ
+// requests succeeded, in order.
+func requireFullTopology(t *testing.T, p *Provider, paths *[]string) {
+	t.Helper()
 	graph, httpErr := p.GenerateTopologyConfig(context.Background(), nil,
 		[]topology.ComputeInstances{{Instances: map[string]string{"node21": "dgx-01"}}})
 	require.Nil(t, httpErr)
 	require.NotEmpty(t, graph.Tiers.Vertices)
-	require.NotEmpty(t, graph.Domains)
-	require.Equal(t, []string{"/" + LoginURL, "/" + OpIdURL + "/7", "/" + TopologyURL, "/" + ComputeURL}, paths)
+	require.NotEmpty(t, graph.Domains, "NVLink domain discovery must succeed")
+	require.Equal(t, []string{"/" + LoginURL, "/" + OpIdURL + "/7", "/" + TopologyURL, "/" + ComputeURL}, *paths)
+}
+
+func TestAuthenticationFlow(t *testing.T) {
+	server, paths := newNetqServer(t)
+	requireFullTopology(t, newTestProvider(t, server, true), paths)
 }
 
 func TestAuthenticationErrorStatusPreserved(t *testing.T) {
@@ -85,7 +128,7 @@ func TestAuthenticationErrorStatusPreserved(t *testing.T) {
 		_, _ = io.WriteString(w, "login rejected")
 	}))
 	defer server.Close()
-	p := &Provider{params: &ProviderParams{ApiURL: server.URL}, creds: &Credentials{Username: "fake-user", Password: "fake-password"}}
+	p := newTestProvider(t, server, true)
 	_, err := p.getNetworkTree(context.Background(), nil)
 	require.Equal(t, http.StatusUnauthorized, err.Code())
 	require.EqualError(t, err, "NetQ login: authentication failed: HTTP request failed")
@@ -131,7 +174,7 @@ func TestSharedTokenAcquisitionFailures(t *testing.T) {
 				_, _ = io.WriteString(w, tc.body)
 			}))
 			defer server.Close()
-			p := &Provider{params: &ProviderParams{ApiURL: server.URL}, creds: &Credentials{Username: "fake-user", Password: "fake-password"}}
+			p := newTestProvider(t, server, false)
 			_, err := p.getNetworkTree(context.Background(), nil)
 			require.NotNil(t, err)
 			require.Equal(t, tc.expected, err.Code())
@@ -150,4 +193,98 @@ func TestSharedTokenAcquisitionFailures(t *testing.T) {
 			require.Equal(t, expectedCalls, calls, "authentication failures must stop discovery without local retries")
 		})
 	}
+}
+
+// TestUntrustedCertificateRejected checks that each NetQ request phase that can
+// be called on its own rejects a self-signed server whose CA is not configured,
+// before the server receives credentials or a token.
+// TestEveryRequestUsesProviderClient covers the topology fetch, which runs only
+// after a successful premises selection.
+func TestUntrustedCertificateRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		call    func(p *Provider) *httperr.Error
+		message string
+	}{
+		{
+			name: "login",
+			call: func(p *Provider) *httperr.Error {
+				_, err := p.getNetworkTree(context.Background(), nil)
+				return err
+			},
+			message: "NetQ login: authentication failed: HTTP request failed",
+		},
+		{
+			name: "premises selection",
+			call: func(p *Provider) *httperr.Error {
+				root := &topology.Vertex{Vertices: make(map[string]*topology.Vertex)}
+				return p.getPremisesTopology(context.Background(), nil, root, "fake-login-token", "7")
+			},
+			message: "NetQ premises selection: authentication failed: HTTP request failed",
+		},
+		{
+			name: "NVLink Management",
+			call: func(p *Provider) *httperr.Error {
+				_, err := p.getNvlDomains(context.Background())
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+			p := newTestProvider(t, server, false)
+
+			err := tc.call(p)
+			require.NotNil(t, err)
+			require.Equal(t, http.StatusBadGateway, err.Code())
+			if tc.message != "" {
+				require.EqualError(t, err, tc.message)
+			} else {
+				require.Contains(t, err.Error(), "x509: certificate signed by unknown authority")
+			}
+			require.Zero(t, calls, "no request may reach a server with an untrusted certificate")
+		})
+	}
+}
+
+// recordingTransport records the path of every request sent through it.
+type recordingTransport struct {
+	base  http.RoundTripper
+	paths []string
+}
+
+func (rt *recordingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	rt.paths = append(rt.paths, r.URL.Path)
+	return rt.base.RoundTrip(r)
+}
+
+// TestEveryRequestUsesProviderClient checks that all four NetQ requests,
+// including the topology fetch, go through the provider client, which carries
+// the certificate verification settings. A request sent through any other
+// client would be missing from the recorded paths, or fail against the
+// self-signed server.
+func TestEveryRequestUsesProviderClient(t *testing.T) {
+	server, serverPaths := newNetqServer(t)
+	p := newTestProvider(t, server, true)
+	recorder := &recordingTransport{base: p.client.Transport}
+	p.client.Transport = recorder
+
+	requireFullTopology(t, p, serverPaths)
+	require.Equal(t, *serverPaths, recorder.paths)
+}
+
+// TestInsecureSkipVerify checks that the insecureSkipVerify credential reaches
+// every NetQ request: the login and premises selection, which go through the
+// shared bearer helper, and the topology fetch and NVLink Management calls. The
+// server's self-signed certificate is not trusted through caCert.
+func TestInsecureSkipVerify(t *testing.T) {
+	server, paths := newNetqServer(t)
+	p := loadTestProvider(t, server, false, true)
+	require.True(t, p.creds.InsecureSkipVerify)
+	requireFullTopology(t, p, paths)
 }
