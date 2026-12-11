@@ -116,3 +116,9 @@ limitations under the License.
 
 Topology configuration: provider and engine settings are loaded by the API server.
 The Node Observer sends empty topology requests to use that configuration.
+{{- if eq (include "addons.nicTopology.enabled" .) "true" }}
+
+  NOTE: NIC topology discovery is enabled. Each PCI-backed NIC with an LLDP
+        neighbor includes its closest GPUs and an optional switchName.
+        Configure host LLDP through addons.nicTopology.switchSource.
+{{- end }}
