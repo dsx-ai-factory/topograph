@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `PR description` check (`.github/workflows/pr-description.yaml`) fails a pull request whose description leaves Summary or Testing empty, has no line under Linked issue that starts with one of GitHub's closing keywords (such as `Fixes #N` or `Closes #N`) or `Related: #N` and no ticked "Trivial fix" box there, or ticks no Type of change box. Each missing part is an error annotation and a line in the job summary; pull requests opened by a bot account are skipped. It is not yet a required status check.
+
 ## [v1.3.0] - 2026-12-10
 
 ### Added

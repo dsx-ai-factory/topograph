@@ -32,6 +32,10 @@
 #   - dangerous-triggers: the pull_request_target trigger in welcome.yaml,
 #     which needs the base repository's token to comment on pull requests from
 #     forks; the job checks out no code and runs nothing from the pull request
+#   - dangerous-triggers: the pull_request_target trigger in
+#     pr-description.yaml, which checks fork pull requests without waiting for
+#     run approval; the job holds no permissions, checks out no code, and
+#     reads the body as data
 #   - superfluous-actions: softprops/action-gh-release in release.yml
 # Make the job blocking once these are resolved or explicitly ignored.
 #
