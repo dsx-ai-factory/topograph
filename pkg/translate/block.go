@@ -79,7 +79,7 @@ func getBlockSizes(blocks []*blockInfo, requestedBlockSizes []int) ([]int, error
 	return outputbs, nil
 }
 
-func (nt *NetworkTopology) toBlockTopology(wr io.Writer, skeletonOnly bool) *httperr.Error {
+func (nt *NetworkTopology) toBlockTopology(wr io.Writer, skeletonOnly, dynamicNodes bool) *httperr.Error {
 	blocks, effectiveBlockSizes := nt.complementBlocks(nt.blocks, nt.config.BlockSizes)
 	// Refresh nodeInfo.blockID so GetNodeTopologySpec returns IDs that match the
 	// emitted topology file. complementBlocks may renumber blocks when it splits
@@ -113,6 +113,9 @@ func (nt *NetworkTopology) toBlockTopology(wr io.Writer, skeletonOnly bool) *htt
 		}
 	}
 	blocks = namedBlocks
+	if err := validateBlocks(blocks, skeletonOnly, dynamicNodes); err != nil {
+		return httperr.NewError(http.StatusBadGateway, err.Error())
+	}
 	blockSizes, err := getBlockSizes(blocks, effectiveBlockSizes)
 	if err != nil {
 		return httperr.NewError(http.StatusBadRequest, err.Error())

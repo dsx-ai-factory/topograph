@@ -470,7 +470,7 @@ func (eng *SlinkyEngine) GenerateOutput(ctx context.Context, graph *topology.Gra
 
 	// Get desired topology from root topology graph
 	buf := &bytes.Buffer{}
-	topologies, httpErr := nt.GenerateTopologyConfig(buf, p.ConfigUpdateMode == ConfigUpdateModeSkeletonOnly)
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, p.ConfigUpdateMode == ConfigUpdateModeSkeletonOnly, p.UseDynamicNodes)
 	if httpErr != nil {
 		return nil, httpErr
 	}
