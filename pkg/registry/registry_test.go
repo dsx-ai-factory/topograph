@@ -24,12 +24,14 @@ import (
 
 func TestProviders(t *testing.T) {
 	known := []string{
+		"akamai", "akamai-sim",
 		"aws", "aws-sim",
 		"infiniband-bm", "infiniband-k8s", "infiniband-sim",
 		"dra",
 		"k8s-node-labels",
 		"firebird", "firebird-sim",
 		"gcp", "gcp-sim",
+		"http",
 		"oci", "oci-imds", "oci-sim",
 		"nebius", "nebius-sim",
 		"netq",

@@ -6,24 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `conflict-check.yaml` checks only open, non-draft pull requests that target `main`. Before, a pull request that targets another branch was checked against that branch but told to update from `main`. A pull request whose mergeability GitHub has not computed yet is read again after 5 seconds and after 10 more; if it is still unknown, the run leaves it unchanged. A pull request that kept `needs-rebase` without the comment, because posting it failed, gets the comment from the next run that still finds it conflicting.
+
+## [v1.3.0] - 2026-12-10
+
 ### Added
 
-- Shared internal HTTP authentication helpers, including reusable `AuthConfig` and separate `Credentials` maps with arbitrary string keys, typed `auth.oauth2` and `auth.bearer` configuration blocks and `AcquireToken` returning a token string for OAuth2 client credentials and custom JSON/form bearer-login token acquisition, with isolated token caches, expiry renewal, and redacted `httperr.Error` results that preserve upstream HTTP failure statuses. Firebird and NetQ delegate token HTTP execution and extraction to shared helpers; bearer acquisition shares token validation without provider adapters; NetQ retains its multi-step sequencing and reads premises metadata after acquisition. Custom bearer login ignores unselected response metadata, including Firebird's `tokenType` and `expiresIn`. Authentication returns shared HTTP errors directly with redacted messages. Token responses are limited to 1 MiB and redirects are rejected; invalid NetQ access tokens return HTTP 502.
+- The generic `http` provider discovers fabric paths and optional accelerator domains from HTTPS JSON endpoints. It supports configurable authentication, pagination, and JSON Pointer mappings. See the [provider guide](docs/providers/http.md) and [onboarding guide](docs/get-started/onboard-http-provider.md).
+- The `akamai` provider discovers GPU fabric topology using Node labels in Kubernetes and Slinky and instance metadata in Slurm. A model-backed simulator is available as `akamai-sim`. See the [Akamai guide](docs/providers/akamai.md).
+- Enable `addons.nicTopology` to publish GPU locality, MAC addresses, and LLDP switch details as one `NodeNICTopology` resource per Node. The addon needs host mounts and a root init container. See the [NIC topology guide](docs/reference/nic-topology.md).
+- Kubernetes qualification tests verify GPU node labeling on AWS or local kind and produce JUnit results. Use `TOPOGRAPH_CHART_REPO` to select a Helm repository for installation. See the [qualification guide](tests/qualification/README.md).
+- GitHub welcomes first-time contributors with issue and pull request guidance. A daily workflow starts in dry-run mode for idle PR reminders, stale labels, question closures, and thread locks. See [Following up](CONTRIBUTING.md#following-up).
 
 ### Changed
 
-- **Breaking:** the server configuration file now uses nested `provider` and `engine` mappings with `name` and `params`, matching topology requests (`pkg/topology` `Provider`/`Engine` types, which gain `yaml` tags). The flat layout (scalar `provider`/`engine` with sibling `providerParams`/`engineParams`) is no longer accepted. The file is decoded strictly, so an unknown key such as `providerParams`, or a scalar `provider`, fails startup with an error naming the key instead of being ignored. Migrate by moving the scalar into `name` and the sibling params into `params`; see [Migrating from the flat provider and engine layout](docs/api.md#migrating-from-the-flat-provider-and-engine-layout). `provider.creds` is rejected in the config file; `credentialsPath` is unchanged. Go code reading `config.Config` now uses `Provider.Name`/`Provider.Params` and `Engine.Name`/`Engine.Params`.
-- The Node Observer now sends empty topology requests, using the API server configuration for provider, credentials, and engine together. Helm renders provider and engine settings in the API server ConfigMap; the observer retains provider settings only for watches, and its config no longer has an `engine` field. Standalone deployments must move topology settings from the observer to the API server.
-- Topology requests select provider, credentials, and engine together from either the request or the server configuration. Configuration is used only when both request sections are empty; requests no longer inherit individual names, parameters, credentials, or missing sections from it. Clients using partial overrides must send the complete selection or omit it entirely.
-- `scripts/create-topology-update-script.sh`: `-p` is now optional. Without it the generated script sends an empty request and the server configuration applies. With it the request names only the provider and the `slurm` engine, so server-side credentials, `provider.params`, and engine params (`plugin`, `blockSizes`, `topologies`) are not applied and output defaults to `topology/tree`. `-p` accepts only `aws`, `gcp`, `oci`, `nebius`, and `infiniband-bm`; `netq`, `nscale`, `lambdai`, and `firebird` need credentials and an API URL from the server config and must omit `-p`. Regenerate scripts created with `-p` by an earlier version if the server config sets any of these; see [Slurm](docs/engines/slurm.md).
-- Firebird and NetQ login now use the shared bearer helper. Login errors carry the upstream HTTP status with a redacted message prefixed with `authentication failed:` instead of the upstream error body or Firebird error envelope. A canceled Firebird login returns HTTP 408 instead of 502, and a timeout returns 504. Firebird no longer checks the login response's `tokenType` or `expiresIn`. NetQ login and OpID responses are limited to 1 MiB, and an empty login response returns HTTP 502 instead of 401. Login redirects are no longer followed and return HTTP 502.
-- The container image runtime stage is now `ubuntu:24.04` instead of Alpine. It installs `rdma-core`, `ibverbs-utils` and `infiniband-diags` (for `ibnetdiscover`), plus GNU `wget` for the `helm test` probes and `ca-certificates`. Mirrored or custom test images must provide `wget`; busybox `wget` is no longer assumed.
+- **Breaking for NetQ deployments with self-signed or private CA certificates.** NetQ now verifies TLS certificates by default. Configure `caCert` with the PEM-encoded CA or add the CA to the Topograph host trust store. See [NetQ TLS](docs/providers/netq.md#tls).
+- **Breaking server configuration change.** Move scalar `provider` and `engine` values into nested `name` fields and move `providerParams` and `engineParams` into their respective `params` fields. Keep credentials in the file named by `credentialsPath`. See the [migration guide](docs/api.md#migrating-from-the-flat-provider-and-engine-layout).
+- **Breaking for standalone Node Observer deployments.** Move topology settings to the API server config and remove `engine` from the observer config. Keep local provider settings for resource watches.
+- **Breaking for clients using partial overrides.** Supply both provider and engine selections with any required credentials, or leave both sections empty to use the server configuration. See the [topology request API](docs/api.md#2-topology-request-endpoint).
+- Regenerate Slurm update scripts without `-p` to use server settings. Explicit `-p` supports only `aws`, `gcp`, `oci`, `nebius`, and `infiniband-bm`, and requests the default `topology/tree` output. See the [Slurm guide](docs/engines/slurm.md).
+- Firebird and NetQ use shared bearer authentication. Login errors preserve upstream HTTP failure statuses with redacted messages. Oversized token responses and redirects are rejected. See the [Firebird guide](docs/providers/firebird.md) and [NetQ guide](docs/providers/netq.md).
+- The runtime image uses Ubuntu 24.04 and includes InfiniBand diagnostics and GNU `wget`. Custom images used for `helm test` must provide `wget`.
+- Dependabot waits seven days before opening version-update pull requests. Security updates are exempt.
+- The pull request template now prompts for testing, documentation impact, and risk. Use `Fixes #N` or `Closes #N` to close a linked issue on merge. See the [PR template](.github/PULL_REQUEST_TEMPLATE.md).
 
 ### Fixed
 
-- AWS topology provider batches `DescribeInstanceTopology` requests by `InstanceIds` in chunks of up to `min(pageSize, 100)` instead of dropping `InstanceIds` and scanning the entire region when more than 100 instances are requested. See [#711](https://github.com/dsx-ai-factory/topograph/issues/711).
-- `make image-build` and `make docker-buildx` pass `GIT_REF` to the Dockerfile as a build argument, so the binaries in the image report the version resolved on the host. Before, `GIT_REF=...` changed only the image tag, and builds from a git worktree stamped no usable version. See [#606](https://github.com/dsx-ai-factory/topograph/issues/606).
-- `conflict-check.yaml` checks only open, non-draft pull requests that target `main`. Before, a pull request that targets another branch was checked against that branch but told to update from `main`. A pull request whose mergeability GitHub has not computed yet is read again after 5 seconds and after 10 more; if it is still unknown, the run leaves it unchanged. A pull request that kept `needs-rebase` without the comment, because posting it failed, gets the comment from the next run that still finds it conflicting.
+- The `k8s` and `nfd` engines hash switch, accelerator-domain, and sub-domain IDs that are invalid Kubernetes label values. See [label value behavior](docs/reference/node-labels.md#label-value-behavior).
+- The AWS provider batches `DescribeInstanceTopology` requests by instance ID in chunks of up to `min(pageSize, 100)`, avoiding a region-wide scan for large requests. See [#711](https://github.com/dsx-ai-factory/topograph/issues/711).
+- `make image-build` and `make docker-buildx` pass `GIT_REF` into the Docker build so the binaries report the host-resolved version. See [#606](https://github.com/dsx-ai-factory/topograph/issues/606).
+
+[Full changelog](https://github.com/dsx-ai-factory/topograph/compare/v1.2.0...v1.3.0)
+
+---
 
 ## [v1.2.0] - 2026-11-23
 
@@ -386,7 +403,8 @@ Initial release.
 
 ---
 
-[Unreleased]: https://github.com/dsx-ai-factory/topograph/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/dsx-ai-factory/topograph/compare/v1.3.0...HEAD
+[v1.3.0]: https://github.com/dsx-ai-factory/topograph/compare/v1.2.0...v1.3.0
 [v1.2.0]: https://github.com/dsx-ai-factory/topograph/compare/v1.1.0...v1.2.0
 [v1.1.0]: https://github.com/dsx-ai-factory/topograph/compare/v1.0.0...v1.1.0
 [v1.0.0]: https://github.com/dsx-ai-factory/topograph/compare/v0.5.0...v1.0.0

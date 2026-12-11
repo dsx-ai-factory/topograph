@@ -35,6 +35,11 @@ RUN if [ -n "${GIT_REF}" ] && [ "${GIT_REF}" != unknown ]; then \
 
 FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
 
+# Match the host lldpd version; the default allows Ubuntu package fixes.
+ARG LLDP_VERSION=1.0.18-*
+
+# lldpctl points to lldpcli; change its mode from 4750 to 0755 for the non-root
+# broker. Socket access still requires the appropriate supplementalGroups.
 # wget serves the helm test probes. Ubuntu splits the InfiniBand utilities out
 # of rdma-core.
 RUN apt-get update \
@@ -44,6 +49,9 @@ RUN apt-get update \
         rdma-core \
         ibverbs-utils \
         infiniband-diags \
+        "lldpd=${LLDP_VERSION}" \
+    && chmod 0755 /usr/sbin/lldpcli \
+    && lldpctl -v \
     && command -v ibnetdiscover \
     && rm -rf /var/lib/apt/lists/*
 

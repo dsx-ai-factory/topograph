@@ -34,6 +34,7 @@ types:
 
 | Provider | Accelerator domains | Fabric tiers |
 |---|---|---|
+| `akamai` | No | Yes |
 | `aws` | Yes (CapacityBlockId) | Yes |
 | `crusoe` | Optional (`nvidia.com/gpu.clique` on NVLink hosts) | Yes (rail-optimized pod, InfiniBand partition) |
 | `gcp` | Yes (SubblockId) | Yes |
@@ -101,7 +102,7 @@ normally:
 
 ### Label value behavior
 
-Label values are used as-is when they are 63 characters or shorter (the Kubernetes label value limit). Values longer than 63 characters are replaced with their **FNV-64a hash** rendered as an `x`-prefixed lowercase hex string (e.g., `x3e4f1a2b3c4d5e6f`) to stay within the limit. This means two nodes with the same long switch identifier will carry the same hash value — locality is preserved, but the original identifier is not recoverable from the label alone.
+The `k8s` and `nfd` engines use a switch, accelerator domain, or sub-domain ID as the label value when it is a valid Kubernetes label value: at most 63 characters, only letters, digits, `-`, `_`, and `.`, and starting and ending with a letter or digit. Any other ID, for example one longer than 63 characters or one such as `leaf/07`, `spine 2`, or `rack:14`, is replaced with its **FNV-64a hash** rendered as an `x`-prefixed lowercase hex string (e.g., `x3e4f1a2b3c4d5e6f`). The same ID always gives the same hash, so nodes that share an ID share a label value — locality is preserved, but the original identifier is not recoverable from the label alone. Each replacement is logged at verbosity 4 (`-v 4`) with the original ID and its hash.
 
 ### Configuring label keys
 

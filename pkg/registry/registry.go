@@ -23,12 +23,14 @@ import (
 	"github.com/dsx-ai-factory/topograph/pkg/engines/slinky"
 	"github.com/dsx-ai-factory/topograph/pkg/engines/slurm"
 	"github.com/dsx-ai-factory/topograph/pkg/providers"
+	"github.com/dsx-ai-factory/topograph/pkg/providers/akamai"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/aws"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/crusoe"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/dra"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/dsx"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/firebird"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/gcp"
+	httpprovider "github.com/dsx-ai-factory/topograph/pkg/providers/http"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/infiniband"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/lambdai"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/minerva"
@@ -42,6 +44,8 @@ import (
 )
 
 var Providers = providers.NewRegistry(
+	akamai.NamedLoader,
+	akamai.NamedLoaderSim,
 	aws.NamedLoader,
 	aws.NamedLoaderSim,
 	crusoe.NamedLoader,
@@ -55,6 +59,7 @@ var Providers = providers.NewRegistry(
 	firebird.NamedLoaderSim,
 	gcp.NamedLoader,
 	gcp.NamedLoaderSim,
+	httpprovider.NamedLoader,
 	oci.NamedLoaderAPI,
 	oci.NamedLoaderIMDS,
 	oci.NamedLoaderSim,

@@ -40,6 +40,11 @@ project's load-bearing boundaries by accident:
 Trivial fixes (typos, broken links, small doc corrections) don't need an
 issue first — a pull request is fine.
 
+In the pull request's **Linked issue** section, use `Fixes #123` or
+`Closes #123` to close the issue when the PR merges into the default branch.
+Use `Related: #123` for partial work. For a trivial fix without an issue,
+tick the template's "Trivial fix" box.
+
 ## Issue priority
 
 Topograph doesn't run a formal `P0`/`P1`/`P2` label system or an automated
@@ -314,7 +319,8 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
   DCO bot all run on every push to the PR. When `.github/` changes, workflow
   lint (`workflow-lint.yaml`: actionlint and zizmor) and workflow tests
   (`workflow-tests.yaml`: unit tests for the scripts inside workflows, the
-  workflow security rules, and the label list in `.github/labels.yml`) run too.
+  workflow security rules, the label list in `.github/labels.yml`, and the
+  Dependabot cooldown in `.github/dependabot.yml`) run too.
   The `PR title` check (`pr-title.yaml`) runs when the PR is opened, pushed
   to, or edited.
 - **Human** — adherence to the provider/engine boundary, test coverage on new
@@ -353,6 +359,54 @@ merge `main` into your branch, and push. The check runs after every push to
 `main`, so the label comes off on the first run that finds the PR merges
 cleanly, not when you push the fix. Draft PRs and PRs that target a branch
 other than `main` are not checked.
+
+A daily workflow ([`stale.yaml`](.github/workflows/stale.yaml)) also follows
+up on quiet threads:
+
+- **Waiting on review.** After 5 business days (Monday to Friday, UTC) with no
+  activity, the PR gets a comment that mentions its requested reviewers and
+  teams. A PR with no reviewer or team requested gets no comment.
+- **Waiting on the author.** A draft, or a PR where a reviewer has requested
+  changes, gets a comment that mentions its author after 14 days with no
+  activity. A reply in a review thread leaves a request for changes in place;
+  the reviewer's approval, a dismissed review, or a new review request to
+  that reviewer clears it.
+- **Idle for 30 days.** The PR gets the `lifecycle/stale` label, which comes
+  off on the first daily run after new activity, also on a PR opted out as
+  described below. Pull requests are never closed automatically.
+- **Questions.** An issue labeled `question` is marked `lifecycle/stale` after
+  90 days with no activity and closed 30 days later. Comment on it to keep it
+  open. Once it is closed, comment to ask a maintainer to reopen it, or open a
+  new issue that links to it.
+- **Old closed threads.** An issue or PR that has been closed with no activity
+  for 90 days is locked, without a comment, at most 50 a run and oldest
+  first. Open a new issue that links to it instead.
+
+Each run posts at most 20 reminders, to the PRs that have been idle longest;
+the rest follow on later runs.
+
+All of this starts as a dry run: the workflow posts no reminder or comment,
+adds or removes no label, and closes or locks nothing. It only logs what it
+would do, until a maintainer has read a week of those logs.
+
+On a PR, activity means a comment, review, push, or label change by a
+person; events from bots, including pushes by Dependabot or by a workflow,
+do not count. Only the newest push is read: if a bot pushes after you, your
+earlier push no longer counts. A push counts from when it reached the PR,
+not from the dates of its commits.
+That holds for a PR with merge conflicts too: GitHub runs no PR workflow on
+it, so the push is dated by the first check on the pushed commit, unless a
+PR workflow has run on that commit for another branch. A PR whose last push
+cannot be dated counts as active. Editing a PR's title or reopening it counts
+as activity. Editing its description does not, with one exception: if the
+last push came while the PR had conflicts and they cleared without another
+push, the first PR workflow run after that, which an edit can start, is
+taken as the push.
+Each reminder is posted once per quiet period. To opt a question or PR out,
+a maintainer adds the `lifecycle/frozen` label; `do-not-merge` also stops the
+reminders and the label on a PR. Neither label stops the lock: a closed
+thread's 90 days run from its last update of any kind, a bot's comment
+included.
 
 Keep the PR in draft while you're still reshaping it — draft PRs don't page
 reviewers, so that's the cheapest phase to rework history or force-push in.

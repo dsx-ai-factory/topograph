@@ -37,9 +37,11 @@ Topology discovery is performed asynchronously. The /v1/generate endpoint first 
 
 | Service provider or network fabric | Topograph provider name | Simulation variant |
 |---|---|---|
+| [Akamai Cloud](./providers/akamai.md) | `akamai` | `akamai-sim` |
 | [Amazon Web Services (AWS)](./providers/aws.md) | `aws` | `aws-sim` |
 | [Crusoe Cloud](./providers/crusoe.md) | `crusoe` | `crusoe-sim` |
 | [Firebird](./providers/firebird.md) | `firebird` | `firebird-sim` |
+| [Generic HTTP API](./providers/http.md) (any JSON topology endpoint, with arbitrary fabric depth; see [onboarding](./get-started/onboard-http-provider.md)) | `http` | — |
 | [Oracle Cloud Infrastructure (OCI)](./providers/oci.md) | `oci` (API), `oci-imds` (instance metadata) | `oci-sim` (API) |
 | [Google Cloud Platform (GCP)](./providers/gcp.md) | `gcp` | `gcp-sim` |
 | [Nebius](./providers/nebius.md) | `nebius` | `nebius-sim` |
@@ -55,6 +57,16 @@ Topology discovery is performed asynchronously. The /v1/generate endpoint first 
 | [Topograph API lifecycle testing](./providers/test.md) | `test` | — (the provider itself simulates success, pending, and error responses) |
 
 An em dash (—) indicates that no corresponding provider variant is registered.
+
+Akamai requests GPU fabric topology and uses region-scoped switch identifiers
+for Kubernetes labels and Slurm switch names. Instance JSON retains the original
+API switch names. Requested hosts absent from the GPU fabric remain in the
+output with empty network layers.
+
+For [Akamai Cloud](./providers/akamai.md#node-identity), Kubernetes and Slinky read the
+topology host UUID and region from the `node.k8s.linode.com/host-uuid` and
+`topology.linode.com/region` Node labels through `config.nodeMetadata`, with the
+Node Data Broker disabled. Slurm discovery reads them from IMDS.
 
 Use [Nautobot](./providers/nautobot.md) when fabric cabling is inventoried in Nautobot; switch roles, locations, and platforms select the initial fabric switches, and compute roles identify their attached endpoints. Connected switches are followed beyond the location and platform filters. Switch names must be unique throughout the discovered fabric.
 

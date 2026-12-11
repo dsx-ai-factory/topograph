@@ -24,6 +24,8 @@ navigation:
         path: get-started/rke2-suse.md
       - page: Install on Slurm
         path: get-started/quickstart-slurm.md
+      - page: Onboard a Cloud with the HTTP Provider
+        path: get-started/onboard-http-provider.md
       - page: Community
         path: community.md
 
@@ -38,6 +40,8 @@ navigation:
 
   - section: Providers
     contents:
+      - page: Akamai Cloud
+        path: providers/akamai.md
       - page: AWS
         path: providers/aws.md
       - page: Crusoe
@@ -46,6 +50,8 @@ navigation:
         path: providers/firebird.md
       - page: GCP
         path: providers/gcp.md
+      - page: HTTP API
+        path: providers/http.md
       - page: OCI
         path: providers/oci.md
       - page: Nebius
@@ -91,5 +97,7 @@ navigation:
     contents:
       - page: Node Labels and Annotations
         path: reference/node-labels.md
+      - page: NIC Topology
+        path: reference/nic-topology.md
       - link: Changelog
         href: https://github.com/dsx-ai-factory/topograph/blob/main/CHANGELOG.md
