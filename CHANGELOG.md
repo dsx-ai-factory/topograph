@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `labeler.yaml` labels each pull request by the areas in `.github/labeler.yml` whose paths it changes (`area/*`; a change outside them, such as to `go.mod`, gets none) and by its size (`size/XS` to `size/XL`, from additions plus deletions) when it is opened or reopened, and updates both labels on each push to the pull request branch.
+
 ## [v1.3.0] - 2026-12-10
 
 ### Added
