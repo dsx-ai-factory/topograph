@@ -264,10 +264,17 @@ func (nt *NetworkTopology) initTree(graph *topology.Graph) error {
 
 	parentMap := make(map[string][]string)
 	seen := map[string]bool{graph.Tiers.ID: true}
+	var taken map[string]bool
 	queue := []*topology.Vertex{graph.Tiers}
 	for len(queue) > 0 {
 		v := queue[0]
 		queue = queue[1:]
+		if hasNodesAndSwitches(v) {
+			if taken == nil {
+				taken = vertexNames(graph.Tiers)
+			}
+			v = splitDirectNodes(v, taken)
+		}
 		_, ok := nt.tree[v.ID]
 		if !ok {
 			nt.tree[v.ID] = []string{}
@@ -301,6 +308,93 @@ func (nt *NetworkTopology) initTree(graph *topology.Graph) error {
 		slices.Sort(val)
 	}
 	return nil
+}
+
+// directNodesSuffix names the switch that splitDirectNodes adds below a switch
+// for the compute nodes attached to it directly.
+const directNodesSuffix = "-nodes"
+
+// hasNodesAndSwitches reports whether switch v has both compute nodes and
+// switches as children. This happens when instances under the same switch
+// report fabric paths of different depths.
+func hasNodesAndSwitches(v *topology.Vertex) bool {
+	if len(v.ID) == 0 {
+		return false
+	}
+	var nodes, switches bool
+	for _, w := range v.Vertices {
+		if w == nil {
+			return false
+		}
+		if len(w.Vertices) == 0 {
+			nodes = true
+		} else {
+			switches = true
+		}
+	}
+	return nodes && switches
+}
+
+// splitDirectNodes returns a copy of switch v with its compute nodes moved to
+// a new child switch. Slurm's topology/tree accepts either nodes or child
+// switches on a switch, not both: it rejects a switch declared twice and
+// ignores the child switches of a switch that also lists nodes. The new switch
+// gets an ID and name that no other vertex uses. The provider graph is left
+// unchanged.
+func splitDirectNodes(v *topology.Vertex, taken map[string]bool) *topology.Vertex {
+	nodes := make(map[string]*topology.Vertex)
+	children := make(map[string]*topology.Vertex)
+	for id, w := range v.Vertices {
+		if len(w.Vertices) == 0 {
+			nodes[id] = w
+		} else {
+			children[id] = w
+		}
+	}
+
+	leaf := &topology.Vertex{ID: uniqueName(v.ID+directNodesSuffix, taken), Vertices: nodes}
+	switch v.Name {
+	case "":
+	case v.ID:
+		leaf.Name = leaf.ID
+	default:
+		leaf.Name = uniqueName(v.Name+directNodesSuffix, taken)
+	}
+	children[leaf.ID] = leaf
+
+	return &topology.Vertex{ID: v.ID, Name: v.Name, Vertices: children}
+}
+
+// vertexNames returns the IDs and names of all vertices reachable from root.
+func vertexNames(root *topology.Vertex) map[string]bool {
+	names := make(map[string]bool)
+	visited := make(map[*topology.Vertex]bool)
+	stack := []*topology.Vertex{root}
+	for len(stack) > 0 {
+		v := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if v == nil || visited[v] {
+			continue
+		}
+		visited[v] = true
+		names[v.ID] = true
+		names[v.Name] = true
+		for _, w := range v.Vertices {
+			stack = append(stack, w)
+		}
+	}
+	return names
+}
+
+// uniqueName returns name, or name with a numeric suffix if name is taken,
+// and marks the result as taken.
+func uniqueName(name string, taken map[string]bool) string {
+	candidate := name
+	for i := 2; taken[candidate]; i++ {
+		candidate = fmt.Sprintf("%s-%d", name, i)
+	}
+	taken[candidate] = true
+	return candidate
 }
 
 func toBlockInfos(domains topology.DomainMap) []*blockInfo {

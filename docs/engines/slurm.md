@@ -4,6 +4,23 @@ For the SLURM engine, topograph supports [tree](https://slurm.schedmd.com/topolo
 
 ![Topograph Slurm topology formats diagram](../assets/topograph-slurm-topology-formats-community-light.png)
 
+## Switches with both nodes and switches
+
+Slurm's `topology/tree` accepts either `Nodes=` or `Switches=` on a switch, not
+both. A switch can have both when nodes below it report fabric paths of
+different depths, for example AWS instance types with 3 and 4 network nodes
+sharing their third network node. Topograph then moves the nodes attached
+directly to that switch under a new child switch named `<switch>-nodes`:
+
+```
+SwitchName=nn-3 Switches=nn-4,nn-3-nodes
+SwitchName=nn-3-nodes Nodes=n[1-2]
+SwitchName=nn-4 Nodes=n[3-4]
+```
+
+The same applies to per-partition `topology.yaml` and to the Slinky node
+topology spec. If `<switch>-nodes` is already in use, a numeric suffix is added.
+
 ## Automatic block-size inference
 
 When `blockSizes` is not configured, Topograph derives it from the discovered
