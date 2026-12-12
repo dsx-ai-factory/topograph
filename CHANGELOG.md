@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Go toolchain upgraded from **1.27.4** to **1.27.5** across the module, container build, and CI.
+
 ### Fixed
 
 - Slurm and Slinky `topology/tree` output no longer declares a switch twice when it has both compute nodes and child switches, which made slurmctld fail with `Switch (...) has already been defined`; per-partition YAML no longer lists `children` and `nodes` on one switch, which made Slurm drop the child switches. The directly attached nodes now sit under a new child switch named `<switch>-nodes` (a number is added if the name is taken). See [#725](https://github.com/dsx-ai-factory/topograph/issues/725).
