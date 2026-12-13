@@ -346,8 +346,12 @@ node --test '.github/tests/**/*.test.mjs'
 
 `.github/workflows/pr-description.yaml` runs on the pull request itself
 rather than on the `pull-request/<n>` branch, since it reads only the
-description, and it has no local equivalent for a real PR. Its rules run
-against the fixture bodies in `.github/tests/fixtures/pr-description/` with:
+description, and it has no local equivalent for a real PR. Its trigger is
+`pull_request_target`, so every run uses the workflow as it is on `main`: on
+a pull request that edits the workflow, the check still applies the old
+rules, and the edit takes effect once it merges. What checks such an edit
+is the test file, which runs the rules in the edited workflow against the
+fixture bodies in `.github/tests/fixtures/pr-description/`:
 
 ```bash
 node --test .github/tests/pr-description.test.mjs
