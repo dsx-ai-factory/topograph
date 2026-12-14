@@ -22,7 +22,7 @@ would revoke the access in the same upgrade that disables the plugin, before
 the observer could delete the leftover resources. The cleanup only lists and
 deletes, so only those verbs are granted.
 */ -}}
-{{- if .Values.nodeObserver.rbac.create }}
+{{- if and .Values.nodeObserver.enabled .Values.nodeObserver.rbac.create }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

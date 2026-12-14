@@ -26,6 +26,7 @@ tests:
       - templates/nodeObserver/configmap.yml
       - templates/nodeObserver/serviceaccount.yaml
       - templates/nodeObserver/rbac.yaml
+      - templates/nodeObserver/nictopology-rbac.yaml
     set:
       nodeObserver.enabled: false
     asserts:
