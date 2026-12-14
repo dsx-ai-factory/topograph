@@ -238,6 +238,31 @@ validation and update behavior. Restart Topograph after changing the configurati
 The `infiniband-k8s` provider requires broker pods to run `ibnetdiscover`, so keep
 `nodeDataBroker.enabled: true` for that provider even with custom identity sources.
 
+### OpenShift restricted-v2 values example
+
+Use the [OpenShift values example](https://github.com/dsx-ai-factory/topograph/blob/main/charts/topograph/values.k8s.openshift-restricted.yaml)
+for the Kubernetes node-label provider with the Node Data Broker disabled.
+Set the provider and engine selectors and source label keys to match the
+Nodes you want to manage. The example expects pool, rack, hostname, and
+region labels on the selected Nodes. See the
+[node-label provider](../providers/k8s-node-labels.md).
+
+Pass the example to Helm with `-f values.k8s.openshift-restricted.yaml`.
+The null UID and group overrides remove fixed identities from the API
+server, Node Observer, and Helm test Pods. OpenShift's `restricted-v2`
+Security Context Constraint (SCC) assigns IDs from the namespace ranges.
+The Pods retain non-root execution, dropped capabilities, read-only root
+filesystems, and the runtime-default seccomp profile.
+
+Use a namespace with standard OpenShift SCC admission. Verify the rendered
+Pod specs against the intended ServiceAccounts before installation.
+The example sets `openshift.io/required-scc: restricted-v2` on both probe Pods
+through `tests.podAnnotations`. Verify that the Helm caller or the probe
+Pod's ServiceAccount (`default` in the release namespace) can use this SCC. Check each admitted Pod's
+`openshift.io/scc` annotation during `helm test`.
+Providers that run host discovery tools or require the broker have their
+own permissions and deployment requirements.
+
 ## Exposing the Topograph API
 
 The Helm chart copies the `provider` and `engine` mappings into the API server's

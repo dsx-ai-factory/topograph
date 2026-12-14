@@ -47,6 +47,27 @@ tests:
           path: spec.automountServiceAccountToken
           value: false
 
+  - it: adds probe annotations without overriding Helm hook settings
+    set:
+      tests:
+        podAnnotations:
+          "example.com/purpose": readiness
+          "helm.sh/hook": post-install
+          "helm.sh/hook-delete-policy": hook-failed
+          "helm.sh/hook-weight": "100"
+    asserts:
+      - equal:
+          path: metadata.annotations["example.com/purpose"]
+          value: readiness
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: test
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
+      - notExists:
+          path: metadata.annotations["helm.sh/hook-weight"]
+
   - it: sets the default container resources on both probe pods
     asserts:
       - equal:
