@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Helm value `nodeObserver.enabled` omits the Node Observer and its resources when set to `false`, allowing deployments to generate topology on demand through the API. The observer stays enabled by default.
 
+### Changed
+
+- Go toolchain upgraded from **1.27.4** to **1.27.5** across the module, container build, and CI.
+
 ## [v1.3.0] - 2026-12-10
 
 ### Added
