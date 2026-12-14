@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - OpenShift `restricted-v2` Helm values example for the Kubernetes node-label provider with the Node Data Broker disabled ([#737](https://github.com/dsx-ai-factory/topograph/issues/737)).
 
+### Changed
+
+- Go toolchain upgraded from **1.27.4** to **1.27.5** across the module, container build, and CI.
+
 ## [v1.3.0] - 2026-12-10
 
 ### Added
