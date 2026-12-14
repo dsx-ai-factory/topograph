@@ -340,6 +340,8 @@ tests:
   # `helm test` hook pods (templates/tests/) probe the Topograph API's
   # /healthz and /metrics endpoints via the in-cluster Service.
   enabled: true
+  # Additional annotations for both probe Pods. Helm hook annotations are reserved.
+  podAnnotations: {}
   # By default, test pods reuse the main topograph image. Topograph's
   # default image is Ubuntu-based and ships with GNU wget, which the
   # test probes use -- no additional image pull is needed, including in
