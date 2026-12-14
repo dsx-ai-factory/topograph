@@ -229,6 +229,7 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
+        "podAnnotations": { "type": "object", "additionalProperties": { "type": "string" } },
         "image": {
           "type": "object",
           "properties": {

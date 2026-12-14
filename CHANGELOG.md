@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Helm value `nodeObserver.enabled` omits the Node Observer and its resources when set to `false`, allowing deployments to generate topology on demand through the API. The observer stays enabled by default.
+- OpenShift `restricted-v2` Helm values example for the Kubernetes node-label provider with the Node Data Broker disabled ([#737](https://github.com/dsx-ai-factory/topograph/issues/737)).
 
 ### Changed
 
