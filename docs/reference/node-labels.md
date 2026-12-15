@@ -34,6 +34,7 @@ types:
 
 | Provider | Accelerator domains | Fabric tiers |
 |---|---|---|
+| `akamai` | No | Yes |
 | `aws` | Yes (CapacityBlockId) | Yes |
 | `crusoe` | Optional (`nvidia.com/gpu.clique` on NVLink hosts) | Yes (rail-optimized pod, InfiniBand partition) |
 | `gcp` | Yes (SubblockId) | Yes |
@@ -118,6 +119,10 @@ values normally come from provider discovery. When
 the k8s engine preserves that existing source label as authoritative and omits
 its managed accelerator domain and sub-domain labels for the node. Nodes
 without a usable source value retain the provider-derived labels.
+
+For selector changes or Helm uninstall, follow the
+[output label retirement procedure](../engines/k8s.md#retiring-output-labels-from-nodes-leaving-topograph)
+before resuming topology-sensitive admissions.
 
 ### Relationship to upstream standardization
 

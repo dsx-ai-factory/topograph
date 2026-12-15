@@ -37,6 +37,8 @@ renders default values.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -63,6 +65,7 @@ renders default values.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -139,6 +142,8 @@ renders default values.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -163,6 +168,7 @@ renders default values.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -273,6 +279,11 @@ renders default values.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: test
         apiServer:
@@ -298,6 +309,8 @@ renders default values.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -315,7 +328,7 @@ renders default values.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: f5cefbd4c4e8a3e3f394cbc5b9b9906b0afe1147a19bbde27cfeadaa3e47c149
+            checksum/config: ec59e8501fd92e1958bf769e434afb52ec344b4cddaca55ef2c9578e8b214554
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -323,6 +336,7 @@ renders default values.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -380,6 +394,46 @@ renders default values.yaml:
               name: config-volume
   11: |
     apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    rules:
+      - apiGroups:
+          - topograph.run
+        resources:
+          - nodenictopologies
+        verbs:
+          - list
+          - delete
+  12: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: chart-ci-topograph-node-observer-nic-topology
+    subjects:
+      - kind: ServiceAccount
+        name: chart-ci-topograph-node-observer
+        namespace: topograph
+  13: |
+    apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
       name: chart-ci-topograph-node-observer
@@ -398,7 +452,7 @@ renders default values.yaml:
         verbs:
           - list
           - watch
-  12: |
+  14: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -412,7 +466,7 @@ renders default values.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph-node-observer
         namespace: topograph
-  13: |
+  15: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -425,7 +479,7 @@ renders default values.yaml:
         helm.sh/chart: node-observer-0.0.0
       name: chart-ci-topograph-node-observer
       namespace: topograph
-  14: |
+  16: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
@@ -439,7 +493,7 @@ renders default values.yaml:
           - get
           - list
           - patch
-  15: |
+  17: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -453,7 +507,7 @@ renders default values.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph
         namespace: topograph
-  16: |
+  18: |
     apiVersion: v1
     kind: Service
     metadata:
@@ -475,7 +529,7 @@ renders default values.yaml:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/name: topograph
       type: ClusterIP
-  17: |
+  19: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -488,11 +542,13 @@ renders default values.yaml:
         helm.sh/chart: topograph-0.0.0
       name: chart-ci-topograph
       namespace: topograph
-  18: |
+  20: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -539,11 +595,13 @@ renders default values.yaml:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
-  19: |
+  21: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -630,6 +688,8 @@ renders values.k8s.gateway-api-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -656,6 +716,7 @@ renders values.k8s.gateway-api-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -754,6 +815,8 @@ renders values.k8s.gateway-api-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -778,6 +841,7 @@ renders values.k8s.gateway-api-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -888,6 +952,11 @@ renders values.k8s.gateway-api-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: test
         apiServer:
@@ -913,6 +982,8 @@ renders values.k8s.gateway-api-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -930,7 +1001,7 @@ renders values.k8s.gateway-api-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: f5cefbd4c4e8a3e3f394cbc5b9b9906b0afe1147a19bbde27cfeadaa3e47c149
+            checksum/config: ec59e8501fd92e1958bf769e434afb52ec344b4cddaca55ef2c9578e8b214554
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -938,6 +1009,7 @@ renders values.k8s.gateway-api-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -995,6 +1067,46 @@ renders values.k8s.gateway-api-example.yaml:
               name: config-volume
   12: |
     apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    rules:
+      - apiGroups:
+          - topograph.run
+        resources:
+          - nodenictopologies
+        verbs:
+          - list
+          - delete
+  13: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: chart-ci-topograph-node-observer-nic-topology
+    subjects:
+      - kind: ServiceAccount
+        name: chart-ci-topograph-node-observer
+        namespace: topograph
+  14: |
+    apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
       name: chart-ci-topograph-node-observer
@@ -1013,7 +1125,7 @@ renders values.k8s.gateway-api-example.yaml:
         verbs:
           - list
           - watch
-  13: |
+  15: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -1027,7 +1139,7 @@ renders values.k8s.gateway-api-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph-node-observer
         namespace: topograph
-  14: |
+  16: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -1040,7 +1152,7 @@ renders values.k8s.gateway-api-example.yaml:
         helm.sh/chart: node-observer-0.0.0
       name: chart-ci-topograph-node-observer
       namespace: topograph
-  15: |
+  17: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
@@ -1054,7 +1166,7 @@ renders values.k8s.gateway-api-example.yaml:
           - get
           - list
           - patch
-  16: |
+  18: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -1068,7 +1180,7 @@ renders values.k8s.gateway-api-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph
         namespace: topograph
-  17: |
+  19: |
     apiVersion: v1
     kind: Service
     metadata:
@@ -1090,7 +1202,7 @@ renders values.k8s.gateway-api-example.yaml:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/name: topograph
       type: ClusterIP
-  18: |
+  20: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -1103,11 +1215,13 @@ renders values.k8s.gateway-api-example.yaml:
         helm.sh/chart: topograph-0.0.0
       name: chart-ci-topograph
       namespace: topograph
-  19: |
+  21: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -1154,11 +1268,13 @@ renders values.k8s.gateway-api-example.yaml:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
-  20: |
+  22: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -1249,6 +1365,8 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1275,6 +1393,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -1373,6 +1492,8 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1397,6 +1518,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -1509,6 +1631,11 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: gcp
           params:
@@ -1539,6 +1666,8 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1556,7 +1685,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 1843ddf363e759735d952b11691803fc901af5fe50e27ff03b4341d62deeba3d
+            checksum/config: 9504b7f2c0ba77e02cc527c38c57ad52373f2ed6301c5374a1b7d8784b8d840b
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -1564,6 +1693,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -1621,6 +1751,46 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
               name: config-volume
   11: |
     apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    rules:
+      - apiGroups:
+          - topograph.run
+        resources:
+          - nodenictopologies
+        verbs:
+          - list
+          - delete
+  12: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: chart-ci-topograph-node-observer-nic-topology
+    subjects:
+      - kind: ServiceAccount
+        name: chart-ci-topograph-node-observer
+        namespace: topograph
+  13: |
+    apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
       name: chart-ci-topograph-node-observer
@@ -1646,7 +1816,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         verbs:
           - list
           - watch
-  12: |
+  14: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -1660,7 +1830,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph-node-observer
         namespace: topograph
-  13: |
+  15: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -1673,7 +1843,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         helm.sh/chart: node-observer-0.0.0
       name: chart-ci-topograph-node-observer
       namespace: topograph
-  14: |
+  16: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
@@ -1687,7 +1857,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
           - get
           - list
           - patch
-  15: |
+  17: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -1701,7 +1871,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph
         namespace: topograph
-  16: |
+  18: |
     apiVersion: v1
     kind: Service
     metadata:
@@ -1723,7 +1893,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/name: topograph
       type: ClusterIP
-  17: |
+  19: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -1736,11 +1906,13 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         helm.sh/chart: topograph-0.0.0
       name: chart-ci-topograph
       namespace: topograph
-  18: |
+  20: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -1787,11 +1959,13 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
-  19: |
+  21: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -1880,6 +2054,8 @@ renders values.k8s.gcp-service-account-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1906,6 +2082,7 @@ renders values.k8s.gcp-service-account-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -1992,6 +2169,8 @@ renders values.k8s.gcp-service-account-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2016,6 +2195,7 @@ renders values.k8s.gcp-service-account-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -2128,6 +2308,11 @@ renders values.k8s.gcp-service-account-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: gcp
           params:
@@ -2156,6 +2341,8 @@ renders values.k8s.gcp-service-account-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2173,7 +2360,7 @@ renders values.k8s.gcp-service-account-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: a43ce67896454211bd3c0b936f6fc39611eef21a423a5a5a99cf79a5aef752fc
+            checksum/config: 08d37a07dcf529f1c7c52bdf6974195e3d5ac846760627fb23123efe3b1a8235
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -2181,6 +2368,7 @@ renders values.k8s.gcp-service-account-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -2238,6 +2426,46 @@ renders values.k8s.gcp-service-account-example.yaml:
               name: config-volume
   11: |
     apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    rules:
+      - apiGroups:
+          - topograph.run
+        resources:
+          - nodenictopologies
+        verbs:
+          - list
+          - delete
+  12: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: chart-ci-topograph-node-observer-nic-topology
+    subjects:
+      - kind: ServiceAccount
+        name: chart-ci-topograph-node-observer
+        namespace: topograph
+  13: |
+    apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
       name: chart-ci-topograph-node-observer
@@ -2263,7 +2491,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         verbs:
           - list
           - watch
-  12: |
+  14: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -2277,7 +2505,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph-node-observer
         namespace: topograph
-  13: |
+  15: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -2290,7 +2518,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         helm.sh/chart: node-observer-0.0.0
       name: chart-ci-topograph-node-observer
       namespace: topograph
-  14: |
+  16: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
@@ -2304,7 +2532,7 @@ renders values.k8s.gcp-service-account-example.yaml:
           - get
           - list
           - patch
-  15: |
+  17: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -2318,7 +2546,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph
         namespace: topograph
-  16: |
+  18: |
     apiVersion: v1
     kind: Service
     metadata:
@@ -2340,7 +2568,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/name: topograph
       type: ClusterIP
-  17: |
+  19: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -2353,11 +2581,13 @@ renders values.k8s.gcp-service-account-example.yaml:
         helm.sh/chart: topograph-0.0.0
       name: chart-ci-topograph
       namespace: topograph
-  18: |
+  20: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -2404,11 +2634,13 @@ renders values.k8s.gcp-service-account-example.yaml:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
-  19: |
+  21: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -2503,6 +2735,8 @@ renders values.k8s.ib-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2529,6 +2763,7 @@ renders values.k8s.ib-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -2610,6 +2845,8 @@ renders values.k8s.ib-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2634,6 +2871,7 @@ renders values.k8s.ib-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -2753,6 +2991,11 @@ renders values.k8s.ib-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: infiniband-k8s
           params:
@@ -2784,6 +3027,8 @@ renders values.k8s.ib-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2801,7 +3046,7 @@ renders values.k8s.ib-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 93ab8aa037ff3570028040766dd9ab067dab894b9b2a073216d17a7ff617523d
+            checksum/config: 896cb92a6f977da9d527b35279aedfdd54b35440523eb07d4f41eba0d70b068b
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -2809,6 +3054,7 @@ renders values.k8s.ib-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -2866,6 +3112,46 @@ renders values.k8s.ib-example.yaml:
               name: config-volume
   11: |
     apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    rules:
+      - apiGroups:
+          - topograph.run
+        resources:
+          - nodenictopologies
+        verbs:
+          - list
+          - delete
+  12: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: chart-ci-topograph-node-observer-nic-topology
+    subjects:
+      - kind: ServiceAccount
+        name: chart-ci-topograph-node-observer
+        namespace: topograph
+  13: |
+    apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
       name: chart-ci-topograph-node-observer
@@ -2891,7 +3177,7 @@ renders values.k8s.ib-example.yaml:
         verbs:
           - list
           - watch
-  12: |
+  14: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -2905,7 +3191,7 @@ renders values.k8s.ib-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph-node-observer
         namespace: topograph
-  13: |
+  15: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -2918,7 +3204,7 @@ renders values.k8s.ib-example.yaml:
         helm.sh/chart: node-observer-0.0.0
       name: chart-ci-topograph-node-observer
       namespace: topograph
-  14: |
+  16: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
@@ -2950,7 +3236,7 @@ renders values.k8s.ib-example.yaml:
           - daemonsets
         verbs:
           - get
-  15: |
+  17: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -2964,7 +3250,7 @@ renders values.k8s.ib-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph
         namespace: topograph
-  16: |
+  18: |
     apiVersion: v1
     kind: Service
     metadata:
@@ -2986,7 +3272,7 @@ renders values.k8s.ib-example.yaml:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/name: topograph
       type: ClusterIP
-  17: |
+  19: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -2999,11 +3285,13 @@ renders values.k8s.ib-example.yaml:
         helm.sh/chart: topograph-0.0.0
       name: chart-ci-topograph
       namespace: topograph
-  18: |
+  20: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -3050,11 +3338,13 @@ renders values.k8s.ib-example.yaml:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
-  19: |
+  21: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -3157,6 +3447,8 @@ renders values.slinky.block-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3183,6 +3475,7 @@ renders values.slinky.block-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -3266,6 +3559,8 @@ renders values.slinky.block-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3290,6 +3585,7 @@ renders values.slinky.block-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -3400,6 +3696,11 @@ renders values.slinky.block-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: aws
           params:
@@ -3430,6 +3731,8 @@ renders values.slinky.block-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3447,7 +3750,7 @@ renders values.slinky.block-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 8c4a7f5fa9ec9a9e786e7570b593eebad051baa58006f1e10e4c2c533f8a460f
+            checksum/config: 56fcd972860a300661384e164746bd7cdd647e871e0f7046a41f49e63e9c36d8
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -3455,6 +3758,7 @@ renders values.slinky.block-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -3514,6 +3818,46 @@ renders values.slinky.block-example.yaml:
               name: config-volume
   11: |
     apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    rules:
+      - apiGroups:
+          - topograph.run
+        resources:
+          - nodenictopologies
+        verbs:
+          - list
+          - delete
+  12: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: chart-ci-topograph-node-observer-nic-topology
+    subjects:
+      - kind: ServiceAccount
+        name: chart-ci-topograph-node-observer
+        namespace: topograph
+  13: |
+    apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
       name: chart-ci-topograph-node-observer
@@ -3532,7 +3876,7 @@ renders values.slinky.block-example.yaml:
         verbs:
           - list
           - watch
-  12: |
+  14: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -3546,7 +3890,7 @@ renders values.slinky.block-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph-node-observer
         namespace: topograph
-  13: |
+  15: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -3559,7 +3903,7 @@ renders values.slinky.block-example.yaml:
         helm.sh/chart: node-observer-0.0.0
       name: chart-ci-topograph-node-observer
       namespace: topograph
-  14: |
+  16: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
@@ -3585,7 +3929,7 @@ renders values.slinky.block-example.yaml:
           - create
           - get
           - update
-  15: |
+  17: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -3599,7 +3943,7 @@ renders values.slinky.block-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph
         namespace: topograph
-  16: |
+  18: |
     apiVersion: v1
     kind: Service
     metadata:
@@ -3621,7 +3965,7 @@ renders values.slinky.block-example.yaml:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/name: topograph
       type: ClusterIP
-  17: |
+  19: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -3634,11 +3978,13 @@ renders values.slinky.block-example.yaml:
         helm.sh/chart: topograph-0.0.0
       name: chart-ci-topograph
       namespace: topograph
-  18: |
+  20: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -3685,11 +4031,13 @@ renders values.slinky.block-example.yaml:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
-  19: |
+  21: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -3809,6 +4157,8 @@ renders values.slinky.partition-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3835,6 +4185,7 @@ renders values.slinky.partition-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -3915,6 +4266,8 @@ renders values.slinky.partition-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3939,6 +4292,7 @@ renders values.slinky.partition-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -4049,6 +4403,11 @@ renders values.slinky.partition-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: aws
         apiServer:
@@ -4076,6 +4435,8 @@ renders values.slinky.partition-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4093,7 +4454,7 @@ renders values.slinky.partition-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 52cf87144497120d261d0a4b52feb6c78f5e58b3e3bd900bdc52729d2912df45
+            checksum/config: e120536586ca630be5cf17c5a5c587ef3b209ec36fe79f550786630ceb443ef2
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -4101,6 +4462,7 @@ renders values.slinky.partition-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -4160,6 +4522,46 @@ renders values.slinky.partition-example.yaml:
               name: config-volume
   11: |
     apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    rules:
+      - apiGroups:
+          - topograph.run
+        resources:
+          - nodenictopologies
+        verbs:
+          - list
+          - delete
+  12: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: chart-ci-topograph-node-observer-nic-topology
+    subjects:
+      - kind: ServiceAccount
+        name: chart-ci-topograph-node-observer
+        namespace: topograph
+  13: |
+    apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
       name: chart-ci-topograph-node-observer
@@ -4178,7 +4580,7 @@ renders values.slinky.partition-example.yaml:
         verbs:
           - list
           - watch
-  12: |
+  14: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -4192,7 +4594,7 @@ renders values.slinky.partition-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph-node-observer
         namespace: topograph
-  13: |
+  15: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -4205,7 +4607,7 @@ renders values.slinky.partition-example.yaml:
         helm.sh/chart: node-observer-0.0.0
       name: chart-ci-topograph-node-observer
       namespace: topograph
-  14: |
+  16: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
@@ -4232,7 +4634,7 @@ renders values.slinky.partition-example.yaml:
           - create
           - get
           - update
-  15: |
+  17: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -4246,7 +4648,7 @@ renders values.slinky.partition-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph
         namespace: topograph
-  16: |
+  18: |
     apiVersion: v1
     kind: Service
     metadata:
@@ -4268,7 +4670,7 @@ renders values.slinky.partition-example.yaml:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/name: topograph
       type: ClusterIP
-  17: |
+  19: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -4281,11 +4683,13 @@ renders values.slinky.partition-example.yaml:
         helm.sh/chart: topograph-0.0.0
       name: chart-ci-topograph
       namespace: topograph
-  18: |
+  20: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -4332,11 +4736,13 @@ renders values.slinky.partition-example.yaml:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
-  19: |
+  21: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -4431,6 +4837,8 @@ renders values.slinky.tree-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4457,6 +4865,7 @@ renders values.slinky.tree-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: topograph-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -4537,6 +4946,8 @@ renders values.slinky.tree-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4561,6 +4972,7 @@ renders values.slinky.tree-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-data-broker-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -c
@@ -4671,6 +5083,11 @@ renders values.slinky.tree-example.yaml:
       node-observer-config.yaml: |-
         generateTopologyUrl: "http://chart-ci-topograph.topograph.svc.cluster.local:49021/v1/generate"
         healthzPort: 8080
+        addons:
+          nicTopology:
+            enabled: false
+            namespace: topograph
+            releaseName: chart-ci
         provider:
           name: aws
         apiServer:
@@ -4698,6 +5115,8 @@ renders values.slinky.tree-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
+      annotations:
+        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4715,7 +5134,7 @@ renders values.slinky.tree-example.yaml:
       template:
         metadata:
           annotations:
-            checksum/config: 52cf87144497120d261d0a4b52feb6c78f5e58b3e3bd900bdc52729d2912df45
+            checksum/config: e120536586ca630be5cf17c5a5c587ef3b209ec36fe79f550786630ceb443ef2
           labels:
             app.kubernetes.io/instance: chart-ci
             app.kubernetes.io/managed-by: Helm
@@ -4723,6 +5142,7 @@ renders values.slinky.tree-example.yaml:
             app.kubernetes.io/version: v0.0.0
             helm.sh/chart: node-observer-0.0.0
         spec:
+          automountServiceAccountToken: true
           containers:
             - args:
                 - -v=3
@@ -4782,6 +5202,46 @@ renders values.slinky.tree-example.yaml:
               name: config-volume
   11: |
     apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    rules:
+      - apiGroups:
+          - topograph.run
+        resources:
+          - nodenictopologies
+        verbs:
+          - list
+          - delete
+  12: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      labels:
+        app.kubernetes.io/instance: chart-ci
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: node-observer
+        app.kubernetes.io/version: v0.0.0
+        helm.sh/chart: node-observer-0.0.0
+      name: chart-ci-topograph-node-observer-nic-topology
+      namespace: topograph
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: chart-ci-topograph-node-observer-nic-topology
+    subjects:
+      - kind: ServiceAccount
+        name: chart-ci-topograph-node-observer
+        namespace: topograph
+  13: |
+    apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
       name: chart-ci-topograph-node-observer
@@ -4800,7 +5260,7 @@ renders values.slinky.tree-example.yaml:
         verbs:
           - list
           - watch
-  12: |
+  14: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -4814,7 +5274,7 @@ renders values.slinky.tree-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph-node-observer
         namespace: topograph
-  13: |
+  15: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -4827,7 +5287,7 @@ renders values.slinky.tree-example.yaml:
         helm.sh/chart: node-observer-0.0.0
       name: chart-ci-topograph-node-observer
       namespace: topograph
-  14: |
+  16: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:
@@ -4853,7 +5313,7 @@ renders values.slinky.tree-example.yaml:
           - create
           - get
           - update
-  15: |
+  17: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRoleBinding
     metadata:
@@ -4867,7 +5327,7 @@ renders values.slinky.tree-example.yaml:
         kind: ServiceAccount
         name: chart-ci-topograph
         namespace: topograph
-  16: |
+  18: |
     apiVersion: v1
     kind: Service
     metadata:
@@ -4889,7 +5349,7 @@ renders values.slinky.tree-example.yaml:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/name: topograph
       type: ClusterIP
-  17: |
+  19: |
     apiVersion: v1
     automountServiceAccountToken: true
     kind: ServiceAccount
@@ -4902,11 +5362,13 @@ renders values.slinky.tree-example.yaml:
         helm.sh/chart: topograph-0.0.0
       name: chart-ci-topograph
       namespace: topograph
-  18: |
+  20: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:
@@ -4953,11 +5415,13 @@ renders values.slinky.tree-example.yaml:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
-  19: |
+  21: |
     apiVersion: v1
     kind: Pod
     metadata:
       annotations:
+        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
       labels:

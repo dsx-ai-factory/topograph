@@ -2,6 +2,8 @@
 
 For the SLURM engine, topograph supports [tree](https://slurm.schedmd.com/topology.conf.html#SECTION_topology/tree) and [block](https://slurm.schedmd.com/topology.conf.html#SECTION_topology/block) topology configurations.
 
+Topograph leaves out any name that `topology.conf` or `topology.yaml` cannot represent, instead of writing a file that `slurmctld` fails to load. It skips a node with such a name, a block with such a name or domain, and a switch with such a name together with everything below it, and logs a warning for each. If nothing is left, a cluster-wide topology fails with HTTP 400 and a per-partition topology falls back to flat. A `blockName.format` containing an unsupported character fails with HTTP 400.
+
 ![Topograph Slurm topology formats diagram](../assets/topograph-slurm-topology-formats-community-light.png)
 
 ## Automatic block-size inference
@@ -140,7 +142,7 @@ The script accepts the following parameters:
 A request that names a provider or engine must carry the complete selection; the server does not fill in credentials or parameters from `topograph-config.yaml`. The script therefore has two modes:
 
 - **Without `-p`** the generated script sends an empty request (`{}`), and the server uses the provider, credentials, engine, and parameters from `topograph-config.yaml`. Use this for providers that need credentials or `provider.params`. The config must set `engine.name: slurm` and `engine.params` with `topologyConfigPath` and `reconfigure: true`.
-- **With `-p`** the generated script sends only the provider name and the `slurm` engine with the given topology.conf path. Use this only for providers that need no server-side credentials or parameters; an AWS provider, for example, then uses the default credential chain. The script rejects `-p` for providers that need credentials and an API URL, such as `netq`, `nscale`, `lambdai`, and `firebird`. The request also carries no other engine parameters, so `plugin`, `blockSizes`, and `topologies` from the server config are not applied and the output defaults to `topology/tree`; a block-topology cluster must omit `-p`. Regenerate scripts created with `-p` by an earlier version if the server config sets `engine.params`.
+- **With `-p`** the generated script sends only the provider name and the `slurm` engine with the given topology.conf path. Use this only for providers that need no server-side credentials or parameters; an AWS provider, for example, then uses the default credential chain. The script rejects `-p` for providers that need credentials and an API URL, such as `akamai`, `netq`, `nscale`, `lambdai`, and `firebird`. The request also carries no other engine parameters, so `plugin`, `blockSizes`, and `topologies` from the server config are not applied and the output defaults to `topology/tree`; a block-topology cluster must omit `-p`. Regenerate scripts created with `-p` by an earlier version if the server config sets `engine.params`.
 
 Usage:
 ```bash

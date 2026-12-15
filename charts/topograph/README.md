@@ -62,6 +62,7 @@ Topograph deployment as `KUBE_QPS` and `KUBE_BURST`.
 For the full list of values and their defaults, see [`values.yaml`](./values.yaml). Example values files for specific deployment patterns:
 
 - [`values.k8s.ib-example.yaml`](./values.k8s.ib-example.yaml) — InfiniBand provider on Kubernetes
+- [`values.k8s.nic-topology-example.yaml`](./values.k8s.nic-topology-example.yaml) — publishing GPU/NIC locality and optional switch names for the SR-IOV DRA driver
 - [`values.k8s.gcp-service-account-example.yaml`](./values.k8s.gcp-service-account-example.yaml) — GCP provider with a service account key mounted from a Secret
 - [`values.k8s.gcp-federated-workload-identity-example.yaml`](./values.k8s.gcp-federated-workload-identity-example.yaml) — GCP provider using Workload Identity Federation
 - [`values.k8s.gateway-api-example.yaml`](./values.k8s.gateway-api-example.yaml) — exposing the Topograph API via Gateway API (`HTTPRoute`) instead of `Ingress`
@@ -92,6 +93,9 @@ The chart ships a [`values.schema.json`](./values.schema.json) that validates th
 The schema is deliberately narrow: per-provider credential requirements (which fields a given provider needs in its credentials map) are documented in prose in `docs/providers/<name>.md` rather than enforced in the schema, because the credential field sets evolve with upstream provider changes and are hard to keep accurate in a schema.
 
 ## Testing
+
+Set `tests.podAnnotations` to add annotations to both probe Pods. The chart
+controls the Helm hook, hook weight, and hook deletion policy.
 
 Once installed, verify the deployment is functional with `helm test`:
 

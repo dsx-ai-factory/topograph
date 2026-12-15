@@ -97,6 +97,7 @@
       "properties": {
         "create": { "type": "boolean" },
         "automount": { "type": "boolean" },
+        "forceAutomount": { "type": "boolean" },
         "annotations": { "type": "object" },
         "name": { "type": "string" }
       }
@@ -229,6 +230,7 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
+        "podAnnotations": { "type": "object", "additionalProperties": { "type": "string" } },
         "image": {
           "type": "object",
           "properties": {
@@ -259,6 +261,31 @@
         "nodeSelector": { "type": "object" },
         "tolerations": { "type": "array" },
         "affinity": { "type": "object" }
+      }
+    },
+    "addons": {
+      "type": "object",
+      "description": "Optional addons that publish node-scoped data alongside the provider's topology.",
+      "properties": {
+        "nicTopology": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "refreshInterval": { "type": "string" },
+            "switchSource": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "enum": ["host-lldp"] },
+                "hostLLDP": {
+                  "type": "object",
+                  "properties": {
+                    "socket": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "nodeDataBroker": {

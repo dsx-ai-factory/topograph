@@ -48,10 +48,7 @@ Gate the main ClusterRole rules by engine/provider. The API server only needs
 Kubernetes API access when the selected engine or provider actually calls the
 API.
 */ -}}
-{{- $needsNodes := false -}}
-{{- if or (eq $engine "k8s") (eq $engine "slinky") (eq $engine "nfd") (eq $provider "dra") (eq $provider "k8s-node-labels") (eq $provider "infiniband-k8s") (eq $provider "crusoe") -}}
-{{- $needsNodes = true -}}
-{{- end -}}
+{{- $needsNodes := eq (include "topograph.needsKubeAPI" .) "true" -}}
 {{- $needsPods := false -}}
 {{- if or (eq $engine "slinky") (eq $provider "infiniband-k8s") -}}
 {{- $needsPods = true -}}

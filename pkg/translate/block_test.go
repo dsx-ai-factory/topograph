@@ -128,7 +128,7 @@ BlockSizes=1,2
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			err := tc.nt.toBlockTopology(&buf, false)
+			err := tc.nt.toBlockTopology(&buf, false, false)
 			if len(tc.err) != 0 {
 				require.EqualError(t, err, tc.err)
 			} else {
@@ -267,7 +267,7 @@ func TestGenerateTopologyConfig(t *testing.T) {
 
 	t.Run("full output", func(t *testing.T) {
 		var buf bytes.Buffer
-		topologies, httpErr := nt.GenerateTopologyConfig(&buf, false)
+		topologies, httpErr := nt.GenerateTopologyConfig(&buf, false, false)
 		require.Nil(t, httpErr)
 		// Cluster-wide block topology: topology is written to the writer, not
 		// returned in the TopologyUnit slice.
@@ -300,7 +300,7 @@ func TestGenerateTopologyConfig(t *testing.T) {
 
 	t.Run("skeleton only", func(t *testing.T) {
 		var buf bytes.Buffer
-		topologies, httpErr := nt.GenerateTopologyConfig(&buf, true)
+		topologies, httpErr := nt.GenerateTopologyConfig(&buf, true, false)
 		require.Nil(t, httpErr)
 		require.Empty(t, topologies)
 		// Same 8-block structure but Nodes= is omitted from every line.
@@ -341,7 +341,7 @@ func TestGetNodeTopologySpecAfterComplement(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	_, httpErr := nt.GenerateTopologyConfig(&buf, false)
+	_, httpErr := nt.GenerateTopologyConfig(&buf, false, false)
 	require.Nil(t, httpErr)
 
 	// Expected mapping: first two nodes of each domain go to the first base block,
