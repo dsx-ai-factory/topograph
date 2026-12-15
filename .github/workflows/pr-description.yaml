@@ -415,7 +415,9 @@ jobs:
             // the next line and returns the text of each ticked item that line
             // starts. `inTopLevelBlock` says whether a fence or an HTML block
             // outside every list item is open, in which case a line at column
-            // 0 is inside it.
+            // 0 is inside it. `holds(column)` says whether an open list item
+            // holds a line indented that many columns, which it does when the
+            // item's text starts at or before that column.
             // At the top level a marker may be indented up to
             // three columns; more makes a code block or paragraph text. Under
             // an open item it may sit up to three columns past where that
@@ -708,6 +710,9 @@ jobs:
                 },
                 inTopLevelBlock: () =>
                   (fence !== null && fence.container === 0) || (html !== null && html.container === 0),
+                // The columns in `open` increase, so the outermost item's is
+                // the smallest.
+                holds: (column) => open.length > 0 && open[0] <= column,
                 // Takes the box pending at this level, if any, and says which
                 // scanner reads the quote open inside it.
                 take: () => {
@@ -754,29 +759,48 @@ jobs:
               return scanner;
             }
 
-            // A section runs from its "## " heading to the next one; a "###"
-            // line, or a "##" line with no name, is text inside it. Headings
-            // compare case-insensitively and may come in any order; a section
-            // with another name is ignored, a repeated heading adds to the
-            // same section, and text before the first heading belongs to
-            // none. A "## " line inside a fenced code block is code, not a
-            // heading, and so is one inside an HTML block. Only a fence or an
-            // HTML block outside every list item can hold one, because a line
-            // at column 0 ends one that a list item holds, so the description
-            // is scanned once, in order, and a "## " line is a heading unless
-            // the scanner has such a block open. Each heading starts a new
-            // scanner, because a heading also ends every list item before it;
-            // a fence or an HTML block left open runs to the end of the
-            // description.
-            // The heading name is cut with slice and trim rather than a
-            // capturing pattern: quantifiers that can share a run of spaces
-            // make a crafted line take minutes to reject, and anyone can
-            // start this job.
+            // A section runs from its heading to the next one. The heading is
+            // ## and a space or a tab, after at most three spaces (four, or a
+            // tab, make indented code), then the name. As GitHub does, a
+            // closing run of # is dropped when a space or a tab comes before
+            // it, and a name of only # is no name. A "###" line, or a "##"
+            // line with no name, is text inside the section. Headings compare
+            // case-insensitively and may come in any order; a section with
+            // another name is ignored, a repeated heading adds to the same
+            // section, and text before the first heading belongs to none.
+            // A heading line starts a section only outside every block: one
+            // indented as far as the text of an open list item is inside that
+            // item, one inside a fenced code block is code, and one inside an
+            // HTML block is HTML. A heading line indented less than the text
+            // of every open item ends those items, and with them any fence or
+            // HTML block they hold, so the description is scanned once, in
+            // order, and the scanner only has to say whether an item holds
+            // the line, or a fence or an HTML block outside every item is
+            // open. Each heading starts a new scanner, because a heading also
+            // ends every list item before it; a fence or an HTML block left
+            // open runs to the end of the description.
+            // The heading is read character by character, and its name cut
+            // with slice and trim, rather than with a capturing pattern:
+            // quantifiers that can share a run of spaces make a crafted line
+            // take minutes to reject, and anyone can start this job.
+            function sectionName(line, scanner) {
+              let i = 0;
+              while (i < 3 && line[i] === ' ') i += 1;
+              if (line[i] !== '#' || line[i + 1] !== '#' || (line[i + 2] !== ' ' && line[i + 2] !== '\t')) return '';
+              if (scanner.inTopLevelBlock() || scanner.holds(i)) return '';
+              const name = line.slice(i + 3).trim();
+              let end = name.length;
+              while (end > 0 && name[end - 1] === '#') end -= 1;
+              if (end === 0) return '';
+              if (end === name.length || (name[end - 1] !== ' ' && name[end - 1] !== '\t')) return name;
+              return name.slice(0, end).trim();
+            }
+
             const sections = new Map();
             let current = null;
             let scanner = blockScanner();
             for (const line of body.split('\n')) {
-              const name = /^##[ \t]/.test(line) && !scanner.inTopLevelBlock() ? line.slice(2).trim() : '';
+              const name = sectionName(line, scanner);
               if (name) {
                 if (current !== null) sections.get(current).ticked.push(...scanner.flush());
                 current = name.toLowerCase();

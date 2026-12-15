@@ -1300,6 +1300,51 @@ test('a heading inside an HTML block is not a heading', async (t) => {
   });
 });
 
+// A section heading is ## then a space or a tab, after up to three spaces,
+// and GitHub drops a closing run of # that a space or a tab precedes. Four
+// spaces or a tab before it make indented code. A heading indented as far as
+// the text of an open list item is inside that item, not a section, and so is
+// one inside a fence that the item holds. Each expectation is what GitHub's
+// renderer did with the whole description (POST /markdown, mode gfm, on
+// 2026-12-15).
+test('a section heading may be indented or closed with #', async (t) => {
+  const complete = fixture('complete.md');
+  const passing = [
+    ['closing hashes', '## Summary\n', '## Summary ##\n'],
+    ['closing hashes then spaces', '## Linked issue\n', '## Linked issue ###  \n'],
+    ['one space before', '## Summary\n', ' ## Summary\n'],
+    ['three spaces before', '## Summary\n', '   ## Summary\n'],
+    ['both', '## Linked issue\n', '  ## Linked issue #\n'],
+    // The Area list's last item stays open across the blank line before
+    // Testing, with its text at column 2.
+    ['less indented than an open item', '## Testing\n', ' ## Testing\n'],
+    ['less indented than an item whose text starts at column 4', '## Testing\n', '1.  Note.\n   ## Testing\n'],
+  ];
+  for (const [name, from, to] of passing) {
+    await t.test(`a heading counts with ${name}: ${JSON.stringify(to)}`, async () => {
+      assert.deepEqual(await check(edit(complete, from, to)), PASS_LOG);
+    });
+  }
+
+  const failing = [
+    ['hashes with no space before them are text', '## Summary\n', '## Summary##\n', [SUMMARY]],
+    ['four spaces make indented code', '## Summary\n', '    ## Summary\n', [SUMMARY]],
+    ['a tab makes indented code', '## Summary\n', '\t## Summary\n', [SUMMARY]],
+    ['indented as far as an open item is in the item', '## Testing\n', '  ## Testing\n', [TESTING]],
+    [
+      'inside a fence an item holds is code',
+      '## Testing\n',
+      '- Example:\n  ```\n  ## Testing\n  Ran the tests.\n  ```\n',
+      [TESTING],
+    ],
+  ];
+  for (const [name, from, to, errors] of failing) {
+    await t.test(`a heading ${name}: ${JSON.stringify(to)}`, async () => {
+      assert.deepEqual((await check(edit(complete, from, to))).error, errors);
+    });
+  }
+});
+
 test('crlf body behaves like lf', async () => {
   const crlf = fixture('crlf-complete.md');
   // Guard the fixture itself: if git or an editor rewrote it to LF, this test
