@@ -603,10 +603,10 @@ SwitchName=S3 Nodes=Node[304-306]
 			cfg:   cfg,
 		},
 		{
-			name:  "Case 5: switch name topology.conf cannot represent",
+			name:  "Case 5: only top-level switch name topology.conf cannot represent",
 			graph: unsafeGraph,
-			err:   `name cannot be represented in Slurm topology output: switch name "Spine S1" (ID "S1") contains ' '`,
-			code:  http.StatusBadGateway,
+			err:   "topology/tree: every node was skipped because Slurm cannot read its name or a switch name above it; check the warnings in the log",
+			code:  http.StatusBadRequest,
 		},
 	}
 

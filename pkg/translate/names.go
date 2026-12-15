@@ -21,7 +21,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dsx-ai-factory/topograph/internal/cluset"
+	"k8s.io/klog/v2"
+
+	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
 // Characters that break topology.conf, or that Slurm silently changes.
@@ -40,24 +42,6 @@ const commentBreakingChars = "\n"
 func checkName(desc, value, chars string) error {
 	if i := strings.IndexAny(value, chars); i >= 0 {
 		return fmt.Errorf("name cannot be represented in Slurm topology output: %s contains %q", desc, value[i])
-	}
-	return nil
-}
-
-// checkSpecName rejects a switch ID or block name that would break a node topology spec.
-func checkSpecName(kind, value string) error {
-	return checkName(fmt.Sprintf("%s %q in node topology specs", kind, value), value, specBreakingChars)
-}
-
-// validateSpecIDs checks the switch IDs written to node topology specs by topology/tree.
-func (nt *NetworkTopology) validateSpecIDs() error {
-	for _, id := range slices.Sorted(maps.Keys(nt.vertices)) {
-		if id == "" || len(nt.vertices[id].Vertices) == 0 {
-			continue
-		}
-		if err := checkSpecName("switch ID", id); err != nil {
-			return err
-		}
 	}
 	return nil
 }
@@ -87,22 +71,81 @@ func (nt *NetworkTopology) checkSpecBlockNameFormats() error {
 	return nil
 }
 
-// validateTreeNames checks the switch and node names written to topology.conf by topology/tree.
-func (nt *NetworkTopology) validateTreeNames(skeletonOnly, dynamicNodes bool) error {
-	ids := slices.Sorted(maps.Keys(nt.vertices))
-	if skeletonOnly {
-		ids = nt.tree[""]
+// skipNodeName reports whether a node name has a character Slurm cannot read in the topology output, and logs the skip.
+func (nt *NetworkTopology) skipNodeName(nodeName string) bool {
+	chars := confBreakingChars
+	if len(nt.config.Topologies) != 0 {
+		chars = yamlBreakingChars
 	}
-	for _, id := range ids {
+	if i := strings.IndexAny(nodeName, chars); i >= 0 {
+		klog.Warningf("Skipping node %q: Slurm cannot read a node name containing %q", nodeName, nodeName[i])
+		return true
+	}
+	return false
+}
+
+// blockNameBreakingChars returns the characters a block name cannot contain in an output.
+func blockNameBreakingChars(outputChars string, dynamicNodes bool) string {
+	if dynamicNodes {
+		// The block name goes into every node topology spec.
+		return outputChars + specBreakingChars
+	}
+	return outputChars
+}
+
+// checkBlockNames rejects a block whose name or domain the output cannot represent.
+func checkBlockNames(blockName string, block *blockInfo, blockNameChars, domainChars string) error {
+	if err := checkName(fmt.Sprintf("block name %q", blockName), blockName, blockNameChars); err != nil {
+		return err
+	}
+	return checkName(fmt.Sprintf("domain or sub-domain name %q of block %q", block.name, blockName), block.name, domainChars)
+}
+
+// dropUnreadableSwitches records each switch whose name or ID Slurm cannot read in the tree output.
+// The tree output leaves out a recorded switch and everything below it.
+func (nt *NetworkTopology) dropUnreadableSwitches(skeletonOnly, dynamicNodes bool) {
+	nt.droppedSwitches = make(map[string]bool)
+	nt.droppedNodes = make(map[string]bool)
+	topLevel := nt.tree[""]
+	queue := slices.Clone(topLevel)
+	visited := make(map[string]bool)
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		if visited[id] {
+			continue
+		}
+		visited[id] = true
 		v := nt.vertices[id]
+		if v == nil || len(v.Vertices) == 0 {
+			// A node, or a missing vertex that the tree writer reports.
+			continue
+		}
+		// Skeleton output writes only the top-level switches.
+		written := !skeletonOnly || slices.Contains(topLevel, id)
+		if err := nt.checkSwitchNames(v, written, dynamicNodes); err != nil {
+			klog.Warningf("Skipping switch %q and everything below it: %v", id, err)
+			nt.droppedSwitches[id] = true
+			continue
+		}
+		queue = append(queue, nt.tree[id]...)
+	}
+	// Record the nodes below each dropped switch.
+	for name, info := range nt.nodeInfo {
+		if slices.ContainsFunc(info.switches, func(id string) bool { return nt.droppedSwitches[id] }) {
+			nt.droppedNodes[name] = true
+		}
+	}
+}
+
+// checkSwitchNames rejects a switch whose name or ID the tree output or the node topology specs cannot represent.
+func (nt *NetworkTopology) checkSwitchNames(v *topology.Vertex, written, dynamicNodes bool) error {
+	if written {
 		switch {
-		case id == "":
-			// The tree root is never written.
-		case len(v.Vertices) == 0:
-			if !skeletonOnly {
-				if err := checkName(fmt.Sprintf("node name %q", v.Name), v.Name, confBreakingChars); err != nil {
-					return err
-				}
+		case len(nt.config.Topologies) != 0:
+			// topology.yaml writes the switch ID.
+			if err := checkName(fmt.Sprintf("switch ID %q", v.ID), v.ID, yamlBreakingChars); err != nil {
+				return err
 			}
 		case v.Name == "":
 			if err := checkName(fmt.Sprintf("switch ID %q", v.ID), v.ID, confBreakingChars); err != nil {
@@ -119,98 +162,8 @@ func (nt *NetworkTopology) validateTreeNames(skeletonOnly, dynamicNodes bool) er
 		}
 	}
 	if dynamicNodes {
-		return nt.validateSpecIDs()
+		// Node topology specs list the switch IDs above each node.
+		return checkName(fmt.Sprintf("switch ID %q in node topology specs", v.ID), v.ID, specBreakingChars)
 	}
 	return nil
-}
-
-// validateBlocks checks the names topology.conf and its node topology specs write for each block it keeps.
-func validateBlocks(blocks []*blockInfo, skeletonOnly, dynamicNodes bool) error {
-	for _, bInfo := range blocks {
-		// In topology.conf the domain or sub-domain name appears only in the block comment line.
-		if err := checkName(fmt.Sprintf("domain or sub-domain name %q of block %q", bInfo.name, bInfo.id), bInfo.name, commentBreakingChars); err != nil {
-			return err
-		}
-		if err := checkName(fmt.Sprintf("block name %q", bInfo.id), bInfo.id, confBreakingChars); err != nil {
-			return err
-		}
-		if dynamicNodes {
-			if err := checkSpecName("block name", bInfo.id); err != nil {
-				return err
-			}
-		}
-		if skeletonOnly {
-			continue
-		}
-		for _, nodeName := range bInfo.nodes {
-			if err := checkName(fmt.Sprintf("node name %q in block %q", nodeName, bInfo.id), nodeName, confBreakingChars); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// validateYamlNames checks the node, switch and block names written to topology.yaml and its node topology specs.
-func (nt *NetworkTopology) validateYamlNames(topologies []*TopologyUnit, skeletonOnly, dynamicNodes bool) error {
-	for _, topologyUnit := range topologies {
-		if !skeletonOnly {
-			for _, nodeName := range nt.writtenNodes(topologyUnit) {
-				if err := checkName(fmt.Sprintf("node name %q", nodeName), nodeName, yamlBreakingChars); err != nil {
-					return err
-				}
-			}
-		}
-		if topologyUnit.Block != nil {
-			for _, block := range topologyUnit.Block.Blocks {
-				if err := checkName(fmt.Sprintf("block name %q", block.Name), block.Name, yamlBreakingChars); err != nil {
-					return err
-				}
-				if dynamicNodes {
-					if err := checkSpecName("block name", block.Name); err != nil {
-						return err
-					}
-				}
-			}
-		}
-		if topologyUnit.Tree != nil {
-			for _, sw := range topologyUnit.Tree.Switches {
-				if !skeletonOnly || topologyUnit.Tree.topLevel[sw.Name] {
-					if err := checkName(fmt.Sprintf("switch ID %q", sw.Name), sw.Name, yamlBreakingChars); err != nil {
-						return err
-					}
-				}
-				if dynamicNodes {
-					if err := checkSpecName("switch ID", sw.Name); err != nil {
-						return err
-					}
-				}
-			}
-		}
-	}
-	return nil
-}
-
-// writtenNodes returns the node names that topology.yaml lists for a topology.
-func (nt *NetworkTopology) writtenNodes(topologyUnit *TopologyUnit) []string {
-	switch {
-	case topologyUnit.Block != nil:
-		return slices.Sorted(maps.Keys(topologyUnit.Block.parents))
-	case topologyUnit.Tree != nil:
-		return nt.partitionNodes(topologyUnit.Name)
-	}
-	return nil
-}
-
-// partitionNodes returns the node names of a topology that the provider knows.
-func (nt *NetworkTopology) partitionNodes(topologyName string) []string {
-	// GetTopologies already reported any expansion error.
-	nodeNames, _ := cluset.ExpandWithLimit(nt.config.Topologies[topologyName].Nodes)
-	known := make([]string, 0, len(nodeNames))
-	for _, nodeName := range nodeNames {
-		if _, ok := nt.nodeInfo[nodeName]; ok {
-			known = append(known, nodeName)
-		}
-	}
-	return known
 }

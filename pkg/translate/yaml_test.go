@@ -427,7 +427,7 @@ func TestExpandDoSNodeRange(t *testing.T) {
 		nt, err := NewNetworkTopology(graph, cfg)
 		require.NoError(t, err)
 
-		_, httpErr := nt.GetTopologies()
+		_, httpErr := nt.GetTopologies(false)
 		require.NotNil(t, httpErr, "expected error from oversized range, got nil")
 		require.Equal(t, 400, httpErr.Code())
 		require.Contains(t, httpErr.Error(), "exceeds")
@@ -451,7 +451,7 @@ func TestExpandDoSNodeRange(t *testing.T) {
 		nt, err := NewNetworkTopology(graph, cfg)
 		require.NoError(t, err)
 
-		_, httpErr := nt.GetTopologies()
+		_, httpErr := nt.GetTopologies(false)
 		require.NotNil(t, httpErr, "expected error from oversized range, got nil")
 		require.Equal(t, 400, httpErr.Code())
 		require.Contains(t, httpErr.Error(), "exceeds")

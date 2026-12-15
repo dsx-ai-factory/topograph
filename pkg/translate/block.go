@@ -84,7 +84,9 @@ func (nt *NetworkTopology) toBlockTopology(wr io.Writer, skeletonOnly, dynamicNo
 	// Refresh nodeInfo.blockID so GetNodeTopologySpec returns IDs that match the
 	// emitted topology file. complementBlocks may renumber blocks when it splits
 	// a domain across multiple base blocks, invalidating the IDs set by initBlocks.
-	kept, blockNames, dropped, err := formatBlockNames(blocks, compileBlockNameFormatter(nt.config.BlockName))
+	blockNameChars := blockNameBreakingChars(confBreakingChars, dynamicNodes)
+	// The domain or sub-domain name appears only in the block comment line.
+	kept, blockNames, dropped, err := formatBlockNames(blocks, compileBlockNameFormatter(nt.config.BlockName), blockNameChars, commentBreakingChars)
 	if err != nil {
 		return httperr.NewError(http.StatusBadRequest, err.Error())
 	}
@@ -95,11 +97,11 @@ func (nt *NetworkTopology) toBlockTopology(wr io.Writer, skeletonOnly, dynamicNo
 			}
 		}
 	}
-	if anyBlockHasNodes(blocks) && !anyBlockHasNodes(kept) {
+	if len(nt.domains) != 0 && !anyBlockHasNodes(kept) {
 		// Cluster-wide topology/block has no Flat fallback,
 		// so fail explicitly here rather than via getBlockSizes's generic "no blocks" error.
 		return httperr.NewError(http.StatusBadRequest,
-			"topology/block: all blocks were dropped due to blockName formatting failures (unmatched hostname, inconsistent derived name, or empty formatted name); check blockName.nodeNameRegexp and blockName.format against the node names")
+			"topology/block: all blocks were dropped due to blockName formatting failures (unmatched hostname, inconsistent derived name, or empty formatted name) or names Slurm cannot read; check blockName.nodeNameRegexp and blockName.format against the node names, and the warnings in the log")
 	}
 	namedBlocks := make([]*blockInfo, len(kept))
 	for i, b := range kept {
@@ -113,9 +115,6 @@ func (nt *NetworkTopology) toBlockTopology(wr io.Writer, skeletonOnly, dynamicNo
 		}
 	}
 	blocks = namedBlocks
-	if err := validateBlocks(blocks, skeletonOnly, dynamicNodes); err != nil {
-		return httperr.NewError(http.StatusBadGateway, err.Error())
-	}
 	blockSizes, err := getBlockSizes(blocks, effectiveBlockSizes)
 	if err != nil {
 		return httperr.NewError(http.StatusBadRequest, err.Error())

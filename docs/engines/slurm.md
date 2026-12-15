@@ -2,7 +2,7 @@
 
 For the SLURM engine, topograph supports [tree](https://slurm.schedmd.com/topology.conf.html#SECTION_topology/tree) and [block](https://slurm.schedmd.com/topology.conf.html#SECTION_topology/block) topology configurations.
 
-Topograph rejects a switch, node, or block name with a character that `topology.conf` or `topology.yaml` cannot represent, instead of writing a file that `slurmctld` fails to load. A name returned by the provider fails with HTTP 502, so fix it at the source. A `blockName.format` containing an unsupported character fails with HTTP 400.
+Topograph leaves out any name that `topology.conf` or `topology.yaml` cannot represent, instead of writing a file that `slurmctld` fails to load. It skips a node with such a name, a block with such a name or domain, and a switch with such a name together with everything below it, and logs a warning for each. If nothing is left, a cluster-wide topology fails with HTTP 400 and a per-partition topology falls back to flat. A `blockName.format` containing an unsupported character fails with HTTP 400.
 
 ![Topograph Slurm topology formats diagram](../assets/topograph-slurm-topology-formats-community-light.png)
 

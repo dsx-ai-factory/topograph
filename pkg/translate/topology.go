@@ -107,18 +107,21 @@ func (f *blockNameFormatter) formatBlockName(defaultName, domainName string, nod
 }
 
 // formatBlockNames formats a name for every block. A block whose nodes disagree on
-// the derived name, whose hostname doesn't match nodeNameRegexp, or whose format
-// produces an empty name is skipped: it is logged as a warning and returned in
-// dropped, but does not abort naming for the remaining blocks. Two different blocks
-// producing the same formatted name is still a hard error, since it's ambiguous
-// which one is misconfigured.
-func formatBlockNames(blocks []*blockInfo, formatter *blockNameFormatter) (kept []*blockInfo, names []string, dropped []*blockInfo, err error) {
+// the derived name, whose hostname doesn't match nodeNameRegexp, whose format
+// produces an empty name, or whose name or domain the output cannot represent is
+// skipped. Each skip is logged as a warning and does not abort naming for the
+// remaining blocks. Two different blocks producing the same formatted name is still a
+// hard error, since it's ambiguous which one is misconfigured.
+func formatBlockNames(blocks []*blockInfo, formatter *blockNameFormatter, blockNameChars, domainChars string) (kept []*blockInfo, names []string, dropped []*blockInfo, err error) {
 	kept = make([]*blockInfo, 0, len(blocks))
 	names = make([]string, 0, len(blocks))
 	dropped = make([]*blockInfo, 0)
 	seen := make(map[string]string, len(blocks))
 	for _, block := range blocks {
 		name, formatErr := formatter.formatBlockName(block.id, block.name, block.nodes)
+		if formatErr == nil {
+			formatErr = checkBlockNames(name, block, blockNameChars, domainChars)
+		}
 		if formatErr != nil {
 			klog.Warningf("skipping %s: %v", blockDescription(block.id, block.name), formatErr)
 			dropped = append(dropped, block)
@@ -135,12 +138,14 @@ func formatBlockNames(blocks []*blockInfo, formatter *blockNameFormatter) (kept 
 }
 
 type NetworkTopology struct {
-	config   *Config
-	tree     map[string][]string         // adjacency list
-	domains  topology.DomainMap          // accelerator domains from provider graph
-	blocks   []*blockInfo                // blocks
-	vertices map[string]*topology.Vertex // object ID to Vertex map
-	nodeInfo map[string]*nodeInfo        // node name to nodeInfo map
+	config          *Config
+	tree            map[string][]string         // adjacency list
+	domains         topology.DomainMap          // accelerator domains from provider graph
+	blocks          []*blockInfo                // blocks
+	vertices        map[string]*topology.Vertex // object ID to Vertex map
+	nodeInfo        map[string]*nodeInfo        // node name to nodeInfo map
+	droppedSwitches map[string]bool             // switch IDs the tree output leaves out
+	droppedNodes    map[string]bool             // node names below a dropped switch
 }
 
 type blockInfo struct {
@@ -283,7 +288,7 @@ func (nt *NetworkTopology) initTree(graph *topology.Graph) error {
 		if !ok {
 			nt.tree[v.ID] = []string{}
 			nt.vertices[v.ID] = v
-			if len(v.Vertices) == 0 {
+			if len(v.Vertices) == 0 && !nt.skipNodeName(v.Name) {
 				nt.nodeInfo[v.Name] = &nodeInfo{instanceID: v.ID, switches: parentMap[v.ID]}
 				klog.V(4).InfoS("initTree: adding nodeInfo", "name", v.Name, "instanceID", v.ID, "switches", parentMap[v.ID])
 			}
@@ -314,13 +319,16 @@ func (nt *NetworkTopology) initTree(graph *topology.Graph) error {
 	return nil
 }
 
-func toBlockInfos(domains topology.DomainMap) []*blockInfo {
+func (nt *NetworkTopology) toBlockInfos(domains topology.DomainMap) []*blockInfo {
 	domainNames := slices.Sorted(maps.Keys(domains))
 
 	blocks := make([]*blockInfo, 0, len(domainNames))
 	for i, domainName := range domainNames {
-		domain := domains[domainName]
-		nodes := slices.Sorted(maps.Keys(domain))
+		nodes := slices.DeleteFunc(slices.Sorted(maps.Keys(domains[domainName])), nt.skipNodeName)
+		if len(nodes) == 0 {
+			klog.Warningf("Skipping domain %q: Slurm cannot read any of its node names", domainName)
+			continue
+		}
 
 		blocks = append(blocks, &blockInfo{
 			id:    fmt.Sprintf("block%03d", i+1),
@@ -349,7 +357,7 @@ func (nt *NetworkTopology) initBlocks(graph *topology.Graph) {
 	}
 
 	nt.domains = domains
-	domainBlocks := toBlockInfos(domains)
+	domainBlocks := nt.toBlockInfos(domains)
 	nt.blocks = make([]*blockInfo, 0, len(domainBlocks))
 	indx := 0
 
@@ -434,31 +442,59 @@ func (nt *NetworkTopology) Generate(wr io.Writer) *httperr.Error {
 
 // GenerateTopologyConfig writes the topology file. dynamicNodes is true when the caller also writes per-node topology specs.
 func (nt *NetworkTopology) GenerateTopologyConfig(wr io.Writer, skeletonOnly, dynamicNodes bool) ([]*TopologyUnit, *httperr.Error) {
-	topologies, httpErr := nt.GetTopologies()
+	if dynamicNodes {
+		if err := nt.checkSpecBlockNameFormats(); err != nil {
+			return nil, httperr.NewError(http.StatusBadRequest, err.Error())
+		}
+	}
+	if nt.writesTree() {
+		nt.dropUnreadableSwitches(skeletonOnly, dynamicNodes)
+	}
+	topologies, httpErr := nt.GetTopologies(dynamicNodes)
 	if httpErr != nil {
 		return topologies, httpErr
 	}
 
-	if dynamicNodes {
-		if err := nt.checkSpecBlockNameFormats(); err != nil {
-			return topologies, httperr.NewError(http.StatusBadRequest, err.Error())
-		}
-	}
-
 	if len(nt.config.Topologies) != 0 {
-		if err := nt.validateYamlNames(topologies, skeletonOnly, dynamicNodes); err != nil {
-			return topologies, httperr.NewError(http.StatusBadGateway, err.Error())
-		}
 		return topologies, nt.toYamlTopology(wr, topologies, skeletonOnly)
 	} else {
 		if nt.config.Plugin == topology.TopologyBlock {
 			return topologies, nt.toBlockTopology(wr, skeletonOnly, dynamicNodes)
 		}
-		if err := nt.validateTreeNames(skeletonOnly, dynamicNodes); err != nil {
-			return topologies, httperr.NewError(http.StatusBadGateway, err.Error())
+		if nt.everyTreeNodeSkipped() {
+			return topologies, httperr.NewError(http.StatusBadRequest,
+				"topology/tree: every node was skipped because Slurm cannot read its name or a switch name above it; check the warnings in the log")
 		}
 		return topologies, nt.toTreeTopology(wr, skeletonOnly)
 	}
+}
+
+// writesTree reports whether the output includes a tree topology.
+func (nt *NetworkTopology) writesTree() bool {
+	if len(nt.config.Topologies) == 0 {
+		return nt.config.Plugin != topology.TopologyBlock
+	}
+	for _, spec := range nt.config.Topologies {
+		if spec.Plugin == topology.TopologyTree {
+			return true
+		}
+	}
+	return false
+}
+
+// everyTreeNodeSkipped reports whether the provider sent tree nodes but none of them can be written.
+func (nt *NetworkTopology) everyTreeNodeSkipped() bool {
+	sawNode := false
+	for id, v := range nt.vertices {
+		if id == "" || len(v.Vertices) != 0 {
+			continue
+		}
+		if _, ok := nt.nodeInfo[v.Name]; ok && !nt.droppedNodes[v.Name] {
+			return false
+		}
+		sawNode = true
+	}
+	return sawNode
 }
 
 func (nt *NetworkTopology) GetNodeTopologySpec(node string, topologies []*TopologyUnit) (string, *httperr.Error) {
@@ -482,6 +518,9 @@ func (nt *NetworkTopology) GetNodeTopologySpec(node string, topologies []*Topolo
 			}
 			return fmt.Sprintf("default:%s", nodeInfo.blockID), nil
 		case topology.TopologyTree:
+			if nt.droppedNodes[node] {
+				return "", nil
+			}
 			return fmt.Sprintf("default:%s", strings.Join(nodeInfo.switches, ":")), nil
 		default:
 			return "", nil

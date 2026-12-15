@@ -48,12 +48,12 @@ When `blockSizes` is omitted for `topology/block`, the Slinky engine uses the
 same [automatic block-size inference](./slurm.md#automatic-block-size-inference)
 as the SLURM engine.
 
-Like the [SLURM engine](./slurm.md), the Slinky engine rejects a switch, node,
-or block name with a character that `topology.conf` or `topology.yaml` cannot
-represent. With `useDynamicNodes: true`, it also rejects a switch ID or block
-name with a character that the node topology spec cannot represent, and a
-`blockName.format` that would put one into a block name. The request fails, and
-the topology ConfigMap and node annotations are left unchanged.
+Like the [SLURM engine](./slurm.md), the Slinky engine leaves out a switch,
+node, or block name that `topology.conf` or `topology.yaml` cannot represent.
+With `useDynamicNodes: true`, it also leaves out a switch or block whose ID or
+name the node topology spec cannot represent, and rejects a `blockName.format`
+that would put such a character into a block name. A node that is left out, or
+that sits in a block or below a switch that is left out, gets no topology spec.
 
 ### Per-partition topologies
 
