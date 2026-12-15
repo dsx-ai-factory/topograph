@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -42,42 +43,45 @@ func TestClientCredentials(t *testing.T) {
 		gotPath, gotAuth, gotPageSize string
 	)
 
-	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/.well-known/openid-configuration":
-			w.Write([]byte(`{"token_endpoint":"http://` + r.Host + `/token"}`))
-		case "/token":
-			mu.Lock()
-			tokenCalls++
-			mu.Unlock()
-			user, pass, _ := r.BasicAuth()
-			if user != "id" || pass != "secret" {
-				http.Error(w, `{"error":"invalid_client"}`, http.StatusUnauthorized)
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{"access_token":"tok","token_type":"bearer","expires_in":900}`))
+	// httpauth accepts only https token URLs, so the IdP is a TLS server and the
+	// provider's token client trusts it.
+	idp := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		tokenCalls++
+		mu.Unlock()
+		user, pass, _ := r.BasicAuth()
+		if user != "id" || pass != "secret" {
+			http.Error(w, `{"error":"invalid_client"}`, http.StatusUnauthorized)
+			return
 		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"access_token":"tok","token_type":"bearer","expires_in":900}`))
 	}))
 	defer idp.Close()
+	oldClient, oldAPI := oauthHTTPClient, apiHTTPClient
+	oauthHTTPClient = idp.Client()
+	defer func() { oauthHTTPClient, apiHTTPClient = oldClient, oldAPI }()
 
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		gotPath, gotAuth, gotPageSize = r.URL.EscapedPath(), r.Header.Get("Authorization"), r.URL.Query().Get("page_size")
 		mu.Unlock()
 		w.Write([]byte(`{"switches":[{"leaf1":{"nodes":[{"node_id":"n1"}]}}]}`))
 	}))
 	defer api.Close()
+	apiHTTPClient = api.Client()
 
 	p, herr := Loader(context.Background(), providersConfig(map[string]any{
 		"base_url": api.URL, "vpc_id": "vpc-1",
-	}, map[string]any{"client_id": "id", "client_secret": "secret", "issuer_url": idp.URL, "scopes": []any{"a", "b"}}))
+	}, map[string]any{"client_id": "id", "client_secret": "secret", "token_url": idp.URL + "/token", "scopes": []any{"a", "b"}}))
 	if herr != nil {
 		t.Fatal(herr)
 	}
 	prov := p.(*Provider)
+	// One client is one generation: its pages share a cached token, while each
+	// generation (factory call) starts with a fresh token source.
+	c, _ := prov.clientFactory()
 	for i := 0; i < 2; i++ {
-		c, _ := prov.clientFactory()
 		if _, err := c.GetTopology(context.Background(), prov.vpcID, 5000, ""); err != nil {
 			t.Fatal(err)
 		}
@@ -97,15 +101,16 @@ func TestClientCredentials(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// The token endpoint rejects the client: the failure is an upstream one, so 502.
+	// The token endpoint rejects the client (401): a token failure is always a 502,
+	// never the endpoint's own status.
 	p, herr = Loader(context.Background(), providersConfig(map[string]any{
 		"base_url": api.URL, "vpc_id": "vpc-1",
-	}, map[string]any{"client_id": "id", "client_secret": "wrong", "issuer_url": idp.URL}))
+	}, map[string]any{"client_id": "id", "client_secret": "wrong", "token_url": idp.URL + "/token"}))
 	if herr != nil {
 		t.Fatal(herr)
 	}
 	prov = p.(*Provider)
-	c, _ := prov.clientFactory()
+	c, _ = prov.clientFactory()
 	_, err := c.GetTopology(context.Background(), prov.vpcID, 0, "")
 	var he *httperr.Error
 	if !errors.As(err, &he) || he.Code() != http.StatusBadGateway {
@@ -115,32 +120,40 @@ func TestClientCredentials(t *testing.T) {
 
 func TestLoaderCredentialValidation(t *testing.T) {
 	base := map[string]any{"base_url": "https://x", "vpc_id": "vpc-1"}
-	// Each case uses an https issuer, so issuer validation cannot make it pass by accident.
 	for name, tc := range map[string]struct {
 		creds map[string]any
 		want  string
 	}{
 		"id without secret": {
-			creds: map[string]any{"client_id": "a", "issuer_url": "https://i"},
-			want:  "client ID and client secret are required",
+			creds: map[string]any{"client_id": "a", "token_url": "https://i/token"},
+			want:  "clientSecret",
 		},
 		"bad scopes type": {
-			creds: map[string]any{"client_id": "a", "client_secret": "b", "issuer_url": "https://i", "scopes": 5},
+			creds: map[string]any{"client_id": "a", "client_secret": "b", "token_url": "https://i/token", "scopes": 5},
 			want:  "scopes a list or a string",
 		},
+		"missing token_url": {
+			creds: map[string]any{"client_id": "a", "client_secret": "b"},
+			want:  "token URL",
+		},
+		"http token_url": {
+			creds: map[string]any{"client_id": "a", "client_secret": "b", "token_url": "http://i/token"},
+			want:  "HTTPS",
+		},
 	} {
-		if _, err := Loader(context.Background(), providersConfig(base, tc.creds)); err == nil || !strings.Contains(err.Error(), tc.want) {
-			t.Errorf("%s: expected %q, got %v", name, tc.want, err)
+		if _, err := Loader(context.Background(), providersConfig(base, tc.creds)); err == nil || err.Code() != http.StatusBadRequest || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: expected 400 containing %q, got %v", name, tc.want, err)
 		}
 	}
-	if _, err := Loader(context.Background(), providersConfig(map[string]any{"base_url": "https://x", "vpc_id": "vpc-1"},
-		map[string]any{"client_id": "a", "client_secret": "b"})); err == nil || !strings.Contains(err.Error(), "issuer URL") {
-		t.Errorf("expected issuer_url error, got %v", err)
+
+	// Space-separated scopes are accepted.
+	if _, err := Loader(context.Background(), providersConfig(base,
+		map[string]any{"client_id": "a", "client_secret": "b", "token_url": "https://i/token", "scopes": "x y"})); err != nil {
+		t.Errorf("string scopes rejected: %v", err)
 	}
 
-	// An https issuer, so URL validation cannot mask the mutual-exclusion check.
 	_, err := Loader(context.Background(), providersConfig(base,
-		map[string]any{"token": "t", "client_id": "a", "client_secret": "b", "issuer_url": "https://i"}))
+		map[string]any{"token": "t", "client_id": "a", "client_secret": "b", "token_url": "https://i/token"}))
 	if err == nil || err.Code() != http.StatusBadRequest ||
 		!strings.Contains(err.Error(), "provide either 'token' or the OAuth2 client credentials, not both") {
 		t.Errorf("expected token/client conflict error, got %v", err)
@@ -186,15 +199,15 @@ func TestBaseURLPathPrefixPreserved(t *testing.T) {
 
 func TestLoaderRejectsUnusedAuthSettings(t *testing.T) {
 	base := map[string]any{"base_url": "https://x", "vpc_id": "vpc-1"}
-	const missingClient = "client ID and client secret are required"
+	const missingClient = "clientId"
 	for name, tc := range map[string]struct {
 		creds map[string]any
 		want  string
 	}{
-		"issuer without client": {map[string]any{"issuer_url": "https://i"}, missingClient},
-		"scopes without client": {map[string]any{"scopes": []any{"a"}}, missingClient},
-		"token with issuer": {
-			map[string]any{"token": "t", "issuer_url": "https://i"},
+		"token_url without client": {map[string]any{"token_url": "https://i/token"}, missingClient},
+		"scopes without client":    {map[string]any{"scopes": []any{"a"}}, "token URL"},
+		"token with token_url": {
+			map[string]any{"token": "t", "token_url": "https://i/token"},
 			"provide either 'token' or the OAuth2 client credentials, not both",
 		},
 	} {
@@ -242,11 +255,13 @@ func TestMissingNodesWarningAndMultiParent(t *testing.T) {
 }
 
 func TestTokenFailureSurfacesAsBadGateway(t *testing.T) {
-	failing := func(context.Context) (string, error) { return "", errors.New("invalid_client") }
+	failing := func(context.Context) (string, *httperr.Error) {
+		return "", httperr.NewError(http.StatusBadGateway, "OAuth2 token acquisition failed")
+	}
 	c := NewHTTPClientWithTokenSource("http://127.0.0.1:1", failing)
 	_, err := c.GetTopology(context.Background(), "vpc-1", 0, "")
-	if err == nil || !strings.Contains(err.Error(), "access token") {
-		t.Fatalf("expected access token error, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "token acquisition failed") {
+		t.Fatalf("expected token acquisition error, got %v", err)
 	}
 	var herr *httperr.Error
 	if !errors.As(err, &herr) || herr.Code() != http.StatusBadGateway {
@@ -264,11 +279,11 @@ func TestTokenSourceCancellation(t *testing.T) {
 
 	var calls atomic.Int32
 	waiting := make(chan struct{})
-	tokenFn := func(ctx context.Context) (string, error) {
+	tokenFn := func(ctx context.Context) (string, *httperr.Error) {
 		calls.Add(1)
 		close(waiting)
 		<-ctx.Done() // hold until the caller's cancellation reaches the token source
-		return "", ctx.Err()
+		return "", httperr.NewError(http.StatusBadGateway, "OAuth2 token request canceled")
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -313,11 +328,138 @@ func TestLoaderBaseURLValidation(t *testing.T) {
 	// ...but never with a token or OAuth client credentials.
 	for name, creds := range map[string]map[string]any{
 		"token": {"token": "t"},
-		"oauth": {"client_id": "a", "client_secret": "b", "issuer_url": "https://i"},
+		"oauth": {"client_id": "a", "client_secret": "b", "token_url": "https://i/token"},
 	} {
 		_, err := Loader(context.Background(), providersConfig(map[string]any{"base_url": "http://topology.svc:8080", "vpc_id": "vpc-1"}, creds))
 		if err == nil || err.Code() != http.StatusBadRequest {
 			t.Errorf("http with %s credentials: error = %v, want status %d", name, err, http.StatusBadRequest)
 		}
+	}
+}
+
+// TestLoaderRequiresHTTPSWithCredentials checks that credentials are never sent
+// over plain http, loopback hosts included.
+func TestLoaderRequiresHTTPSWithCredentials(t *testing.T) {
+	for name, creds := range map[string]map[string]any{
+		"token": {"token": "t"},
+		"oauth": {"client_id": "a", "client_secret": "b", "token_url": "https://i/token"},
+	} {
+		for _, base := range []string{"http://127.0.0.1:9999", "http://localhost:9999", "http://[::1]:9999"} {
+			_, err := Loader(context.Background(), providersConfig(map[string]any{"base_url": base, "vpc_id": "vpc-1"}, creds))
+			if err == nil || err.Code() != http.StatusBadRequest || !strings.Contains(err.Error(), "must use https") {
+				t.Errorf("%s with %s: error = %v, want 400 'must use https'", name, base, err)
+			}
+		}
+	}
+}
+
+// TestTokenFailureStatusIsAlways502 checks that a token endpoint's own status
+// never reaches the caller as if the DSX API had returned it.
+func TestTokenFailureStatusIsAlways502(t *testing.T) {
+	for _, code := range []int{http.StatusBadRequest, http.StatusNotFound, http.StatusForbidden, http.StatusTooManyRequests} {
+		code := code
+		failing := func(context.Context) (string, *httperr.Error) {
+			return "", httperr.NewError(code, "OAuth2 token acquisition failed")
+		}
+		_, err := NewHTTPClientWithTokenSource("https://127.0.0.1:1", failing).GetTopology(context.Background(), "vpc-1", 0, "")
+		var herr *httperr.Error
+		if !errors.As(err, &herr) || herr.Code() != http.StatusBadGateway {
+			t.Errorf("token status %d: error = %v, want status %d", code, err, http.StatusBadGateway)
+		}
+	}
+}
+
+// TestTokenSourceIsolatedBetweenGenerations checks that every client from the
+// provider's factory (one per topology generation) requests its own token, while
+// the pages of one client share one. The IdP issues a token without expires_in,
+// which a source caches for its whole lifetime, so a source shared between
+// generations would never request another.
+func TestTokenSourceIsolatedBetweenGenerations(t *testing.T) {
+	var tokenCalls atomic.Int32
+	idp := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := tokenCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"tok-` + strconv.Itoa(int(n)) + `","token_type":"bearer"}`))
+	}))
+	defer idp.Close()
+
+	var mu sync.Mutex
+	var auths []string
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		auths = append(auths, r.Header.Get("Authorization"))
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"switches":[]}`))
+	}))
+	defer api.Close()
+
+	oldClient, oldAPI := oauthHTTPClient, apiHTTPClient
+	oauthHTTPClient, apiHTTPClient = idp.Client(), api.Client()
+	defer func() { oauthHTTPClient, apiHTTPClient = oldClient, oldAPI }()
+
+	p, herr := Loader(context.Background(), providersConfig(
+		map[string]any{"base_url": api.URL, "vpc_id": "vpc-1"},
+		map[string]any{"client_id": "id", "client_secret": "secret", "token_url": idp.URL + "/token"}))
+	if herr != nil {
+		t.Fatal(herr)
+	}
+	prov := p.(*Provider)
+
+	for generation := 1; generation <= 2; generation++ {
+		c, err := prov.clientFactory()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for page := 0; page < 2; page++ {
+			if _, err := c.GetTopology(context.Background(), prov.vpcID, 0, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := int(tokenCalls.Load()); got != generation {
+			t.Fatalf("after generation %d: token endpoint called %d times, want %d (one per generation)", generation, got, generation)
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"Bearer tok-1", "Bearer tok-1", "Bearer tok-2", "Bearer tok-2"}
+	if !reflect.DeepEqual(auths, want) {
+		t.Errorf("Authorization headers = %v, want %v", auths, want)
+	}
+}
+
+// TestStaticTokenIsTrimmed checks that whitespace around a static token, such
+// as the newline at the end of a mounted secret file, is not sent in the header.
+func TestStaticTokenIsTrimmed(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		gotAuth string
+	)
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gotAuth = r.Header.Get("Authorization")
+		mu.Unlock()
+		w.Write([]byte(`{"switches":[]}`))
+	}))
+	defer api.Close()
+	oldAPI := apiHTTPClient
+	apiHTTPClient = api.Client()
+	defer func() { apiHTTPClient = oldAPI }()
+
+	p, herr := Loader(context.Background(), providersConfig(
+		map[string]any{"base_url": api.URL, "vpc_id": "vpc-1"},
+		map[string]any{"token": "abc\n"}))
+	if herr != nil {
+		t.Fatal(herr)
+	}
+	prov := p.(*Provider)
+	c, _ := prov.clientFactory()
+	if _, err := c.GetTopology(context.Background(), prov.vpcID, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if gotAuth != "Bearer abc" {
+		t.Errorf("auth header = %q, want %q", gotAuth, "Bearer abc")
 	}
 }

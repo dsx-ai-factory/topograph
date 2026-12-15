@@ -18,12 +18,12 @@ package dsx
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -60,11 +60,19 @@ func newTestServer(t *testing.T, status int, body []byte) (*httptest.Server, *ca
 // than waiting for requestTimeout.
 func TestHTTPClientGetTopologyContextCancellation(t *testing.T) {
 	ready := make(chan struct{})
+	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		close(ready)
-		<-r.Context().Done() // hold until the client disconnects
+		// Hold until the client disconnects, or until teardown on a failed
+		// test, so srv.Close never waits for this handler.
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
 	}))
+	// Deferred calls run last-in first-out: release the handler, then close.
 	defer srv.Close()
+	defer close(release)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	client := NewHTTPClient(srv.URL, "")
@@ -149,6 +157,28 @@ func TestHTTPClientGetTopology(t *testing.T) {
 			wantPath: "/v1/topology/vpcs/" + testVPCID + "/nodes",
 			wantQuery: map[string]string{
 				"page_size": strconv.Itoa(minPageSize),
+			},
+			wantResp: &validResp,
+		},
+		{
+			name:     "page_size at maximum is sent unchanged",
+			pageSize: maxPageSize,
+			status:   http.StatusOK,
+			body:     validBody,
+			wantPath: "/v1/topology/vpcs/" + testVPCID + "/nodes",
+			wantQuery: map[string]string{
+				"page_size": strconv.Itoa(maxPageSize),
+			},
+			wantResp: &validResp,
+		},
+		{
+			name:     "page_size above maximum is clamped to maxPageSize",
+			pageSize: maxPageSize + 1,
+			status:   http.StatusOK,
+			body:     validBody,
+			wantPath: "/v1/topology/vpcs/" + testVPCID + "/nodes",
+			wantQuery: map[string]string{
+				"page_size": strconv.Itoa(maxPageSize),
 			},
 			wantResp: &validResp,
 		},
@@ -290,7 +320,7 @@ func TestGetTopologyRefreshesTokenOnRetry(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	calls := 0
-	tokenFn := func(context.Context) (string, error) {
+	tokenFn := func(context.Context) (string, *httperr.Error) {
 		calls++
 		return "token-" + strconv.Itoa(calls), nil
 	}
@@ -302,17 +332,37 @@ func TestGetTopologyRefreshesTokenOnRetry(t *testing.T) {
 	require.Equal(t, []string{"Bearer token-1", "Bearer token-2"}, auths)
 }
 
+// TestGetTopologyRejectsRedirects checks that no redirect is followed, so the
+// bearer token is never sent to another location.
+func TestGetTopologyRejectsRedirects(t *testing.T) {
+	var otherHits atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		otherHits.Add(1)
+		_, _ = w.Write([]byte(`{"switches":[]}`))
+	}))
+	t.Cleanup(other.Close)
+
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(origin.Close)
+
+	_, err := NewHTTPClient(origin.URL, "secret-token").GetTopology(context.Background(), testVPCID, 0, "")
+	require.Error(t, err)
+	require.Zero(t, otherHits.Load())
+}
+
 // TestGetTopologyTokenFailureIsNotRetried checks that a failing token source
 // ends the call with a 502 after one attempt and sends no request.
 func TestGetTopologyTokenFailureIsNotRetried(t *testing.T) {
-	var hits int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
 	t.Cleanup(srv.Close)
 
 	calls := 0
-	tokenFn := func(context.Context) (string, error) {
+	tokenFn := func(context.Context) (string, *httperr.Error) {
 		calls++
-		return "", errors.New("token endpoint down")
+		return "", httperr.NewError(http.StatusBadGateway, "OAuth2 token acquisition failed")
 	}
 
 	start := time.Now()
@@ -320,8 +370,8 @@ func TestGetTopologyTokenFailureIsNotRetried(t *testing.T) {
 	var herr *httperr.Error
 	require.ErrorAs(t, err, &herr)
 	require.Equal(t, http.StatusBadGateway, herr.Code())
-	require.Contains(t, err.Error(), "failed to obtain access token: token endpoint down")
+	require.Contains(t, err.Error(), "OAuth2 token acquisition failed")
 	require.Equal(t, 1, calls)
-	require.Zero(t, hits)
+	require.Zero(t, hits.Load())
 	require.Less(t, time.Since(start), 400*time.Millisecond)
 }

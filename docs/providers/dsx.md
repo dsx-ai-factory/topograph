@@ -29,14 +29,13 @@ Use this provider for **DSX clusters** where the DSX Topology API is the topolog
 
 | Field | Required | Description |
 |---|---|---|
-| `token` | No | Static Bearer token sent as `Authorization: Bearer <token>`. Omit when running in-cluster and relying on the Envoy sidecar for SVID-based authentication |
+| `token` | No | Static Bearer token sent as `Authorization: Bearer <token>`; surrounding whitespace is trimmed. Omit when running in-cluster and relying on the Envoy sidecar for SVID-based authentication |
 | `client_id` | No | OAuth2 client ID for the client-credentials grant (SSA). Requires `client_secret`; mutually exclusive with `token` |
 | `client_secret` | No | OAuth2 client secret. Requires `client_id` |
-| `issuer_url` | With `client_id`, unless `token_url` is set | OIDC issuer (must be `https`); the token endpoint is read from `<issuer_url>/.well-known/openid-configuration` |
-| `token_url` | No | Token endpoint (must be `https`). When set, OIDC discovery is skipped and `issuer_url` is not needed |
+| `token_url` | With `client_id` | OAuth2 token endpoint. Must be an absolute `https` URL without user information or fragment |
 | `scopes` | No | OAuth2 scopes to request, as a list or a space-separated string, for example `[nvll_operator_user_ro]` |
 
-With `client_id` and `client_secret`, Topograph requests an access token from the token endpoint, caches it until it expires, and sends it as the Bearer token. If `token_url` is not set, the token endpoint is discovered from `issuer_url`. `token` and the client credentials cannot be combined. Supply `client_secret` through the credentials file or the request payload, never in committed files. Redirects from `https` to `http` are refused, so credentials are never sent in cleartext.
+With `client_id` and `client_secret`, Topograph requests an access token from the token endpoint, sends it as the Bearer token, and reuses it for the pages of one topology generation (each generation requests its own token). `token` and the client credentials cannot be combined. Supply `client_secret` through the credentials file or the request payload, never in committed files. Neither token requests nor requests to the DSX API follow redirects, so credentials are never forwarded to another location. If the DSX API moves, update `base_url` to the new address.
 
 Store credentials in a YAML file when needed, for a static token:
 
@@ -52,14 +51,14 @@ credentialsPath: /etc/topograph/dsx-credentials.yaml
 
 Credentials can also be supplied directly in the topology request payload under `provider.creds`.
 
-When a request supplies no `provider.creds`, Topograph uses the credentials from `credentialsPath`. To keep those credentials from being sent to an endpoint the operator did not choose, such a request must use the same `base_url` as the server's `providerParams`, or the provider returns `403`. A request that supplies its own credentials may use any `base_url`, and other parameters such as `vpc_id` may differ either way.
+Topograph uses the credentials from `credentialsPath` only when the request leaves `provider`, `engine` and their parameters empty, so the server's `provider` and `engine` sections apply as a whole. A request that names a provider must supply its own credentials and parameters. See [API](../api.md).
 
 ## Parameters
 
 | Field | Required | Description |
 |---|---|---|
-| `base_url` | Yes | Base URL for the DSX Topology API, for example `https://topology.example.com`. Must be `http` or `https`; `https` is required when a token or client credentials are configured. If a gateway serves the API under a path prefix, include it, for example `https://gateway.example.com/topology`; the request path `/v1/topology/vpcs/{vpc_id}/nodes` is appended to it |
-| `vpc_id` | Yes | VPC whose nodes are queried, sent as `GET /v1/topology/vpcs/{vpc_id}/nodes`. Letters, digits, `.`, `_` and `-` only |
+| `base_url` | Yes | Base URL for the DSX Topology API, for example `https://topology.example.com`. Must be `http` or `https`; `https` is required when a token or client credentials are configured, and an `http` URL must not contain user information. If a gateway serves the API under a path prefix, include it, for example `https://gateway.example.com/topology`; the request path `/v1/topology/vpcs/{vpc_id}/nodes` is appended to it |
+| `vpc_id` | Yes | VPC whose nodes are queried, sent as `GET /v1/topology/vpcs/{vpc_id}/nodes`. Letters, digits, `.`, `_` and `-` only, and the first character must be a letter, digit or `_` |
 | `trimTiers` | No | Number of highest topology tiers to trim from output. Defaults to `0` |
 
 The top-level Topograph `pageSize` setting controls the `page_size` query parameter. Values outside the API range of 100–1000 are clamped; when unset, the API default (100) applies.
@@ -73,19 +72,20 @@ http:
   port: 49021
   ssl: false
 
-provider: dsx
-engine: slurm
-
 requestAggregationDelay: 15s
 credentialsPath: /etc/topograph/dsx-credentials.yaml
 
-providerParams:
-  base_url: https://topology.example.com
-  vpc_id: <VPC_ID>
+provider:
+  name: dsx
+  params:
+    base_url: https://topology.example.com
+    vpc_id: <VPC_ID>
 
-engineParams:
-  plugin: topology/tree
-  topologyConfigPath: /etc/slurm/topology.conf
+engine:
+  name: slurm
+  params:
+    plugin: topology/tree
+    topologyConfigPath: /etc/slurm/topology.conf
 ```
 
 Example credentials file for OAuth2 client credentials (for example SSA):
@@ -93,11 +93,11 @@ Example credentials file for OAuth2 client credentials (for example SSA):
 ```yaml
 client_id: <CLIENT_ID>
 client_secret: <CLIENT_SECRET>
-issuer_url: https://<ssa-issuer-host>
+token_url: https://<ssa-host>/token
 scopes: [nvll_operator_user_ro]
 ```
 
-The provider parameters are the same as above. With the Slurm engine, the node names are used as the DSX node IDs unless the request supplies a `nodes` map.
+The provider parameters are the same as above. A request that supplies only `nodes` then uses this configuration and credentials. With the Slurm engine, the node names are used as the DSX node IDs unless the request supplies a `nodes` map.
 
 Example request payload:
 
@@ -135,7 +135,7 @@ When running in-cluster without a token, omit the `creds` field entirely — the
 
 ## How It Works
 
-The provider collects the node IDs from all node groups in the request. It does not send a node filter, because a long `node_ids` list would not fit in a URL for large clusters. Instead it pages through the VPC's topology until the response carries an empty `next_page_token`, then keeps only the requested nodes. Requested nodes that the API does not return are logged as a warning.
+The provider collects the node IDs from all node groups in the request. It does not send a node filter, because a long `node_ids` list would not fit in a URL for large clusters. Instead it pages through the VPC's topology until the response carries an empty `next_page_token`, then keeps only the requested nodes. Requested nodes that the API does not return are logged as a warning. If none are returned, the `topology/tree` output places every node in a single `no-topology` switch, and `topology/block` fails with `400 missing block topology`; check that the node IDs in the request equal the VPC's DSX `node_id` values.
 
 Each page is requested as:
 
@@ -156,7 +156,9 @@ The response envelope:
 }
 ```
 
-`switches` is an **ordered list of single-key objects**. Non-leaf entries carry `switches` (their downstream switches); leaf entries carry `nodes` (the compute nodes attached to them). This ordering reflects the fabric hierarchy from core to leaf.
+`switches` is an **ordered list of single-key objects**. Non-leaf entries carry `switches` (their downstream switches); leaf entries carry `nodes` (the compute nodes attached to them). Parent-child relationships come from each entry's `switches` list, not from the order of entries.
+
+Requests that fail with `408`, `429`, `500`, `502`, `503` or `504` are retried with backoff.
 
 Switch entries from every page are accumulated before any graph is built. Only after the final page (empty `next_page_token`) are parent-child relationships resolved and instance topologies emitted. This ensures cross-page ancestry is correct — for example, a spine switch returned on page 1 is correctly recognised as the parent of a leaf switch returned on page 2.
 
@@ -166,15 +168,15 @@ Each node is translated as follows:
 |---|---|
 | `node_id` | Instance ID (matched against the request's instance-to-hostname map) |
 | Switch that lists the node under its `nodes` | Leaf (tier 0, closest to node) |
-| Parent of the leaf (from `switches` adjacency) | Spine (tier 1) |
-| Parent of the spine | Core (tier 2) |
+| Parent of the leaf (the switch that lists it under `switches`) | Tier 1 |
+| Each further parent, up to the root | Tier 2, 3, and so on |
 | `accelerated_network_id` | Accelerator / NVLink domain (`XclrDomainID`) |
 
-Tier assignment is closest-first: tier 0 is the leaf switch directly attached to the node, tier 1 is the spine, and tier 2 is the core. When `accelerated_network_id` is non-empty the node is placed into that NVLink domain, enabling `topology/block` output.
+Tier assignment is closest-first: tier 0 is the leaf switch directly attached to the node, and each following tier is the parent of the previous one, up to the root. The depth is not fixed; it follows the hierarchy the API returns. A switch listed under several parents uses the last one, and a cycle truncates the path, each with a warning in the log. When `accelerated_network_id` is non-empty the node is placed into that NVLink domain, enabling `topology/block` output.
 
 ## Error Handling
 
-A `4xx` response from the DSX API (for example `403` when the caller does not own the VPC, or `404` for an unknown VPC) is returned with the same status code, except `401`. A `401` means DSX rejected Topograph's own credentials, so it is returned as `502`, like other upstream failures and token-request failures. If generation exceeds its 10-minute total deadline, the provider returns `504`. It returns `422` if the request context is cancelled, the API repeats a page token, or pagination exceeds 10,000 pages.
+A redirect from the DSX API is not followed and fails the request. A `4xx` response from the DSX API (for example `403` when the caller does not own the VPC, or `404` for an unknown VPC) is returned with the same status code, except `401`. A `401` means DSX rejected Topograph's own credentials, so it is returned as `502`, like other upstream failures. A `408` or `429` that persists after the client's own retries is returned as `422`, because the server would otherwise retry the whole generation and add load to an API that is already limiting requests. Token-request failures are returned as `502`, whatever status the token endpoint answered, so they are not mistaken for DSX API errors. The message never includes upstream details. It is `OAuth2 token acquisition failed` when the endpoint rejects the request or cannot be reached, `OAuth2 token request timed out` or `OAuth2 token request canceled` when the request ends early, and `invalid OAuth2 token response` when the endpoint answers with an unusable token, such as one that is malformed or already expired. If the generation deadline expires or the request is cancelled while a token is being requested, the status is `422` instead, as for any other failure of that kind. The page fetch does not retry a token failure, though the server retries the whole `502` request with backoff. Each topology generation requests its own token and reuses it for that generation's pages. Invalid parameters or credentials, such as a missing `vpc_id`, a `token` combined with client credentials, or an `http` `token_url`, return `400`. It returns `422` if generation exceeds its 10-minute total deadline, the request context is cancelled, the API repeats a page token, or pagination exceeds 10,000 pages. These failures use a status the server does not retry, so a stalled or runaway generation occupies the provider for at most 10 minutes instead of being restarted.
 
 ## Verifying the Output
 
@@ -194,12 +196,35 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 Then trigger topology generation and read the result:
 
 ```bash
-id=$(curl -s -X POST -H "Content-Type: application/json" -d @payload.json http://localhost:49021/v1/generate)
-curl -s "http://localhost:49021/v1/topology?uid=$id"
+code=$(curl -s -o submit.txt -w '%{http_code}' -X POST -H "Content-Type: application/json" \
+  -d @payload.json http://localhost:49021/v1/generate)
+[ "$code" = 202 ] || { echo "submit failed: HTTP $code" >&2; cat submit.txt >&2; exit 1; }
+id=$(cat submit.txt)
+# 202 means generation is still running. The server aggregates requests for a short
+# delay first, and a generation may take up to 10 minutes, so poll for up to 11.
+code=202
+for _ in $(seq 1 330); do
+  code=$(curl -s -o result.txt -w '%{http_code}' "http://localhost:49021/v1/topology?uid=$id")
+  [ "$code" != 202 ] && break
+  sleep 2
+done
+case "$code" in
+  200) cat result.txt ;;
+  202) echo "still pending after 11 minutes" >&2 ;;
+  *)   echo "generation failed: HTTP $code" >&2; cat result.txt >&2 ;;
+esac
 ```
 
-For the Slurm engine, verify the generated `topology.conf` reflects the expected switch hierarchy for your nodes.
+This request supplies its own engine and omits `topologyConfigPath`, so the topology config is returned in the response (saved to `result.txt` above), and no file such as `/etc/slurm/topology.conf` is written. Inspect `result.txt` to verify the switch hierarchy for your nodes. To write the file instead, include `topologyConfigPath` in the request.
 
 ## Simulation
 
-A `dsx-sim` provider variant is registered for testing without a live API. Instead of calling the topology API, it reads a YAML simulation model and serves it through the same translation path. Select it with `provider: dsx-sim` and point it at a model file via the `modelFileName` parameter; see [Test Mode and Test Provider](./test.md) for the model-file format and simulation parameters.
+A `dsx-sim` provider variant is registered for testing without a live API. Instead of calling the topology API, it reads a YAML simulation model and serves it through the same translation path. Select it with `provider.name: dsx-sim` and set these under `provider.params`:
+
+| Parameter | Required | Description |
+|---|---|---|
+| `modelFileName` | Yes | YAML simulation model to serve. See [Modeling and API Simulation](../modeling.md) for the model-file format, and [Test Mode and Test Provider](./test.md) for how model files are located. |
+| `trimTiers` | No | Number of fabric tiers to trim, as for the live provider. |
+| `api_error` | No | Simulates a failure: `2` fails creating the client, `3` fails the page fetch with an API error. Any other value behaves normally. |
+
+The `test` provider's parameters, such as `topologyResponseCode`, do not apply to `dsx-sim`.

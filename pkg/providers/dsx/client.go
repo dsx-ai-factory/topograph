@@ -18,7 +18,6 @@ package dsx
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -26,7 +25,6 @@ import (
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/internal/httpreq"
-	"github.com/dsx-ai-factory/topograph/internal/oauth"
 )
 
 const (
@@ -49,12 +47,16 @@ const (
 	maxPageSize = 1000
 )
 
+// tokenFunc returns a Bearer access token. Implementations cache the token and
+// refresh it as it expires, so it is cheap to call once per request.
+type tokenFunc func(ctx context.Context) (string, *httperr.Error)
+
 // httpClient is the Client that calls the DSX Topology API over HTTP.
 type httpClient struct {
 	baseURL string
 	// tokenFn supplies the Bearer token for each request; nil means no
 	// Authorization header, and the Envoy sidecar authenticates the caller.
-	tokenFn oauth.TokenFunc
+	tokenFn tokenFunc
 }
 
 // NewHTTPClient returns a Client that sends a static Bearer token. An empty
@@ -62,7 +64,7 @@ type httpClient struct {
 func NewHTTPClient(baseURL, token string) *httpClient {
 	c := &httpClient{baseURL: baseURL}
 	if token != "" {
-		c.tokenFn = func(context.Context) (string, error) { return token, nil }
+		c.tokenFn = func(context.Context) (string, *httperr.Error) { return token, nil }
 	}
 	return c
 }
@@ -70,7 +72,7 @@ func NewHTTPClient(baseURL, token string) *httpClient {
 // NewHTTPClientWithTokenSource returns a Client that gets its Bearer token from
 // tokenFn on every request, for example an OAuth2 source that caches and
 // refreshes the token.
-func NewHTTPClientWithTokenSource(baseURL string, tokenFn oauth.TokenFunc) *httpClient {
+func NewHTTPClientWithTokenSource(baseURL string, tokenFn tokenFunc) *httpClient {
 	return &httpClient{baseURL: baseURL, tokenFn: tokenFn}
 }
 
@@ -111,25 +113,33 @@ func (c *httpClient) GetTopology(ctx context.Context, vpcID string, pageSize int
 	// A token failure is reported through tokenErr and a status the retry loop
 	// does not retry: the loop cannot see the context of a request that was never
 	// built, so it would otherwise keep retrying after cancellation.
-	var tokenErr error
+	var tokenErr *httperr.Error
 	f := func() (*http.Request, *httperr.Error) {
 		req, httpErr := build()
 		if httpErr != nil {
 			return nil, httpErr
 		}
 		if c.tokenFn != nil {
-			token, err := c.tokenFn(callCtx)
-			if err != nil {
-				tokenErr = err
-				return nil, httperr.NewError(http.StatusUnauthorized, err.Error())
+			// A failed token is never fetched again, even if the retry policy
+			// changes to retry the status returned below.
+			if tokenErr != nil {
+				return nil, httperr.NewError(http.StatusUnauthorized, tokenErr.Error())
+			}
+			token, herr := c.tokenFn(callCtx)
+			if herr != nil {
+				tokenErr = herr
+				return nil, httperr.NewError(http.StatusUnauthorized, herr.Error())
 			}
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 		return req, nil
 	}
-	body, httpErr := httpreq.DoRequestWithRetriesAndOptions(f, false, httpreq.RequestOptions{Client: noDowngradeClient, Redact: true})
+	body, httpErr := httpreq.DoRequestWithRetriesAndOptions(f, false, httpreq.RequestOptions{Client: apiHTTPClient, Redact: true})
 	if tokenErr != nil {
-		return nil, httperr.NewError(http.StatusBadGateway, "failed to obtain access token: "+tokenErr.Error())
+		// Always a 502: the failure is in the token endpoint or its configuration,
+		// so its status must not be mistaken for one from the DSX API (a 404 for
+		// a mistyped token_url would read as an unknown VPC).
+		return nil, httperr.NewError(http.StatusBadGateway, tokenErr.Error())
 	}
 	if httpErr != nil {
 		return nil, httpErr
@@ -143,16 +153,11 @@ func (c *httpClient) GetTopology(ctx context.Context, vpcID string, pageSize int
 	return &resp, nil
 }
 
-// noDowngradeClient verifies TLS and refuses a redirect from https to http,
-// which would make Go forward the Authorization header in cleartext.
-var noDowngradeClient = &http.Client{
-	CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 10 {
-			return errors.New("stopped after 10 redirects")
-		}
-		if len(via) > 0 && via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
-			return fmt.Errorf("refusing redirect from https to %s", req.URL.Scheme)
-		}
-		return nil
+// apiHTTPClient verifies TLS and rejects every redirect. The DSX API answers
+// directly, and following a redirect could forward the bearer token to another
+// host. If DSX moves, update base_url instead.
+var apiHTTPClient = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
 	},
 }

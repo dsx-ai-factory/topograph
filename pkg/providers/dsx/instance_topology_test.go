@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
+	"github.com/dsx-ai-factory/topograph/internal/httpreq"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
@@ -35,11 +36,13 @@ type mockClient struct {
 	idx        int
 	pageSizes  []int
 	pageTokens []string
+	vpcIDs     []string
 	calls      int
 }
 
-func (m *mockClient) GetTopology(ctx context.Context, _ string, pageSize int, pageToken string) (*TopologyResponse, error) {
+func (m *mockClient) GetTopology(ctx context.Context, vpcID string, pageSize int, pageToken string) (*TopologyResponse, error) {
 	m.calls++
+	m.vpcIDs = append(m.vpcIDs, vpcID)
 	m.pageSizes = append(m.pageSizes, pageSize)
 	m.pageTokens = append(m.pageTokens, pageToken)
 	if err := ctx.Err(); err != nil {
@@ -59,6 +62,7 @@ func (m *mockClient) GetTopology(ctx context.Context, _ string, pageSize int, pa
 func newProvider(client Client) *baseProvider {
 	return &baseProvider{
 		clientFactory: func() (Client, error) { return client, nil },
+		vpcID:         testVPCID,
 	}
 }
 
@@ -356,6 +360,37 @@ func TestGenerateInstanceTopologyCrossPageAncestry(t *testing.T) {
 	// Verify token propagation and page size forwarding on every call.
 	require.Equal(t, []string{"", "page2"}, mc.pageTokens)
 	require.Equal(t, []int{50, 50}, mc.pageSizes)
+	require.Equal(t, []string{testVPCID, testVPCID}, mc.vpcIDs, "every page must request the configured VPC")
+}
+
+// TestGenerateInstanceTopologyCrossPageAncestryLeafFirst is the reverse page
+// order: the leaf and node arrive on page 1 and their ancestors on page 2, so
+// emitting nodes before the last page would lose the ancestors.
+func TestGenerateInstanceTopologyCrossPageAncestryLeafFirst(t *testing.T) {
+	mc := &mockClient{
+		responses: []*TopologyResponse{
+			{
+				Switches: []map[string]SwitchAdjacency{
+					{"leaf": {Nodes: []NodeInfo{{NodeID: "n1"}}}},
+				},
+				NextPageToken: "page2",
+			},
+			{
+				Switches: []map[string]SwitchAdjacency{
+					{"core": {Switches: []string{"spine"}}},
+					{"spine": {Switches: []string{"leaf"}}},
+				},
+			},
+		},
+	}
+	cis := []topology.ComputeInstances{{Instances: map[string]string{"n1": "node1"}}}
+	topo, err := newProvider(mc).generateInstanceTopology(context.Background(), nil, cis)
+
+	require.Nil(t, err)
+	require.Len(t, topo.Instances, 1)
+	tiers := topo.Instances[0].FabricTiers
+	require.Len(t, tiers, 3)
+	require.Equal(t, []string{"leaf", "spine", "core"}, []string{tiers[0].ID, tiers[1].ID, tiers[2].ID})
 }
 
 func TestGenerateInstanceTopologyMultiPageNVLink(t *testing.T) {
@@ -469,7 +504,8 @@ func TestGenerateInstanceTopologyContextCancelled(t *testing.T) {
 func TestGenerateInstanceTopologyTotalTimeout(t *testing.T) {
 	// Lower the total deadline so the test completes quickly. Page 1 returns
 	// immediately; page 2 blocks on ctx.Done(), simulating a stalled server.
-	// The total deadline fires and the call must return 504 Gateway Timeout.
+	// The total deadline fires and the call must return a status the server does
+	// not retry, so a stalled generation is not restarted up to five times.
 	oldTimeout := totalGenerationTimeout
 	totalGenerationTimeout = 50 * time.Millisecond
 	defer func() { totalGenerationTimeout = oldTimeout }()
@@ -482,8 +518,49 @@ func TestGenerateInstanceTopologyTotalTimeout(t *testing.T) {
 	_, err := newProvider(stallingPage2Client(stallOnPage2)).generateInstanceTopology(context.Background(), nil, cis)
 
 	require.NotNil(t, err)
-	require.Equal(t, http.StatusGatewayTimeout, err.Code())
+	require.Equal(t, http.StatusUnprocessableEntity, err.Code())
+	require.False(t, httpreq.ShouldRetry(err.Code()), "a timed-out generation must not be retried by the server")
 	require.Contains(t, err.Error(), "deadline exceeded")
+
+	// Pagination must not renew the budget: every page shares one deadline.
+	require.Len(t, stallOnPage2.deadlines, 2)
+	require.False(t, stallOnPage2.deadlines[0].IsZero())
+	require.Equal(t, stallOnPage2.deadlines[0], stallOnPage2.deadlines[1])
+}
+
+// TestGenerateInstanceTopologyCancelDuringPagination cancels the caller's
+// context while page 2 is in flight and requires a prompt 422.
+func TestGenerateInstanceTopologyCancelDuringPagination(t *testing.T) {
+	client := &stallingMockClient{
+		firstResponse: &TopologyResponse{NextPageToken: "p2"},
+		blocked:       make(chan struct{}),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	type result struct{ err *httperr.Error }
+	done := make(chan result, 1)
+	cis := []topology.ComputeInstances{{Instances: map[string]string{"n1": "node1"}}}
+	go func() {
+		_, err := newProvider(client).generateInstanceTopology(ctx, nil, cis)
+		done <- result{err}
+	}()
+
+	select {
+	case <-client.blocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("page 2 was never requested")
+	}
+	cancel()
+
+	select {
+	case res := <-done:
+		require.NotNil(t, res.err)
+		require.Equal(t, http.StatusUnprocessableEntity, res.err.Code())
+		require.Contains(t, res.err.Error(), "context cancelled")
+	case <-time.After(5 * time.Second):
+		t.Fatal("generation did not return after the caller cancelled")
+	}
 }
 
 // stallingMockClient returns firstResponse on the first call, then blocks
@@ -491,12 +568,21 @@ func TestGenerateInstanceTopologyTotalTimeout(t *testing.T) {
 type stallingMockClient struct {
 	firstResponse *TopologyResponse
 	called        bool
+	// deadlines records ctx.Deadline() of every call.
+	deadlines []time.Time
+	// blocked, when non-nil, is closed once the second call is blocking.
+	blocked chan struct{}
 }
 
 func (s *stallingMockClient) GetTopology(ctx context.Context, _ string, _ int, _ string) (*TopologyResponse, error) {
+	dl, _ := ctx.Deadline()
+	s.deadlines = append(s.deadlines, dl)
 	if !s.called {
 		s.called = true
 		return s.firstResponse, nil
+	}
+	if s.blocked != nil {
+		close(s.blocked)
 	}
 	<-ctx.Done()
 	return nil, ctx.Err()
@@ -611,6 +697,25 @@ func TestGenerateInstanceTopologyFiltersResponseToRequestedNodes(t *testing.T) {
 	require.Nil(t, err)
 	require.Equal(t, 1, mc.calls, "exactly one API call expected")
 	require.Equal(t, 2, topo.Len(), "only requested nodes present in the response are kept")
+	ids := make([]string, 0, topo.Len())
+	for _, inst := range topo.Instances {
+		ids = append(ids, inst.InstanceID)
+	}
+	require.ElementsMatch(t, []string{"n1", "n2"}, ids)
+}
+
+// TestGenerateInstanceTopologyRetryable4xxIsNotRetriedByServer checks that a
+// 408 or 429 that outlived the client's retries is not returned as a status the
+// server would retry.
+func TestGenerateInstanceTopologyRetryable4xxIsNotRetriedByServer(t *testing.T) {
+	cis := []topology.ComputeInstances{{Instances: map[string]string{"n1": "node1"}}}
+	for _, code := range []int{http.StatusRequestTimeout, http.StatusTooManyRequests} {
+		mc := &mockClient{errors: []error{httperr.NewError(code, "slow down")}}
+		_, err := newProvider(mc).generateInstanceTopology(context.Background(), nil, cis)
+		require.NotNil(t, err)
+		require.Equal(t, http.StatusUnprocessableEntity, err.Code(), "upstream %d", code)
+		require.False(t, httpreq.ShouldRetry(err.Code()))
+	}
 }
 
 func TestGenerateInstanceTopologyPreservesUpstream4xx(t *testing.T) {

@@ -68,7 +68,7 @@ func TestLoader(t *testing.T) {
 			name:   "token with client credentials returns 400",
 			params: map[string]any{"base_url": "https://topology.example.com", "vpc_id": "vpc-1"},
 			creds: map[string]any{
-				"token": "t", "client_id": "id", "client_secret": "s", "issuer_url": "https://issuer.example.com",
+				"token": "t", "client_id": "id", "client_secret": "s", "token_url": "https://idp.example.com/token",
 			},
 			wantErrCode: http.StatusBadRequest,
 			wantErrMsg:  "provide either 'token' or the OAuth2 client credentials, not both",

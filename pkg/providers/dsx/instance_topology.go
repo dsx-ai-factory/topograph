@@ -26,6 +26,7 @@ import (
 	"k8s.io/klog/v2"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
+	"github.com/dsx-ai-factory/topograph/internal/httpreq"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
@@ -37,6 +38,9 @@ import (
 // At the default page size of 100 on a healthy server (< 1 s/page), 10 min
 // comfortably covers clusters up to 60 000 nodes with margin for retries.
 // It is a var so tests can lower it without sleeping for minutes.
+//
+// Exceeding it is reported with a status the server does not retry, so one
+// request occupies the provider for at most this long.
 var totalGenerationTimeout = 10 * time.Minute
 
 // maxPaginationPages is a secondary defence: it terminates runaway pagination
@@ -111,7 +115,10 @@ func (p *baseProvider) generateInstanceTopology(ctx context.Context, pageSize *i
 			}
 			if genCtx.Err() != nil {
 				// Our own total-generation deadline fired: the upstream was too slow.
-				return nil, httperr.NewError(http.StatusGatewayTimeout,
+				// Not a 504: the server retries a 504 up to five times, which would
+				// keep a stalled generation active for about fifty minutes. The
+				// status must stay one that httpreq.ShouldRetry does not retry.
+				return nil, httperr.NewError(http.StatusUnprocessableEntity,
 					fmt.Sprintf("DSX topology generation deadline exceeded: %v", apiErr))
 			}
 			// Keep a 4xx status from the upstream (unknown VPC, forbidden, ...) so
@@ -120,6 +127,14 @@ func (p *baseProvider) generateInstanceTopology(ctx context.Context, pageSize *i
 			// provider-side failure and not the caller's authentication problem.
 			var he *httperr.Error
 			if errors.As(apiErr, &he) && he.Code() >= 400 && he.Code() < 500 && he.Code() != http.StatusUnauthorized {
+				if httpreq.ShouldRetry(he.Code()) {
+					// 408 and 429: the client already retried them, and the server
+					// would retry the whole generation again, multiplying the load on
+					// an API that is already shedding it. Report a status the server
+					// does not retry.
+					return nil, httperr.NewError(http.StatusUnprocessableEntity,
+						fmt.Sprintf("API error: %v (HTTP %d after retries)", apiErr, he.Code()))
+				}
 				return nil, httperr.NewError(he.Code(), fmt.Sprintf("API error: %v", apiErr))
 			}
 			return nil, httperr.NewError(http.StatusBadGateway, fmt.Sprintf("API error: %v", apiErr))

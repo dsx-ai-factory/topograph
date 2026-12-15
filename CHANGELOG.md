@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - OpenShift `restricted-v2` Helm values example for the Kubernetes node-label provider with the Node Data Broker disabled ([#737](https://github.com/dsx-ai-factory/topograph/issues/737)).
-- DSX provider (`dsx`) reads the DSX Topology API. The required `vpc_id` parameter selects `GET /v1/topology/vpcs/{vpc_id}/nodes`. Authenticates with a static `token`, ambient Envoy SVID, or OAuth2 client credentials (credentials `client_id`, `client_secret`, `issuer_url` or `token_url`, and optional `scopes`). Page size is clamped to 100–1000.
+- DSX provider (`dsx`) reads the DSX Topology API. The required `vpc_id` parameter selects `GET /v1/topology/vpcs/{vpc_id}/nodes`. Authenticates with a static `token`, ambient Envoy SVID, or OAuth2 client credentials (credentials `client_id`, `client_secret`, `token_url`, and optional `scopes`), through the shared `httpauth` package. Page size is clamped to 100–1000.
 
 ### Changed
 

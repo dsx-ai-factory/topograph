@@ -17,16 +17,19 @@ package dsx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
+	"time"
 
 	"github.com/mitchellh/mapstructure"
 	"k8s.io/klog/v2"
 
+	"github.com/dsx-ai-factory/topograph/internal/httpauth"
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
-	"github.com/dsx-ai-factory/topograph/internal/oauth"
 	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
@@ -38,6 +41,41 @@ const (
 	paramVPCID   = "vpc_id"
 	credToken    = "token"
 )
+
+// oauthHTTPClient performs the OAuth2 token requests. httpauth copies it and
+// disables redirects; the timeout bounds an unresponsive token endpoint.
+var oauthHTTPClient = &http.Client{Timeout: 30 * time.Second}
+
+// oauth2Creds are the OAuth2 client-credentials settings of the credentials map.
+type oauth2Creds struct {
+	ClientID     string   `mapstructure:"client_id"`
+	ClientSecret string   `mapstructure:"client_secret"`
+	TokenURL     string   `mapstructure:"token_url"`
+	Scopes       []string `mapstructure:"scopes"`
+}
+
+func (c oauth2Creds) configured() bool {
+	return c.ClientID != "" || c.ClientSecret != "" || c.TokenURL != "" || len(c.Scopes) > 0
+}
+
+// decodeOAuth2Creds reads the client-credentials settings; keys it does not
+// know, such as "token", are ignored. Scopes may be a list or a single
+// space-separated string. The decode error is not passed on because mapstructure
+// quotes the offending value, which may be the client secret.
+func decodeOAuth2Creds(creds map[string]any) (oauth2Creds, error) {
+	var c oauth2Creds
+	dec, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+		Result:     &c,
+		DecodeHook: mapstructure.StringToSliceHookFunc(" "),
+	})
+	if err == nil {
+		err = dec.Decode(creds)
+	}
+	if err != nil {
+		return oauth2Creds{}, errors.New("client_id, client_secret and token_url must be strings, and scopes a list or a string")
+	}
+	return c, nil
+}
 
 // validVPCID restricts vpc_id to one safe URL path segment: "/", "?", "#", "%"
 // and "." / ".." are rejected.
@@ -129,39 +167,54 @@ func Loader(ctx context.Context, config providers.Config) (providers.Provider, *
 			return nil, httperr.NewError(http.StatusBadRequest,
 				fmt.Sprintf("credentials error: '%s' must be a string", credToken))
 		}
-		token = t
+		// A secret mounted from a file often ends in a newline, which Go rejects
+		// in a header value.
+		token = strings.TrimSpace(t)
 	}
 
-	// The OAuth2 client-credentials settings decode straight from the credentials.
-	oauthCfg, err := oauth.DecodeConfig(config.Creds)
+	oauthCreds, err := decodeOAuth2Creds(config.Creds)
 	if err != nil {
 		return nil, httperr.NewError(http.StatusBadRequest, "credentials error: "+err.Error())
 	}
-	if oauthCfg.Configured() && token != "" {
+	useOAuth2 := oauthCreds.configured()
+	if useOAuth2 && token != "" {
 		return nil, httperr.NewError(http.StatusBadRequest,
 			fmt.Sprintf("credentials error: provide either '%s' or the OAuth2 client credentials, not both", credToken))
 	}
 
 	// Bearer tokens must not travel in cleartext; without credentials the Envoy
 	// sidecar authenticates in-cluster callers and plain http is acceptable.
-	if token != "" || oauthCfg.Configured() {
-		if err := oauth.ValidateURL(params.BaseURL); err != nil {
-			return nil, httperr.NewError(http.StatusBadRequest,
-				fmt.Sprintf("parameters error: '%s' must use https when credentials are configured: %v", paramBaseURL, err))
-		}
+	if (token != "" || useOAuth2) && u.Scheme != "https" {
+		return nil, httperr.NewError(http.StatusBadRequest,
+			fmt.Sprintf("parameters error: '%s' must use https when credentials are configured", paramBaseURL))
 	}
 
 	var auth string
 	var factory ClientFactory
 	switch {
-	case oauthCfg.Configured():
-		ts, err := oauth.NewClientCredentialsSource(oauthCfg)
-		if err != nil {
-			return nil, httperr.NewError(http.StatusBadRequest, "credentials error: "+err.Error())
+	case useOAuth2:
+		authCfg := httpauth.AuthConfig{Type: "oauth2", OAuth2: &httpauth.OAuth2Config{TokenURL: oauthCreds.TokenURL, Scopes: oauthCreds.Scopes}}
+		authCreds := httpauth.Credentials{"clientId": oauthCreds.ClientID, "clientSecret": oauthCreds.ClientSecret}
+		// Reject a bad configuration at load time.
+		if _, herr := httpauth.NewClientCredentialsSource(authCfg, authCreds, oauthHTTPClient); herr != nil {
+			return nil, httperr.NewError(herr.Code(), "credentials error: "+herr.Error())
 		}
 		auth = "client-credentials"
+		// Every generation gets a fresh source, as httpauth requires: a cached
+		// token, in particular one without an expiry, never outlives one generation.
 		factory = func() (Client, error) {
-			return NewHTTPClientWithTokenSource(params.BaseURL, ts), nil
+			ts, herr := httpauth.NewClientCredentialsSource(authCfg, authCreds, oauthHTTPClient)
+			if herr != nil {
+				return nil, herr
+			}
+			tokenFn := func(ctx context.Context) (string, *httperr.Error) {
+				tok, herr := ts.Token(ctx)
+				if herr != nil {
+					return "", herr
+				}
+				return tok.AccessToken, nil
+			}
+			return NewHTTPClientWithTokenSource(params.BaseURL, tokenFn), nil
 		}
 	default:
 		if token != "" {
