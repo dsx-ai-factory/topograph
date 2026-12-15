@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Go toolchain upgraded from **1.27.4** to **1.27.5** across the module, container build, and CI.
+- The InfiniBand providers (`infiniband-bm`, `infiniband-k8s`) log one warning that names the requested nodes that no HCA node description matches, which were left out of the topology without a trace. An HCA that still has the node description set by the adapter firmware, such as `MT4129 ConnectX7   Mellanox Technologies`, carries no host name. The [provider guide](docs/providers/infiniband.md) now states this prerequisite and how `rdma-ndd` meets it. See [#748](https://github.com/dsx-ai-factory/topograph/issues/748).
 
 ## [v1.3.0] - 2026-12-10
 
