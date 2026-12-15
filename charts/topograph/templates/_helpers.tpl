@@ -86,7 +86,9 @@ Create the name of the service account to use
 
 {{/*
 Whether the API server calls the Kubernetes API: "true" when the selected
-engine or provider builds an in-cluster client, otherwise empty. rbac.yaml
+engine or provider builds an in-cluster client, otherwise "false". Compare
+the result with eq ... "true": both strings are non-empty, so a bare `if` on
+it is always true. rbac.yaml
 grants the main ClusterRole on this, and deployment.yaml mounts the service
 account token on it, so the two cannot drift apart. Keep it in step with the
 engines and providers that call rest.InClusterConfig().
@@ -96,6 +98,8 @@ engines and providers that call rest.InClusterConfig().
 {{- $provider := .Values.provider.name -}}
 {{- if or (has $engine (list "k8s" "slinky" "nfd")) (has $provider (list "dra" "k8s-node-labels" "infiniband-k8s" "crusoe")) -}}
 true
+{{- else -}}
+false
 {{- end -}}
 {{- end }}
 
@@ -107,7 +111,8 @@ forceAutomount covers clients that select such an engine or provider in the
 request rather than the server configuration. Renders "true" or "false".
 */}}
 {{- define "topograph.automountServiceAccountToken" -}}
-{{- if and .Values.serviceAccount.automount (or (include "topograph.needsKubeAPI" .) .Values.serviceAccount.forceAutomount) -}}
+{{- $needsKubeAPI := eq (include "topograph.needsKubeAPI" .) "true" -}}
+{{- if and .Values.serviceAccount.automount (or $needsKubeAPI .Values.serviceAccount.forceAutomount) -}}
 true
 {{- else -}}
 false
