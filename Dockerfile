@@ -15,7 +15,7 @@
 
 # Base images are pinned by digest; Dependabot's docker ecosystem
 # (.github/dependabot.yml) keeps the tag and digest pairs current.
-FROM golang:1.27.4@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS builder
+FROM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS builder
 
 WORKDIR /go/src/github.com/dsx-ai-factory/topograph
 COPY . .
@@ -35,6 +35,11 @@ RUN if [ -n "${GIT_REF}" ] && [ "${GIT_REF}" != unknown ]; then \
 
 FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
 
+# Match the host lldpd version; the default allows Ubuntu package fixes.
+ARG LLDP_VERSION=1.0.18-*
+
+# lldpctl points to lldpcli; change its mode from 4750 to 0755 for the non-root
+# broker. Socket access still requires the appropriate supplementalGroups.
 # wget serves the helm test probes. Ubuntu splits the InfiniBand utilities out
 # of rdma-core.
 RUN apt-get update \
@@ -44,6 +49,9 @@ RUN apt-get update \
         rdma-core \
         ibverbs-utils \
         infiniband-diags \
+        "lldpd=${LLDP_VERSION}" \
+    && chmod 0755 /usr/sbin/lldpcli \
+    && lldpctl -v \
     && command -v ibnetdiscover \
     && rm -rf /var/lib/apt/lists/*
 

@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Example values for Topograph on an Akamai Cloud (Linode) Kubernetes cluster.
+# Create the credentials Secret named in config.credentialsSecret before installing.
+
+provider:
+  name: akamai
+  params:
+    # Topology API base URL; the provider appends /topology.
+    apiUrl: https://extapi.linode.com
+
+# The k8s engine writes the fabric.topograph.run/tier-N Node labels.
+engine:
+  name: k8s
+
+# Rate limits for Topograph's Kubernetes API calls.
+kubeClient:
+  qps: 50
+  burst: 100
+
+config:
+  # Secret with a credentials.yaml key holding "token: <Akamai API token>", e.g.:
+  #   kubectl -n topograph create secret generic akamai-topograph-credentials \
+  #     --from-file=credentials.yaml=<file with the token>
+  credentialsSecret: akamai-topograph-credentials
+
+  # Akamai already labels each Node with its host UUID and region, so Topograph
+  # reads them directly. Both sources are required; Nodes missing either label
+  # are skipped.
+  nodeMetadata:
+    instanceID:
+      type: label
+      key: node.k8s.linode.com/host-uuid
+    region:
+      type: label
+      key: topology.linode.com/region
+
+# Not needed (identity comes from nodeMetadata) and unsupported for akamai.
+nodeDataBroker:
+  enabled: false
