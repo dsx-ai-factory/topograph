@@ -99,6 +99,13 @@ serviceAccount:
   # Workload identity tokens (provider.params.workloadIdentityFederation, the
   # Lambda pod identity webhook) are projected separately and are unaffected.
   automount: true
+  # Mount the token into the API server pod even when the configured engine
+  # and provider do not call the Kubernetes API. Set this when clients send
+  # topology requests that select such an engine or provider themselves. Has
+  # no effect when automount is false. rbac.create grants only what the
+  # configured engine and provider need, so grant the API access those
+  # requests use yourself.
+  forceAutomount: false
   # Annotations to add to the service account
   annotations: {}
   # The name of the service account to use.

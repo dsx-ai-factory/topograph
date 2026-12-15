@@ -516,3 +516,31 @@ tests:
       - notExists:
           path: metadata.annotations
         template: templates/deployment.yaml
+
+  - it: mounts the service account token when serviceAccount.forceAutomount is set
+    set:
+      engine.name: slurm
+      provider.name: aws
+      serviceAccount.forceAutomount: true
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: true
+        template: templates/deployment.yaml
+      - matchRegex:
+          path: metadata.annotations["checkov.io/skip1"]
+          pattern: ^CKV_K8S_38=serviceAccount\.forceAutomount
+        template: templates/deployment.yaml
+
+  - it: does not mount the service account token when forceAutomount is set but automount is false
+    set:
+      serviceAccount.automount: false
+      serviceAccount.forceAutomount: true
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+        template: templates/deployment.yaml
+      - notExists:
+          path: metadata.annotations
+        template: templates/deployment.yaml

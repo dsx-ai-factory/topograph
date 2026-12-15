@@ -101,11 +101,13 @@ true
 
 {{/*
 Whether to mount the service account token into the API server pod: only when
-the API server calls the Kubernetes API and serviceAccount.automount allows
-it. Renders "true" or "false".
+serviceAccount.automount allows it and either the configured engine or
+provider calls the Kubernetes API or serviceAccount.forceAutomount is set.
+forceAutomount covers clients that select such an engine or provider in the
+request rather than the server configuration. Renders "true" or "false".
 */}}
 {{- define "topograph.automountServiceAccountToken" -}}
-{{- if and .Values.serviceAccount.automount (include "topograph.needsKubeAPI" .) -}}
+{{- if and .Values.serviceAccount.automount (or (include "topograph.needsKubeAPI" .) .Values.serviceAccount.forceAutomount) -}}
 true
 {{- else -}}
 false
