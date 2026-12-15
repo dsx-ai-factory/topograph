@@ -99,7 +99,7 @@ func copySkeleton(topologies []*TopologyUnit) []*TopologyUnit {
 }
 
 // GetTopologies returns a list of TopologyUnit for all topologies defined in the config, ordered by topology name.
-func (nt *NetworkTopology) GetTopologies() ([]*TopologyUnit, *httperr.Error) {
+func (nt *NetworkTopology) GetTopologies(dynamicNodes bool) ([]*TopologyUnit, *httperr.Error) {
 	topoNames := slices.Sorted(maps.Keys(nt.config.Topologies))
 
 	topologies := make([]*TopologyUnit, 0, len(topoNames))
@@ -113,7 +113,7 @@ func (nt *NetworkTopology) GetTopologies() ([]*TopologyUnit, *httperr.Error) {
 			}
 			topologies = append(topologies, tu)
 		case topology.TopologyBlock:
-			tu, err := nt.getBlockTopologyUnit(topoName, topoSpec)
+			tu, err := nt.getBlockTopologyUnit(topoName, topoSpec, dynamicNodes)
 			if err != nil {
 				return topologies, httperr.NewError(http.StatusBadRequest, fmt.Sprintf("topology %q: %v", topoName, err))
 			}
@@ -153,7 +153,7 @@ func (nt *NetworkTopology) toYamlTopology(wr io.Writer, topologies []*TopologyUn
 	return nil
 }
 
-func (nt *NetworkTopology) getBlockTopologyUnit(topoName string, topoSpec *TopologySpec) (*TopologyUnit, error) {
+func (nt *NetworkTopology) getBlockTopologyUnit(topoName string, topoSpec *TopologySpec, dynamicNodes bool) (*TopologyUnit, error) {
 	// populate map [block indx : blockInfo]
 	nodeNames, err := cluset.ExpandWithLimit(topoSpec.Nodes)
 	if err != nil {
@@ -206,8 +206,10 @@ func (nt *NetworkTopology) getBlockTopologyUnit(topoName string, topoSpec *Topol
 			bInfo.id = fmt.Sprintf("block%d", indx+1)
 		}
 
+		blockNameChars := blockNameBreakingChars(yamlBreakingChars, dynamicNodes)
 		// populate block topology units ordered by block indices
-		kept, blockNames, _, err := formatBlockNames(bInfos, compileBlockNameFormatter(topoSpec.BlockName))
+		// topology.yaml does not write the domain or sub-domain name.
+		kept, blockNames, _, err := formatBlockNames(bInfos, compileBlockNameFormatter(topoSpec.BlockName), blockNameChars, "")
 		if err != nil {
 			return nil, err
 		}
@@ -215,7 +217,7 @@ func (nt *NetworkTopology) getBlockTopologyUnit(topoName string, topoSpec *Topol
 		if anyBlockHasNodes(bInfos) && !anyBlockHasNodes(kept) {
 			// All real blocks were dropped by formatBlockNames (node-less placeholders, if any, survived);
 			// fall back to Flat instead of erroring out of getBlockSizes below.
-			klog.Warningf("topology %q: falling back to flat topology because all blocks were dropped due to blockName formatting failures", topoName)
+			klog.Warningf("topology %q: falling back to flat topology because all blocks were dropped due to blockName formatting failures or names Slurm cannot read", topoName)
 			tu.Flat = true
 			return tu, nil
 		}
@@ -265,6 +267,8 @@ func (nt *NetworkTopology) getTreeTopologyUnit(topoName string, topoSpec *Topolo
 	for _, nodeName := range nodeNames {
 		if info, ok := nt.nodeInfo[nodeName]; !ok {
 			klog.Warningf("Omitting node %q from partition topology %q: missing instance ID", nodeName, topoName)
+			delete(nodeSelector, nodeName)
+		} else if nt.droppedNodes[nodeName] {
 			delete(nodeSelector, nodeName)
 		} else {
 			nodeIDs = append(nodeIDs, info.instanceID)
