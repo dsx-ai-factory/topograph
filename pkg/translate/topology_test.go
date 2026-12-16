@@ -244,6 +244,23 @@ func TestValidateConfig(t *testing.T) {
 			},
 			err: `topology "topo": blockName is only supported with plugin "topology/block"`,
 		},
+		{
+			name: "Case 11: per-topology block name format with a space",
+			root: emptyRoot,
+			cfg: &Config{
+				Topologies: map[string]*TopologySpec{
+					"topo": {
+						Plugin: topology.TopologyBlock,
+						BlockName: &BlockNameConfig{
+							NodeNameRegexp: `^node([0-9]+)$`,
+							Format:         `block ${1}`,
+						},
+						Nodes: []string{"node001"},
+					},
+				},
+			},
+			err: `topology "topo": blockName.format "block ${1}" contains ' ', which topology.yaml cannot represent`,
+		},
 	}
 
 	for _, tc := range testCases {
@@ -593,7 +610,7 @@ func TestBlockNameFormatter(t *testing.T) {
 		_, _, _, err := formatBlockNames([]*blockInfo{
 			{id: "block001", nodes: []string{"domain001"}},
 			{id: "block002", nodes: []string{"domain002"}},
-		}, formatter)
+		}, formatter, "", "")
 		require.EqualError(t, err, `blocks "block001" and "block002" produce duplicate block name "shared"`)
 	})
 }
@@ -999,7 +1016,7 @@ func TestGetNodeTopologySpecInTopologyYaml(t *testing.T) {
 	}
 	nt, err := NewNetworkTopology(v, cfg)
 	require.Nil(t, err)
-	topologies, err := nt.GetTopologies()
+	topologies, err := nt.GetTopologies(false)
 	require.Nil(t, err)
 
 	spec, err := nt.GetNodeTopologySpec(node201Id, topologies)
@@ -1037,7 +1054,7 @@ func TestBlockTopologyYamlWithFormattedBlockNames(t *testing.T) {
 	nt, err := NewNetworkTopology(v, cfg)
 	require.NoError(t, err)
 
-	topologies, httpErr := nt.GetTopologies()
+	topologies, httpErr := nt.GetTopologies(false)
 	require.Nil(t, httpErr)
 	require.Len(t, topologies, 1)
 	require.Equal(t, "domain1", topologies[0].Block.Blocks[0].Name)
@@ -1065,7 +1082,7 @@ func TestBlockTopologyYamlBlockNameSkipsInconsistentDomain(t *testing.T) {
 	nt, err := NewNetworkTopology(v, cfg)
 	require.NoError(t, err)
 
-	topologies, httpErr := nt.GetTopologies()
+	topologies, httpErr := nt.GetTopologies(false)
 	require.Nil(t, httpErr)
 	require.Len(t, topologies, 1)
 	require.Len(t, topologies[0].Block.Blocks, 1)
@@ -1093,7 +1110,7 @@ func TestBlockTopologyYamlBlockNameSkipsUnmatchedHostname(t *testing.T) {
 	nt, err := NewNetworkTopology(v, cfg)
 	require.NoError(t, err)
 
-	topologies, httpErr := nt.GetTopologies()
+	topologies, httpErr := nt.GetTopologies(false)
 	require.Nil(t, httpErr)
 	require.Len(t, topologies, 1)
 	require.Len(t, topologies[0].Block.Blocks, 1)
@@ -1126,7 +1143,7 @@ func TestBlockTopologyYamlBlockNameAllDroppedFallsBackToFlat(t *testing.T) {
 	nt, err := NewNetworkTopology(v, cfg)
 	require.NoError(t, err)
 
-	topologies, httpErr := nt.GetTopologies()
+	topologies, httpErr := nt.GetTopologies(false)
 	require.Nil(t, httpErr)
 	require.Len(t, topologies, 2)
 
@@ -1164,7 +1181,7 @@ func TestBlockTopologyYamlBlockNameAllDroppedFallsBackToFlatWithPaddedBlockSizes
 	nt, err := NewNetworkTopology(v, cfg)
 	require.NoError(t, err)
 
-	topologies, httpErr := nt.GetTopologies()
+	topologies, httpErr := nt.GetTopologies(false)
 	require.Nil(t, httpErr)
 	require.Len(t, topologies, 1)
 	require.True(t, topologies[0].Flat)
@@ -1185,7 +1202,7 @@ func TestGetNodeTopologySpecInTreeTopologyConf(t *testing.T) {
 	}
 	nt, err := NewNetworkTopology(v, cfg)
 	require.Nil(t, err)
-	topologies, err := nt.GetTopologies()
+	topologies, err := nt.GetTopologies(false)
 	require.Nil(t, err)
 	require.Len(t, topologies, 0)
 
@@ -1216,7 +1233,7 @@ func TestGetNodeTopologySpecInBlockTopologyConf(t *testing.T) {
 	}
 	nt, err := NewNetworkTopology(v, cfg)
 	require.Nil(t, err)
-	topologies, err := nt.GetTopologies()
+	topologies, err := nt.GetTopologies(false)
 	require.Nil(t, err)
 	require.Len(t, topologies, 0)
 
@@ -1250,7 +1267,7 @@ func TestGetNodeTopologySpecAfterComplementPerPartition(t *testing.T) {
 	nt, err := NewNetworkTopology(root, cfg)
 	require.Nil(t, err)
 
-	topologies, httpErr := nt.GetTopologies()
+	topologies, httpErr := nt.GetTopologies(false)
 	require.Nil(t, httpErr)
 
 	// Expected mapping mirrors cluster-wide complementing but uses per-partition block names (block1..)

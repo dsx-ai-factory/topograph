@@ -70,6 +70,7 @@ var Providers = providers.NewRegistry(
 	minerva.NamedLoader,
 	lambdai.NamedLoader,
 	lambdai.NamedLoaderSim,
+	dsx.NamedLoader,
 	dsx.NamedLoaderSim,
 	nscale.NamedLoader,
 	nscale.NamedLoaderSim,
