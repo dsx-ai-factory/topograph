@@ -264,6 +264,28 @@ the same registry pattern but register in `engines.NewRegistry(...)`. Coordinate
 maintainers before starting; adding an engine implies a new output format that every
 provider's output must be translatable into.
 
+### Pin CI and build dependencies
+
+OpenSSF Scorecard (`Pinned-Dependencies`) opens a code scanning alert for any
+dependency a workflow or build step fetches without a hash. Do not add an unpinned
+one:
+
+- **GitHub Actions**: `uses:` a full commit SHA, with the version in a trailing
+  comment.
+- **Container base images**: a digest, not just a tag.
+- **npm tools in workflows**: never `npm install -g <pkg>@<version>` or `npx <pkg>`.
+  Declare the tool in a `package.json` with an exact version, commit its
+  `package-lock.json`, and install it with `npm ci --ignore-scripts --prefix <dir>`.
+  The Fern CLI is the model: `tools/fern-cli/` holds the pin, the three
+  `fern-docs-*` and `publish-fern-docs` workflows install it with `npm ci`, and each
+  install step fails if `tools/fern-cli/package.json` and `fern/fern.config.json`
+  name different versions. To upgrade Fern, change the version in
+  `fern/fern.config.json`, then run
+  `npm install fern-api@<new> --save-exact --ignore-scripts` in `tools/fern-cli/`
+  and commit both together.
+- **pip and Go tools**: pin to an exact version; use hashes (`pip install
+  --require-hashes`) where the tool supports them.
+
 ### Anti-patterns
 
 | Don't | Because |

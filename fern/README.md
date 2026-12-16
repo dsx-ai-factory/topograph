@@ -6,14 +6,25 @@ The `docs/` directory on `main` is the **source of truth**. This `fern/` directo
 
 ## Local preview
 
-From the repository root, install the CLI version pinned in `fern/fern.config.json`
-(also used by CI):
+From the repository root, install the CLI from the lockfile in `tools/fern-cli/`
+(the same install CI uses; it is hash-verified, so there is no `npm install -g`):
 
 ```bash
-npm install -g "fern-api@$(jq -r .version fern/fern.config.json)"
+npm ci --ignore-scripts --prefix tools/fern-cli
+export PATH="$PWD/tools/fern-cli/node_modules/.bin:$PATH"
 fern check
 HOST=0.0.0.0 fern docs dev   # bind to host IP for remote access
 # navigate to http://<host>:3000/topograph/dev
+```
+
+### Upgrading the Fern CLI
+
+The CLI version lives in two places that must match: `fern/fern.config.json` and
+`tools/fern-cli/package.json`. Each Fern workflow fails its install step if they differ.
+Edit the first, then refresh the lockfile and commit all three files together:
+
+```bash
+cd tools/fern-cli && npm install fern-api@<new-version> --save-exact --ignore-scripts
 ```
 
 All authoring happens in `docs/`; update `docs/index.yml` to add or move pages in the sidebar.
