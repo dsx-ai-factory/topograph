@@ -19,8 +19,9 @@
 # Downloads the fern/ artifact, builds a preview with DOCS_FERN_TOKEN, and
 # posts a stable :herb: comment on the PR. This workflow never checks out the
 # PR branch directly, keeping secrets isolated from untrusted code. The Fern CLI
-# manifest and lockfile come from a separate checkout of main, never from the
-# artifact, so a PR cannot change what `npm ci` installs next to DOCS_FERN_TOKEN.
+# manifest and lockfile come from a separate checkout of main (trusted/), and the
+# artifact is extracted into its own pr/ directory so it cannot overwrite them,
+# so a PR cannot change what `npm ci` installs next to DOCS_FERN_TOKEN.
 #
 # Required configuration:
 # - Organization secret: DOCS_FERN_TOKEN (from `fern token` for the nvidia Fern org)
@@ -55,13 +56,14 @@ jobs:
         with:
           name: fern-preview
           run-id: ${{ github.event.workflow_run.id }}
+          path: pr
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Read PR metadata
         id: metadata
         run: |
-          echo "pr_number=$(cat preview-metadata/pr_number)" >> "$GITHUB_OUTPUT"
-          echo "head_ref=$(cat preview-metadata/head_ref)" >> "$GITHUB_OUTPUT"
+          echo "pr_number=$(cat pr/preview-metadata/pr_number)" >> "$GITHUB_OUTPUT"
+          echo "head_ref=$(cat pr/preview-metadata/head_ref)" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -72,7 +74,7 @@ jobs:
         run: |
           # Install from main's hash-pinned lockfile, not the PR artifact. The PR's
           # fern/fern.config.json must name the same version.
-          test "$(jq -r .version fern/fern.config.json)" = "$(jq -r .dependencies.\"fern-api\" trusted/tools/fern-cli/package.json)"
+          test "$(jq -r .version pr/fern/fern.config.json)" = "$(jq -r .dependencies.\"fern-api\" trusted/tools/fern-cli/package.json)"
           npm ci --ignore-scripts --prefix trusted/tools/fern-cli
           echo "$GITHUB_WORKSPACE/trusted/tools/fern-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
@@ -81,7 +83,7 @@ jobs:
         env:
           FERN_TOKEN: ${{ secrets.DOCS_FERN_TOKEN }}
           HEAD_REF: ${{ steps.metadata.outputs.head_ref }}
-        working-directory: ./fern
+        working-directory: ./pr/fern
         run: |
           set -o pipefail
           fern generate --docs --preview --id "$HEAD_REF" 2>&1 | tee /tmp/fern-output.log
@@ -99,8 +101,8 @@ jobs:
           PREVIEW_URL: ${{ steps.generate-docs.outputs.preview_url }}
         run: |
           CHANGED_FILES=""
-          if [ -f preview-metadata/changed_md_files ]; then
-            CHANGED_FILES=$(cat preview-metadata/changed_md_files)
+          if [ -f pr/preview-metadata/changed_md_files ]; then
+            CHANGED_FILES=$(cat pr/preview-metadata/changed_md_files)
           fi
 
           if [ -z "$CHANGED_FILES" ] || [ -z "$PREVIEW_URL" ]; then
