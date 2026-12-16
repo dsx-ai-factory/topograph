@@ -63,6 +63,14 @@ func (e *resolvingEngine) GenerateOutput(_ context.Context, _ *topology.Graph, _
 	return nil, nil
 }
 
+type discoveredNodesResolvingEngine struct {
+	*resolvingEngine
+}
+
+func (*discoveredNodesResolvingEngine) RequiresDiscoveredNodesForRefresh() bool {
+	return true
+}
+
 func TestKubernetesProviderFailurePreservesOutput(t *testing.T) {
 	ctx := context.Background()
 	client := fake.NewSimpleClientset(
@@ -329,10 +337,12 @@ func TestConfiguredRefreshMetrics(t *testing.T) {
 	t.Cleanup(func() { registry.Engines[k8sengine.NAME] = oldK8sEngine })
 	outputCalls := 0
 	registry.Engines[k8sengine.NAME] = func(context.Context, engines.Config) (engines.Engine, *httperr.Error) {
-		return &resolvingEngine{output: func() ([]byte, *httperr.Error) {
-			outputCalls++
-			return nil, nil
-		}}, nil
+		return &discoveredNodesResolvingEngine{
+			resolvingEngine: &resolvingEngine{output: func() ([]byte, *httperr.Error) {
+				outputCalls++
+				return nil, nil
+			}},
+		}, nil
 	}
 	srv.cfg.Engine.Name = k8sengine.NAME
 	_, herr = processRequest(parseRequest("{}"))
@@ -375,6 +385,18 @@ func TestConfiguredRefreshMetrics(t *testing.T) {
 	require.Equal(t, 2, attempts)
 	require.EqualValues(t, http.StatusOK, value(statusName))
 	require.Greater(t, value(successName), success)
+}
+
+func TestHasDiscoveredNodes(t *testing.T) {
+	require.True(t, hasDiscoveredNodes(&topology.Graph{
+		Domains: topology.DomainMap{"accelerator": {"node-1": {InstanceID: "node-1"}}},
+	}))
+	require.False(t, hasDiscoveredNodes(nil))
+	require.False(t, hasDiscoveredNodes(&topology.Graph{
+		Tiers:     &topology.Vertex{Vertices: map[string]*topology.Vertex{}},
+		Domains:   topology.DomainMap{},
+		Instances: map[string]topology.Instance{},
+	}))
 }
 
 func TestProcessRequestWithRetries(t *testing.T) {

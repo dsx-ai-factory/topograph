@@ -26,8 +26,6 @@ import (
 	"github.com/dsx-ai-factory/topograph/internal/httpreq"
 	"github.com/dsx-ai-factory/topograph/internal/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/engines"
-	graphengine "github.com/dsx-ai-factory/topograph/pkg/engines/graph"
-	k8sengine "github.com/dsx-ai-factory/topograph/pkg/engines/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/metrics"
 	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/registry"
@@ -43,6 +41,10 @@ var backOff time.Duration
 
 type computeInstancesProvider interface {
 	GetComputeInstances(ctx context.Context) ([]topology.ComputeInstances, *httperr.Error)
+}
+
+type discoveredNodesRefreshEngine interface {
+	RequiresDiscoveredNodesForRefresh() bool
 }
 
 func init() {
@@ -129,9 +131,10 @@ func processTopologyRequest(tr *topology.Request, configuredRefresh bool) ([]byt
 		return nil, err
 	}
 
-	// These engines publish the discovered graph directly. An empty graph
-	// cannot refresh managed topology, so retain the last published output.
-	if configuredRefresh && (tr.Engine.Name == graphengine.NAME || tr.Engine.Name == k8sengine.NAME) &&
+	// Engines that publish the discovered graph can keep their last output
+	// when a configured refresh discovers no nodes.
+	if refreshEngine, ok := eng.(discoveredNodesRefreshEngine); configuredRefresh && ok &&
+		refreshEngine.RequiresDiscoveredNodesForRefresh() &&
 		!hasDiscoveredNodes(graph) {
 		return nil, httperr.NewError(http.StatusServiceUnavailable,
 			"configured refresh discovered no nodes; preserving the last successful output")
