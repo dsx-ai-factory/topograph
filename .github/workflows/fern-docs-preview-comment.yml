@@ -73,8 +73,15 @@ jobs:
       - name: Install Fern CLI
         run: |
           # Install from main's hash-pinned lockfile, not the PR artifact. The PR's
-          # fern/fern.config.json must name the same version.
-          test "$(jq -r .version pr/fern/fern.config.json)" = "$(jq -r .dependencies.\"fern-api\" trusted/tools/fern-cli/package.json)"
+          # fern/fern.config.json must name the same version, so a PR that upgrades
+          # Fern gets no preview until its new pin has reached main. That is by
+          # design: installing the PR's lockfile here would expose DOCS_FERN_TOKEN.
+          pr_version="$(jq -r .version pr/fern/fern.config.json)"
+          main_version="$(jq -r .dependencies.\"fern-api\" trusted/tools/fern-cli/package.json)"
+          if [ "$pr_version" != "$main_version" ]; then
+            echo "::error::This PR sets Fern ${pr_version} but main pins ${main_version}. Previews install the CLI from main only, so a Fern upgrade PR gets no preview until it merges. See fern/README.md."
+            exit 1
+          fi
           npm ci --ignore-scripts --prefix trusted/tools/fern-cli
           echo "$GITHUB_WORKSPACE/trusted/tools/fern-cli/node_modules/.bin" >> "$GITHUB_PATH"
 

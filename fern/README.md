@@ -27,6 +27,12 @@ Edit the first, then refresh the lockfile and commit all three files together:
 cd tools/fern-cli && npm install fern-api@<new-version> --save-exact --ignore-scripts
 ```
 
+An upgrade PR gets no docs preview. The preview job holds `DOCS_FERN_TOKEN`, so it
+installs the CLI from the lockfile on `main`, never from the PR, and fails while the
+PR's `fern/fern.config.json` names a different version. Check the upgrade locally
+with `fern check` and `fern docs dev`, and keep docs content changes out of the
+upgrade PR. `fern-docs-ci.yml` still runs the new version from the PR.
+
 All authoring happens in `docs/`; update `docs/index.yml` to add or move pages in the sidebar.
 
 ## CI workflows

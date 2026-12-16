@@ -282,7 +282,9 @@ one:
   name different versions. To upgrade Fern, change the version in
   `fern/fern.config.json`, then run
   `npm install fern-api@<new> --save-exact --ignore-scripts` in `tools/fern-cli/`
-  and commit both together.
+  and commit both together. Such a PR gets no docs preview: the preview job holds
+  `DOCS_FERN_TOKEN` and installs the CLI only from `main`'s lockfile. Do not
+  change it to install from the PR or its artifact.
 - **pip and Go tools**: pin to an exact version; use hashes (`pip install
   --require-hashes`) where the tool supports them.
 
