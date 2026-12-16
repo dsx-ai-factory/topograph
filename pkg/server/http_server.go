@@ -210,7 +210,7 @@ func readRequest(w http.ResponseWriter, r *http.Request) *topology.Request {
 	}
 	klog.InfoS("Topology request", "provider", tr.Provider.Name, "engine", tr.Engine.Name, "regions", len(tr.Nodes), "nodes", nodes)
 	if v := klog.V(4); v.Enabled() {
-		v.Infof("Topology request: %s", tr.String())
+		v.Infof("Topology request: %q", tr.String())
 	}
 
 	return tr
@@ -281,9 +281,8 @@ func writeResultResponse(uid string, w http.ResponseWriter) {
 		// rather than panic on a handler that returns something else.
 		data, ok := res.Ret.([]byte)
 		if !ok {
-			msg := fmt.Sprintf("request ID %s has an unexpected result type %T", uid, res.Ret)
-			klog.Error(msg)
-			http.Error(w, msg, http.StatusInternalServerError)
+			klog.Errorf("request ID %q has an unexpected result type %T", uid, res.Ret)
+			http.Error(w, "unexpected result type", http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(res.Status)
