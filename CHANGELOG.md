@@ -9,11 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - OpenShift `restricted-v2` Helm values example for the Kubernetes node-label provider with the Node Data Broker disabled ([#737](https://github.com/dsx-ai-factory/topograph/issues/737)).
+- DSX provider (`dsx`) reads the DSX Topology API. The required `vpc_id` parameter selects `GET /v1/topology/vpcs/{vpc_id}/nodes`. Authenticates with a static `token`, ambient Envoy SVID, or OAuth2 client credentials (credentials `client_id`, `client_secret`, `token_url`, and optional `scopes`), through the shared `httpauth` package. Page size is clamped to 100–1000.
 - `PR description` check (`.github/workflows/pr-description.yaml`) fails a pull request whose description leaves Summary or Testing empty, has no line under Linked issue that starts with one of GitHub's closing keywords (such as `Fixes #N` or `Closes #N`) or `Related: #N` and no ticked "Trivial fix" box there, or ticks no Type of change box. Each missing part is an error annotation and a line in the job summary; pull requests opened by a bot account are skipped. It is not yet a required status check.
 
 ### Changed
 
 - Go toolchain upgraded from **1.27.4** to **1.27.5** across the module, container build, and CI.
+- The InfiniBand providers (`infiniband-bm`, `infiniband-k8s`) log one warning that names the requested nodes that no HCA node description matches, which were left out of the topology without a trace. An HCA that still has the node description set by the adapter firmware, such as `MT4129 ConnectX7   Mellanox Technologies`, carries no host name. The [provider guide](docs/providers/infiniband.md) now states this prerequisite and how `rdma-ndd` meets it. See [#748](https://github.com/dsx-ai-factory/topograph/issues/748).
+- Helm chart: the API server, Node Observer, and Node Data Broker pods set `automountServiceAccountToken` explicitly. The API server no longer mounts the service account token when neither its engine (`k8s`, `slinky`, `nfd`) nor its provider (`dra`, `k8s-node-labels`, `infiniband-k8s`, `crusoe`) calls the Kubernetes API, for example the `slurm` engine with a cloud provider. Set the new `serviceAccount.forceAutomount: true` to keep the token when clients send topology requests that select such an engine or provider themselves; RBAC for those requests is not rendered and must be granted separately. `serviceAccount.automount: false` turns the token off for the API server whatever the engine, provider, or `forceAutomount`; it does not affect the Node Observer or Node Data Broker. The Node Observer and Node Data Broker pods follow `nodeObserver.serviceAccount.automount` and `nodeDataBroker.serviceAccount.automount` as before. Workloads that mount the token carry a `checkov.io/skip1` annotation for `CKV_K8S_38` explaining why.
+
+### Fixed
+
+- The `slurm` and `slinky` engines leave out a switch, node, or block whose name `topology.conf`, `topology.yaml`, or (with `useDynamicNodes: true`) the node topology spec cannot represent, instead of writing a file that `slurmctld` fails to load. A switch is left out with everything below it, and each skip is logged as a warning. If nothing is left, a cluster-wide topology returns HTTP 400 and a per-partition topology falls back to flat. An unsupported character in `blockName.format` returns HTTP 400. See [Topograph with SLURM](docs/engines/slurm.md) and [Topograph Slinky Engine](docs/engines/slinky.md).
 
 ## [v1.3.0] - 2026-12-10
 

@@ -172,7 +172,7 @@ func TestSwitchIDsDoNotCollideWithNodes(t *testing.T) {
 			nt, err := translate.NewNetworkTopology(graph, &translate.Config{Plugin: topology.TopologyTree})
 			require.NoError(t, err, "Slinky must accept the graph without self-edges or repeated IDs")
 			var output bytes.Buffer
-			_, herr = nt.GenerateTopologyConfig(&output, false)
+			_, herr = nt.GenerateTopologyConfig(&output, false, false)
 			require.Nil(t, herr)
 			require.Contains(t, output.String(), "worker-")
 		})
