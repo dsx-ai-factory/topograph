@@ -70,7 +70,7 @@ tests:
           value: test
       - equal:
           path: metadata.annotations["helm.sh/hook-delete-policy"]
-          value: before-hook-creation,hook-succeeded
+          value: before-hook-creation
       - notExists:
           path: metadata.annotations["helm.sh/hook-weight"]
 
