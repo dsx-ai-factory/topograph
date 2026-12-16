@@ -824,26 +824,28 @@ func TestReadRequestVerboseDumpCannotForgeLines(t *testing.T) {
 
 	// A valid request whose engine parameter carries a line break and a fake
 	// klog header.
-	payload := `{"provider":{"name":"test"},"engine":{"name":"slurm","params":{"plugin":"x\nE1027 00:00:00.000000 1 forged.go:1] FORGED"}}}`
+	payload := `{"provider":{"name":"test"},"engine":{"name":"slurm","params":{"plugin":"x\nE1027 00:00:00.000000 1 forged.go:1] FORGED\u001b[31m"}}}`
 	r := &http.Request{Method: http.MethodPost, Body: io.NopCloser(strings.NewReader(payload))}
 	require.NotNil(t, readRequest(httptest.NewRecorder(), r))
 	klog.Flush()
 
-	// Each physical line is a klog entry or an indented line of the dump, and
-	// the forged text stays on its parameter's line.
+	// The dump is logged with %q, so it is a single klog entry: every physical
+	// line is a klog entry, and the forged text stays inside the quoted dump.
 	header := regexp.MustCompile(`^[IWEF]\d{4} \d{2}:\d{2}:\d{2}\.\d{6} +\d+ [^ ]+:\d+\] `)
 	forged := 0
 	for line := range strings.SplitSeq(strings.TrimSuffix(logs.String(), "\n"), "\n") {
 		require.False(t, strings.HasPrefix(line, "E1027"), "client input started a log line: %q", line)
-		if !strings.HasPrefix(line, "  ") {
-			require.Regexp(t, header, line)
-		}
+		require.Regexp(t, header, line)
 		if strings.Contains(line, "FORGED") {
 			forged++
-			require.True(t, strings.HasPrefix(line, "  Parameters: [plugin:x\\nE1027"), "unexpected line: %q", line)
+			require.Contains(t, line, `Parameters: [plugin:x\\nE1027`, "unexpected line: %q", line)
 		}
 	}
 	require.Equal(t, 1, forged, "the verbose dump logs the parameter once")
+
+	// Terminal control characters are escaped too, not only line breaks.
+	require.NotContains(t, logs.String(), "\x1b", "a raw control character reached the log")
+	require.Contains(t, logs.String(), `\x1b[31m`)
 }
 
 // setKlogVerbosity sets klog's -v for the rest of the test.
@@ -877,11 +879,43 @@ func TestWriteResultResponseRejectsUnexpectedResultType(t *testing.T) {
 	saved := srv
 	defer func() { srv = saved }()
 	srv = &HttpServer{async: &asyncController{queue: queue}}
+	logs := captureKlog(t)
 
 	rec := httptest.NewRecorder()
 	require.NotPanics(t, func() { writeResultResponse("done", rec) })
+	klog.Flush()
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
-	require.Equal(t, "request ID done has an unexpected result type string\n", rec.Body.String())
+	require.Equal(t, "unexpected result type\n", rec.Body.String())
+	require.Contains(t, logs.String(), `request ID "done" has an unexpected result type string`)
+}
+
+// A request ID containing a line break is logged in quoted form and does not
+// split the log entry across lines.
+func TestWriteResultResponseQuotesRequestIDInLog(t *testing.T) {
+	const uid = "bad\nE1027 00:00:00.000000 1 extra.go:1] EXTRA"
+
+	queue := NewTrailingDelayQueue(nil, time.Hour)
+	defer queue.Shutdown()
+	queue.store.Add(uid, &Completion{Status: http.StatusOK, Ret: "not bytes"})
+
+	saved := srv
+	defer func() { srv = saved }()
+	srv = &HttpServer{async: &asyncController{queue: queue}}
+	logs := captureKlog(t)
+
+	rec := httptest.NewRecorder()
+	writeResultResponse(uid, rec)
+	klog.Flush()
+
+	require.NotContains(t, rec.Body.String(), "EXTRA", "the request ID is not echoed to the client")
+	header := regexp.MustCompile(`^[IWEF]\d{4} \d{2}:\d{2}:\d{2}\.\d{6} +\d+ [^ ]+:\d+\] `)
+	// klog may write one error to several severity outputs, so check every
+	// physical line: each is a whole klog entry with the quoted ID.
+	for line := range strings.SplitSeq(strings.TrimSuffix(logs.String(), "\n"), "\n") {
+		require.Regexp(t, header, line, "the request ID must not split the log entry")
+		require.False(t, strings.HasPrefix(line, "E1027"), "client input started its own log line: %q", line)
+		require.Contains(t, line, `request ID "bad\nE1027 00:00:00.000000 1 extra.go:1] EXTRA"`)
+	}
 }
 
 // A request that selects a different component uses only request parameters.
