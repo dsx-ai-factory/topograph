@@ -39,11 +39,15 @@ func (nt *NetworkTopology) toTreeTopology(wr io.Writer, skeletonOnly bool) *http
 			continue
 		}
 		visited[id] = true
+		if nt.droppedSwitches[id] {
+			// Slurm cannot read this switch, so it and everything below it are left out.
+			continue
+		}
 		v, ok := nt.vertices[id]
 		if !ok {
 			return httperr.NewError(http.StatusBadGateway, fmt.Sprintf("missing vertex with ID %q", id))
 		}
-		if err := writeVertex(wr, v, skeletonOnly); err != nil {
+		if err := nt.writeVertex(wr, v, skeletonOnly); err != nil {
 			return httperr.NewError(http.StatusInternalServerError, err.Error())
 		}
 		if skeletonOnly && id != "" {
@@ -56,7 +60,7 @@ func (nt *NetworkTopology) toTreeTopology(wr io.Writer, skeletonOnly bool) *http
 	return nil
 }
 
-func writeVertex(wr io.Writer, v *topology.Vertex, skeletonOnly bool) error {
+func (nt *NetworkTopology) writeVertex(wr io.Writer, v *topology.Vertex, skeletonOnly bool) error {
 	if len(v.ID) == 0 {
 		return nil
 	}
@@ -87,8 +91,11 @@ func writeVertex(wr io.Writer, v *topology.Vertex, skeletonOnly bool) error {
 	nodes := make([]string, 0, len(v.Vertices))
 	for _, w := range v.Vertices {
 		if len(w.Vertices) == 0 {
-			nodes = append(nodes, w.Name)
-		} else {
+			// initTree records only the nodes Slurm can read.
+			if _, ok := nt.nodeInfo[w.Name]; ok {
+				nodes = append(nodes, w.Name)
+			}
+		} else if !nt.droppedSwitches[w.ID] {
 			if len(w.Name) != 0 {
 				switches = append(switches, w.Name)
 			} else {
@@ -109,6 +116,12 @@ func writeVertex(wr io.Writer, v *topology.Vertex, skeletonOnly bool) error {
 		if err != nil {
 			return err
 		}
+	}
+	if len(v.Vertices) != 0 && len(switches) == 0 && len(nodes) == 0 {
+		// Every node and switch under this switch was skipped.
+		// Its parent's Switches= list still names it, and Slurm rejects an undeclared child switch.
+		_, err := fmt.Fprintf(wr, "%sSwitchName=%s\n", comment, name)
+		return err
 	}
 	return nil
 }

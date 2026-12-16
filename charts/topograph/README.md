@@ -154,7 +154,12 @@ callers outside the release to reach the API server's port.
 The broker is configured separately. For request-driven deployments whose
 provider and engine can use existing node metadata, you can disable both.
 If you keep the broker enabled, wait until all desired pods in its DaemonSet
-are Ready before submitting requests that depend on broker annotations.
+are Ready and check that each requested Node has the required broker
+annotations before submitting a request. Repeat the check when Nodes join.
+
+If this release enabled the NIC topology addon, disable the addon first and
+leave the observer running until it removes the release's mappings. See the
+[NIC topology cleanup procedure](https://github.com/dsx-ai-factory/topograph/blob/main/docs/reference/nic-topology.md#disabling-the-addon-and-node-observer).
 
 ```yaml
 nodeObserver:

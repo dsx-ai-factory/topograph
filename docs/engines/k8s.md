@@ -320,9 +320,16 @@ engines publish topology after a generation request runs. The API returns
 `GET /v1/topology?uid=<id>`. See the [topology API reference](../api.md#2-topology-request-endpoint).
 
 For requests that depend on broker annotations, wait until all desired pods
-in the broker DaemonSet are Ready. If you enable [NetworkPolicy](#networkpolicy),
+in the broker DaemonSet are Ready and verify that every requested Node has
+the annotations your provider and engine need. Repeat the check when Nodes
+join because DaemonSet status can still reflect the previous Node set.
+If you enable [NetworkPolicy](#networkpolicy),
 use `networkPolicy.extraIngress` to allow callers outside the release to reach
 the API server's port.
+
+When moving a release that uses the NIC topology addon to request-driven
+generation, follow the [staged cleanup procedure](../reference/nic-topology.md#disabling-the-addon-and-node-observer)
+before disabling the observer.
 
 The Helm chart copies the `provider` and `engine` mappings into the API server's
 configuration, excluding `provider.creds`, which is stored separately as described

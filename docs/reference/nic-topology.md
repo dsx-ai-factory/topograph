@@ -131,6 +131,21 @@ The broker reconciles at startup and then every `refreshInterval`. Records are d
 
 The Node Observer deletes this release's mapping resources when the plugin is disabled, and removes stale ones (whose Node no longer exists, or whose identity fields disagree) while it is enabled. It deletes only resources that carry the plugin and release labels. It never discovers hardware.
 
+### Disabling the addon and Node Observer
+
+1. Upgrade the release with `addons.nicTopology.enabled=false` and
+   `nodeObserver.enabled=true`. Keep the observer's list and delete access
+   to `nodenictopologies` during this upgrade.
+2. Wait for this release's mapping list to be empty. Set `NAMESPACE` and
+   `RELEASE` to the installed namespace and Helm release name.
+
+   ```bash
+   kubectl -n "$NAMESPACE" get nodenictopologies.topograph.run \
+     -l "topograph.run/node-metadata-plugin=nic-topology,app.kubernetes.io/managed-by=topograph,app.kubernetes.io/instance=$RELEASE"
+   ```
+
+3. Upgrade again with `nodeObserver.enabled=false`.
+
 ## Configuration
 
 Enable the plugin in the Helm values. It requires `nodeDataBroker.enabled: true`.

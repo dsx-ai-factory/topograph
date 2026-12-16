@@ -249,3 +249,26 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "nodeDataBroker.configMapMounts[].data is required"
+
+  - it: mounts the service account token by default and documents the Checkov exception
+    templates:
+      - templates/nodeDataBroker/daemonset.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: true
+      - matchRegex:
+          path: metadata.annotations["checkov.io/skip1"]
+          pattern: ^CKV_K8S_38=
+
+  - it: does not mount the service account token when nodeDataBroker.serviceAccount.automount is false
+    templates:
+      - templates/nodeDataBroker/daemonset.yaml
+    set:
+      nodeDataBroker.serviceAccount.automount: false
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - notExists:
+          path: metadata.annotations

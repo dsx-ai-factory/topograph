@@ -97,6 +97,7 @@
       "properties": {
         "create": { "type": "boolean" },
         "automount": { "type": "boolean" },
+        "forceAutomount": { "type": "boolean" },
         "annotations": { "type": "object" },
         "name": { "type": "string" }
       }
