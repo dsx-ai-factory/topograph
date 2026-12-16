@@ -136,8 +136,11 @@ The Node Observer deletes this release's mapping resources when the plugin is di
 1. Upgrade the release with `addons.nicTopology.enabled=false` and
    `nodeObserver.enabled=true`. Keep the observer's list and delete access
    to `nodenictopologies` during this upgrade.
-2. Wait for this release's mapping list to be empty. Set `NAMESPACE` and
-   `RELEASE` to the installed namespace and Helm release name.
+2. Wait for the Node Data Broker DaemonSet rollout to finish and for its old
+   Pods to terminate. An old broker that still has write access can publish a
+   mapping while it shuts down. Then wait for this release's mapping list to be
+   empty. Set `NAMESPACE` and `RELEASE` to the installed namespace and Helm
+   release name.
 
    ```bash
    kubectl -n "$NAMESPACE" get nodenictopologies.topograph.run \
