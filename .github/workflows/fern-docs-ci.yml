@@ -55,7 +55,11 @@ jobs:
           node-version: '20'
 
       - name: Install Fern CLI
-        run: npm install -g "fern-api@$(jq -r .version fern/fern.config.json)"
+        run: |
+          # Lockfile-pinned install (hash-verified); version must match fern/fern.config.json
+          test "$(jq -r .version fern/fern.config.json)" = "$(jq -r .dependencies.\"fern-api\" tools/fern-cli/package.json)"
+          npm ci --ignore-scripts --prefix tools/fern-cli
+          echo "$GITHUB_WORKSPACE/tools/fern-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Check MDX safety
         run: python3 tools/check-docs-mdx --exclude 'fern/versions/*' docs fern

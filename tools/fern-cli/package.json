@@ -1,0 +1,9 @@
+{
+  "name": "topograph-fern-cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pins the Fern CLI used by docs workflows. Keep in sync with fern/fern.config.json.",
+  "dependencies": {
+    "fern-api": "5.191.2"
+  }
+}
