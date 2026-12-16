@@ -321,8 +321,9 @@ engines publish topology after a generation request runs. The API returns
 
 Each API Pod keeps its results in memory. With multiple replicas, use the
 same Pod for the generation request and each result lookup. For a manual
-check, keep a `kubectl port-forward pod/<api-pod> 49021:49021` session open
-for both requests. With one replica, callers can use the Service.
+check, keep a `kubectl -n <namespace> port-forward pod/<api-pod> 49021:<service-port>`
+session open for both requests. Use the chart's `service.port` value as the
+remote port (default `49021`). With one replica, callers can use the Service.
 
 For requests that depend on broker annotations, wait until all desired pods
 in the broker DaemonSet are Ready and verify that every requested Node has
