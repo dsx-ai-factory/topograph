@@ -166,7 +166,11 @@ func (m *Model) buildSwitchMaps() (*switchMaps, error) {
 			}
 			swmap[sw] = parent
 		}
-		parent.Nodes = cluset.Expand(parent.Nodes)
+		nodes, err := cluset.ExpandWithLimit(parent.Nodes)
+		if err != nil {
+			return nil, fmt.Errorf("switch %q: %w", parent.Name, err)
+		}
+		parent.Nodes = nodes
 		for _, node := range parent.Nodes {
 			if p, ok := nodeMap[node]; ok {
 				// a node cannot be attached to more than one switch
@@ -228,7 +232,11 @@ func (m *Model) derive() error {
 func (m *Model) completeCapacityBlocks() error {
 	for capacityBlockIndex := range m.CapacityBlocks {
 		capacityBlock := m.CapacityBlocks[capacityBlockIndex]
-		capacityBlock.Nodes = cluset.Expand(capacityBlock.Nodes)
+		nodes, err := cluset.ExpandWithLimit(capacityBlock.Nodes)
+		if err != nil {
+			return fmt.Errorf("capacity block at index %d: %w", capacityBlockIndex, err)
+		}
+		capacityBlock.Nodes = nodes
 		if len(capacityBlock.Nodes) == 0 {
 			return fmt.Errorf("capacity block at index %d must declare at least one node", capacityBlockIndex)
 		}
