@@ -208,6 +208,53 @@ and `patch` access to Nodes for the Kubernetes engine; it no longer requires
 Node `update`. Deployments using `rbac.create: false` must grant the same
 permissions to the configured ServiceAccount.
 
+### Retiring output labels from nodes leaving Topograph
+
+Nodes that leave the engine selector retain their previous output labels. A
+Helm uninstall also leaves Node labels in place. A scheduler can continue
+using those labels while they are present.
+
+Before changing selectors or uninstalling, identify the affected nodes and
+record their UIDs and the exact keys and values produced by that release. Include custom
+fabric or accelerator keys from the previous configuration. A shared label
+prefix alone cannot establish ownership. Make sure each managed key on each
+node has a single authoritative writer, and keep the cleanup scoped to that
+writer's former nodes and output keys.
+
+1. Pause new topology-sensitive admissions for the affected scheduler scope.
+2. Remove the nodes from the release's selector or stop the release that wrote
+   the labels. Confirm that no other controller is expected to manage those
+   keys on the affected nodes.
+3. Confirm that requests using the old selector have finished. For a Helm
+   upgrade or uninstall, wait for the old Topograph API server Pods to exit.
+   If you cannot confirm that outstanding requests have finished, stop the
+   old writer and wait for it to exit. Then read each affected Node again and
+   verify its UID. Re-enumerate the output keys and recheck ownership against
+   the retired configuration. Refresh the inventory with the current values
+   and any new keys you can attribute to that writer. Leave ambiguous keys
+   in place and investigate their ownership before cleanup.
+4. For each verified node and label, test its recorded value and remove it in
+   one JSON Patch. This example removes `fabric.topograph.run/tier-0` only
+   when the node UID and label value still match the inventory. Replace the
+   node name, UID and value with those from your inventory. In JSON Pointer paths, encode `~` as `~0`
+   and `/` as `~1`.
+
+   ```bash
+   kubectl patch node worker-a --type=json -p='[
+     {"op":"test","path":"/metadata/uid","value":"00000000-0000-0000-0000-000000000000"},
+     {"op":"test","path":"/metadata/labels/fabric.topograph.run~1tier-0","value":"rack-a"},
+     {"op":"remove","path":"/metadata/labels/fabric.topograph.run~1tier-0"}
+   ]'
+   ```
+
+5. Read the node labels again with `kubectl get node worker-a --show-labels`.
+   If the patch fails, review the current value and ownership before retrying.
+   Confirm the scheduler's remaining eligible topology domains before resuming
+   admissions.
+
+Preserve labels used as discovery inputs and labels owned by other controllers,
+including the configured accelerator-domain source label.
+
 ### Reusing existing node identity metadata
 
 Use `config.nodeMetadata` to read instance ID and region from existing node labels
