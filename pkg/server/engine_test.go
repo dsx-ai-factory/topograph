@@ -332,6 +332,11 @@ func TestConfiguredRefreshMetrics(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, before, after)
 
+	var kubernetesEngine engines.Engine = &k8sengine.K8sEngine{}
+	refreshEngine, ok := kubernetesEngine.(discoveredNodesRefreshEngine)
+	require.True(t, ok, "the Kubernetes engine must opt in to the empty refresh guard")
+	require.True(t, refreshEngine.RequiresDiscoveredNodesForRefresh())
+
 	// A Kubernetes refresh also fails before the engine can reconcile labels.
 	oldK8sEngine := registry.Engines[k8sengine.NAME]
 	t.Cleanup(func() { registry.Engines[k8sengine.NAME] = oldK8sEngine })
