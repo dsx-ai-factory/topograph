@@ -285,7 +285,9 @@ pushes for each PR; the first four also run on `main`:
 - `.github/workflows/slinky-test.yaml`: Slinky engine integration tests; can
   also be run manually
 - `.github/workflows/fern-docs-ci.yml`: Fern docs checks when `docs/` or
-  `fern/` changes
+  `fern/` changes. The Fern CLI comes from the lockfile in `tools/fern-cli/`
+  (`npm ci`), and the job fails if its version differs from
+  `fern/fern.config.json`; see `fern/README.md` to upgrade it
 - `.github/workflows/fern-docs-preview-build.yml` and
   `.github/workflows/fern-docs-preview-comment.yml`: build a Fern docs
   preview when `docs/` or `fern/` changes and post its link on the PR

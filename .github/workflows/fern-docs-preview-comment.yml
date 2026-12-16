@@ -18,7 +18,10 @@
 # Triggered by workflow_run after "Preview Fern Docs: Build" completes.
 # Downloads the fern/ artifact, builds a preview with DOCS_FERN_TOKEN, and
 # posts a stable :herb: comment on the PR. This workflow never checks out the
-# PR branch directly, keeping secrets isolated from untrusted code.
+# PR branch directly, keeping secrets isolated from untrusted code. The Fern CLI
+# manifest and lockfile come from a separate checkout of main (trusted/), and the
+# artifact is extracted into its own pr/ directory so it cannot overwrite them,
+# so a PR cannot change what `npm ci` installs next to DOCS_FERN_TOKEN.
 #
 # Required configuration:
 # - Organization secret: DOCS_FERN_TOKEN (from `fern token` for the nvidia Fern org)
@@ -31,6 +34,7 @@ on:
     types: [completed]
 
 permissions:
+  contents: read
   pull-requests: write
   actions: read
 
@@ -39,18 +43,27 @@ jobs:
     runs-on: linux-amd64-cpu8
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
     steps:
+      - name: Checkout trusted Fern CLI pin from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: tools/fern-cli
+          path: trusted
+          persist-credentials: false
+
       - name: Download fern sources and metadata
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: fern-preview
           run-id: ${{ github.event.workflow_run.id }}
+          path: pr
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Read PR metadata
         id: metadata
         run: |
-          echo "pr_number=$(cat preview-metadata/pr_number)" >> "$GITHUB_OUTPUT"
-          echo "head_ref=$(cat preview-metadata/head_ref)" >> "$GITHUB_OUTPUT"
+          echo "pr_number=$(cat pr/preview-metadata/pr_number)" >> "$GITHUB_OUTPUT"
+          echo "head_ref=$(cat pr/preview-metadata/head_ref)" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -58,14 +71,26 @@ jobs:
           node-version: '20'
 
       - name: Install Fern CLI
-        run: npm install -g "fern-api@$(jq -r .version fern/fern.config.json)"
+        run: |
+          # Install from main's hash-pinned lockfile, not the PR artifact. The PR's
+          # fern/fern.config.json must name the same version, so a PR that upgrades
+          # Fern gets no preview until its new pin has reached main. That is by
+          # design: installing the PR's lockfile here would expose DOCS_FERN_TOKEN.
+          pr_version="$(jq -r .version pr/fern/fern.config.json)"
+          main_version="$(jq -r .dependencies.\"fern-api\" trusted/tools/fern-cli/package.json)"
+          if [ "$pr_version" != "$main_version" ]; then
+            echo "::error::This PR sets Fern ${pr_version} but main pins ${main_version}. Previews install the CLI from main only, so a Fern upgrade PR gets no preview until it merges. See fern/README.md."
+            exit 1
+          fi
+          npm ci --ignore-scripts --prefix trusted/tools/fern-cli
+          echo "$GITHUB_WORKSPACE/trusted/tools/fern-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Generate preview URL
         id: generate-docs
         env:
           FERN_TOKEN: ${{ secrets.DOCS_FERN_TOKEN }}
           HEAD_REF: ${{ steps.metadata.outputs.head_ref }}
-        working-directory: ./fern
+        working-directory: ./pr/fern
         run: |
           set -o pipefail
           fern generate --docs --preview --id "$HEAD_REF" 2>&1 | tee /tmp/fern-output.log
@@ -83,8 +108,8 @@ jobs:
           PREVIEW_URL: ${{ steps.generate-docs.outputs.preview_url }}
         run: |
           CHANGED_FILES=""
-          if [ -f preview-metadata/changed_md_files ]; then
-            CHANGED_FILES=$(cat preview-metadata/changed_md_files)
+          if [ -f pr/preview-metadata/changed_md_files ]; then
+            CHANGED_FILES=$(cat pr/preview-metadata/changed_md_files)
           fi
 
           if [ -z "$CHANGED_FILES" ] || [ -z "$PREVIEW_URL" ]; then
