@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Slurm and Slinky `topology/tree` output no longer declares a switch twice when it has both compute nodes and child switches, which made slurmctld fail with `Switch (...) has already been defined`; per-partition YAML no longer lists `children` and `nodes` on one switch, which made Slurm drop the child switches. The directly attached nodes now sit under a new child switch named `<switch>-nodes` (a number is added if the name is taken). See [#725](https://github.com/dsx-ai-factory/topograph/issues/725).
+- The `slurm` and `slinky` engines leave out a switch, node, or block whose name `topology.conf`, `topology.yaml`, or (with `useDynamicNodes: true`) the node topology spec cannot represent, instead of writing a file that `slurmctld` fails to load. A switch is left out with everything below it, and each skip is logged as a warning. If nothing is left, a cluster-wide topology returns HTTP 400 and a per-partition topology falls back to flat. An unsupported character in `blockName.format` returns HTTP 400. See [Topograph with SLURM](docs/engines/slurm.md) and [Topograph Slinky Engine](docs/engines/slinky.md).
 
 ## [v1.3.0] - 2026-12-10
 

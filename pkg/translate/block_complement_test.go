@@ -44,7 +44,7 @@ func TestComplementMissingBaseBlock(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=B1",
@@ -74,7 +74,7 @@ func TestComplementMissingLeafSegment(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=B1",
@@ -113,7 +113,7 @@ func TestNoComplementWithoutTree(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 	require.NotContains(t, buf.String(), "BlockName=block002\n")
 	require.Contains(t, buf.String(), "BlockSizes=4,8,16")
 }
@@ -130,7 +130,7 @@ func TestNoComplementSingleBlockSize(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 	require.Equal(t, testBlockConfig1_2, buf.String())
 }
 
@@ -159,7 +159,7 @@ func TestComplementKeepsSeparateAccelerators(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=B1",
@@ -201,7 +201,7 @@ func TestComplementExcessHostsPerAccelerator(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	// 3 real base blocks (ceil(12/4)) padded to 4 (groupSize=4, ceil(3/4)*4=4).
 	expected := strings.Join([]string{
@@ -238,7 +238,7 @@ func TestComplementPartitionLocalDomainsOnly(t *testing.T) {
 	nt.blocks = partitionBlocks
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	// 3 real domains padded to 4 to reach the 16-node lastBS boundary.
 	expected := strings.Join([]string{
@@ -274,7 +274,7 @@ func TestDomainsForBlocksFilteredToPartitionNodes(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	// groupSize=2 (maxAccelSize=3, 2^1×2=4≥3); B1 splits into 2 base blocks.
 	// n4 belongs to another partition and must not appear.
@@ -317,7 +317,7 @@ func TestComplementMultiGroupRootExpansion6x16(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	// 16 base blocks (8 domain slots × 2 blocks each), 4 empty (2 empty domain slots × 2 blocks).
 	expected := strings.Join([]string{
@@ -381,7 +381,7 @@ func TestComplementMultiGroupRootExpansion3x72(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	// 16 base blocks (4 domain slots × 4 blocks each), 4 empty (1 empty domain slot × 4 blocks).
 	expected := strings.Join([]string{
@@ -460,7 +460,7 @@ func TestComplementMixedDomainSizesLCMPadding(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	// 8 real blocks from "a" + 2 real from "b" + 2 empty padding = 12 total; 96%32==0.
 	expected := strings.Join([]string{
@@ -522,7 +522,7 @@ func TestComplementSingleLevelMixedOversizedDomainsPreservesUniformSlots(t *test
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	// 8 base blocks per domain (uniform slot from the largest domain); b has 2 live + 6 empty.
 	expected := strings.Join([]string{
@@ -586,7 +586,7 @@ func TestComplementMixedLevelDomainsUseDualLevelSizing(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	// a: 8 blocks (oversized leaf, ceil(64/8)); b: 4 blocks (2 real + 2 empty padding); 96%32==0.
 	expected := strings.Join([]string{
@@ -637,7 +637,7 @@ func TestComplementWithMissingDomain(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=B1",
@@ -810,7 +810,7 @@ func TestComplementUnequalDomainSubDomainCounts(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=a.sd0",
@@ -888,7 +888,7 @@ func TestComplementOverflowRoundedToAggregateBoundary(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=a.sd0",
@@ -946,7 +946,7 @@ func TestComplementSmallSubDomainsRecursePerChild(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=d.sd0",
@@ -990,7 +990,7 @@ func TestComplementOddSubDomainCount(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=d.sd0",
@@ -1045,7 +1045,7 @@ func TestComplementFormatterProducesPerSubDomainBlocks(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false), "formatBlockNames must not error when Strategy 2 is skipped")
+	require.Nil(t, nt.toBlockTopology(&buf, false, false), "formatBlockNames must not error when Strategy 2 is skipped")
 
 	expected := strings.Join([]string{
 		"# r1=r1",
@@ -1084,7 +1084,7 @@ func TestComplementSingleLevelOversizedDomain(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=d",
@@ -1131,7 +1131,7 @@ func TestComplementDualLevel(t *testing.T) {
 	require.NoError(t, err)
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	expected := strings.Join([]string{
 		"# block001=rack-1-01",
@@ -1268,7 +1268,7 @@ func TestComplementSubDomainGranularityWithoutBlockSizes(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	require.Nil(t, nt.toBlockTopology(&buf, false))
+	require.Nil(t, nt.toBlockTopology(&buf, false, false))
 
 	// BlockSizes=[8,16] inferred from sub-domain structure; one block per rack sub-domain.
 	expected := strings.Join([]string{

@@ -39,7 +39,7 @@ func TestToTreeTopologySkeletonOnly(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	_, httpErr := nt.GenerateTopologyConfig(buf, true)
+	_, httpErr := nt.GenerateTopologyConfig(buf, true, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, "SwitchName=S1\n", buf.String())
 }
@@ -62,7 +62,7 @@ func TestToTreeTopologySkeletonOnlyMultipleTopLevelSwitches(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	_, httpErr := nt.GenerateTopologyConfig(buf, true)
+	_, httpErr := nt.GenerateTopologyConfig(buf, true, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, "SwitchName=SA\nSwitchName=SB\n", buf.String())
 }
@@ -83,7 +83,7 @@ func TestToTreeTopologySkeletonOnlyLeafTopLevel(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	_, httpErr := nt.GenerateTopologyConfig(buf, true)
+	_, httpErr := nt.GenerateTopologyConfig(buf, true, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, "SwitchName=S1\n", buf.String())
 }
@@ -110,7 +110,7 @@ func TestToTreeTopologySkeletonOnlyFullyTrimmedTiers(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	_, httpErr := nt.GenerateTopologyConfig(buf, true)
+	_, httpErr := nt.GenerateTopologyConfig(buf, true, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, "", buf.String())
 }
@@ -137,7 +137,7 @@ func TestToTreeTopologySkeletonOnlyComposesWithTrimTiers(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	_, httpErr := nt.GenerateTopologyConfig(buf, true)
+	_, httpErr := nt.GenerateTopologyConfig(buf, true, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, "SwitchName=fabric-1\n", buf.String())
 }
@@ -157,13 +157,13 @@ func TestToTreeTopologySkeletonOnlyDeepTree(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	_, httpErr := nt.GenerateTopologyConfig(buf, true)
+	_, httpErr := nt.GenerateTopologyConfig(buf, true, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, "SwitchName=T1\n", buf.String())
 
 	// Sanity check the non-skeleton path still emits every tier.
 	buf.Reset()
-	_, httpErr = nt.GenerateTopologyConfig(buf, false)
+	_, httpErr = nt.GenerateTopologyConfig(buf, false, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, "SwitchName=T1 Switches=T2\nSwitchName=T2 Switches=T3\nSwitchName=T3 Nodes=Node001\n", buf.String())
 }
@@ -183,7 +183,7 @@ func TestToTreeTopologyNodeNameEqualsPrefix(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	_, httpErr := nt.GenerateTopologyConfig(buf, false)
+	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, "SwitchName=S1 Nodes=gpu,gpu[1-2]\n", buf.String())
 }
@@ -214,7 +214,7 @@ func TestToTreeTopologyNodesAndSwitchesOnOneSwitch(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	topologies, httpErr := nt.GenerateTopologyConfig(buf, false)
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, `SwitchName=nn-1 Switches=nn-2
 SwitchName=nn-2 Switches=nn-3
@@ -242,7 +242,7 @@ func TestToTreeTopologyNodesAndSwitchesNamedSwitches(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	_, httpErr := nt.GenerateTopologyConfig(buf, false)
+	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, `# switch.3.1=nn-1
 SwitchName=switch.3.1 Switches=switch.2.1
@@ -272,7 +272,7 @@ func TestToTreeTopologyNodesAndSwitchesNameTaken(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	_, httpErr := nt.GenerateTopologyConfig(buf, false)
+	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, `SwitchName=S1 Switches=S2,S1-nodes-2
 SwitchName=S1-nodes Nodes=n2
@@ -295,7 +295,7 @@ func TestToTreeTopologyNodesAndSwitchesNameEqualsID(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	topologies, httpErr := nt.GenerateTopologyConfig(buf, false)
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, `# S1=S1
 SwitchName=S1 Switches=S2,S1-nodes
