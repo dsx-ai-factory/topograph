@@ -21,6 +21,7 @@ on:
       - 'docs/**'
       - 'fern/**'
       - 'tools/check-docs-*'
+      - 'tools/fern-cli/**'
       - '.github/workflows/fern-docs-ci.yml'
     branches:
       - "pull-request/[0-9]+"

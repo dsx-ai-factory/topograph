@@ -37,6 +37,7 @@ on:
     paths:
       - 'docs/**'
       - 'fern/**'
+      - 'tools/fern-cli/**'
       - '.github/workflows/fern-docs-preview-build.yml'
 
 permissions:
