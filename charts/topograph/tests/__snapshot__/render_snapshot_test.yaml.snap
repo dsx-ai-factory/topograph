@@ -550,7 +550,7 @@ renders default values.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -603,7 +603,7 @@ renders default values.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1223,7 +1223,7 @@ renders values.k8s.gateway-api-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1276,7 +1276,7 @@ renders values.k8s.gateway-api-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1914,7 +1914,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1967,7 +1967,7 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2589,7 +2589,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2642,7 +2642,7 @@ renders values.k8s.gcp-service-account-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3293,7 +3293,7 @@ renders values.k8s.ib-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3346,7 +3346,7 @@ renders values.k8s.ib-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3986,7 +3986,7 @@ renders values.slinky.block-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4039,7 +4039,7 @@ renders values.slinky.block-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4691,7 +4691,7 @@ renders values.slinky.partition-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4744,7 +4744,7 @@ renders values.slinky.partition-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -5370,7 +5370,7 @@ renders values.slinky.tree-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -5423,7 +5423,7 @@ renders values.slinky.tree-example.yaml:
         checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
         checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
-        helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+        helm.sh/hook-delete-policy: before-hook-creation
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
