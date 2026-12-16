@@ -148,6 +148,10 @@ only after a request runs.
 
 The API returns `202 Accepted` with a request ID. Fetch the result with
 `GET /v1/topology?uid=<id>`. See the [topology API reference](https://github.com/dsx-ai-factory/topograph/blob/main/docs/api.md#2-topology-request-endpoint).
+Each API Pod keeps its results in memory. With multiple replicas, send the
+generation request and all result lookups to the same Pod, for example through
+a port-forward to that Pod. The default `replicaCount: 1` also lets callers use
+the Service for both requests.
 When `networkPolicy.enabled=true`, use `networkPolicy.extraIngress` to allow
 callers outside the release to reach the API server's port.
 

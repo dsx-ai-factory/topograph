@@ -144,6 +144,12 @@ The Node Observer deletes this release's mapping resources when the plugin is di
      -l "topograph.run/node-metadata-plugin=nic-topology,app.kubernetes.io/managed-by=topograph,app.kubernetes.io/instance=$RELEASE"
    ```
 
+   If mappings remain, check the observer logs for cleanup errors or
+   `identity validation failed`. An invalid mapping stays in place. Check its
+   release labels, namespace, Node reference and owner reference against the
+   installation records before repairing or deleting that individual mapping.
+   Verify the list is empty before continuing.
+
 3. Upgrade again with `nodeObserver.enabled=false`.
 
 ## Configuration
