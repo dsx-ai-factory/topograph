@@ -68,8 +68,8 @@ for ((i = 0; i < count; i++)); do
       [ -n "${ok}" ] || continue
       applied=$((applied + 1))
       while IFS=$'\t' read -r check reason; do
-        KIND="${kind}" MATCH="${match}" ID="${check}" REASON="${reason}" \
-          yq -i '(select(.kind == strenv(KIND) and (eval(strenv(MATCH))))
+        KIND="${kind}" MATCH="${match}" WHEN="${when}" ID="${check}" REASON="${reason}" \
+          yq -i '(select(.kind == strenv(KIND) and (eval(strenv(MATCH))) and (eval(strenv(WHEN))))
                   | .metadata.annotations["checkov.io/skip-" + strenv(ID)]) = strenv(ID) + "=" + strenv(REASON)' "${file}"
       done < <(yq ".skips[${i}].checks | to_entries | .[] | [.key, .value] | @tsv" "${skips}")
     done < <(grep -rlE "^kind: ${kind}\$" "${dir}" 2>/dev/null || true)
