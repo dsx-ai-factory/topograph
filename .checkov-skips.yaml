@@ -53,10 +53,22 @@ skips:
 
   # The restricted-v2 example leaves runAsUser unset so the OpenShift SCC
   # assigns the UID from the namespace range; a fixed UID would be rejected.
+  # The API server, the Node Observer, and the helm test pods all use that
+  # override, so each skip applies only in that example and only while
+  # runAsUser is unset on the pod and on every container, so a container that
+  # picks its own low UID is still reported. Pods keep their security context
+  # under .spec, not .spec.template.spec, so they have their own entry.
   - kind: Deployment
     variant: values.k8s.openshift-restricted
-    match: '.metadata.labels["app.kubernetes.io/name"] == "node-observer"'
-    when: '.spec.template.spec.securityContext.runAsUser == null'
+    match: '.metadata.labels["app.kubernetes.io/name"] == "node-observer" or .metadata.labels["app.kubernetes.io/name"] == "topograph"'
+    when: '.spec.template.spec.securityContext.runAsUser == null and (.spec.template.spec.containers | all_c(.securityContext.runAsUser == null))'
+    checks:
+      CKV_K8S_40: The OpenShift restricted-v2 SCC assigns the UID from the namespace range; a fixed runAsUser would be rejected
+
+  - kind: Pod
+    variant: values.k8s.openshift-restricted
+    match: '.metadata.annotations["helm.sh/hook"] == "test"'
+    when: '.spec.securityContext.runAsUser == null and (.spec.containers | all_c(.securityContext.runAsUser == null))'
     checks:
       CKV_K8S_40: The OpenShift restricted-v2 SCC assigns the UID from the namespace range; a fixed runAsUser would be rejected
 
