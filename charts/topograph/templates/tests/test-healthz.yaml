@@ -24,7 +24,7 @@ metadata:
     {{- include "topograph.labels" . | nindent 4 }}
   annotations:
     "helm.sh/hook": test
-    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+    "helm.sh/hook-delete-policy": before-hook-creation
     # Checkov skips for this pod only. It runs one command and exits, with
     # restartPolicy Never and no Service in front of it, so the exit code is the
     # health signal that helm test reads.
