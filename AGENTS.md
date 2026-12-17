@@ -304,6 +304,14 @@ the chart and injects them in CI.
   and `checks` mapping each check ID to a written reason. Give every skip a
   `when` unless it holds in every render. A skip without its condition stays in
   force after the reason stops being true.
+- Write `match` as a positive test, never as a negation such as `... | not`:
+  "everything except X" is hard to read and quietly covers resources added
+  later. Select a resource by a stable label, for example
+  `.metadata.labels["app.kubernetes.io/name"] == "node-observer"`, rather than
+  by a name pattern, which depends on the release name. Give two workloads of
+  the same kind their own entries, each matching itself. Write `when` as a
+  positive test too, unless the justification is itself an absence, such as a
+  `securityContext` with no `runAsUser`.
 - Do not use `skip-path` in `.checkov.yaml` for a single check: it disables
   every check on the file. Use `skip-check` there only for a check that does not
   apply to the chart as a whole, with a justification comment.
