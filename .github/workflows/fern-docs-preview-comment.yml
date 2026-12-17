@@ -23,13 +23,24 @@
 # artifact is extracted into its own pr/ directory so it cannot overwrite them,
 # so a PR cannot change what `npm ci` installs next to DOCS_FERN_TOKEN.
 #
+# Everything in the artifact is written by PR code, so it is treated as data.
+# The PR number and preview ID come from the triggering run's head branch,
+# which GitHub sets, not from the artifact. The job runs only for a successful
+# push run of a pull-request/<n> branch in this repository, which copy-pr-bot
+# creates after a maintainer vets the PR.
+#
+# zizmor reports every workflow_run trigger as dangerous-triggers. The finding
+# is ignored inline below because this workflow is the privileged half of the
+# build/comment split GitHub recommends: the build half runs PR code with no
+# secrets, and this half never runs PR code.
+#
 # Required configuration:
 # - Organization secret: DOCS_FERN_TOKEN (from `fern token` for the nvidia Fern org)
 
 name: "Preview Fern Docs: Comment"
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] see the header comment
     workflows: ["Preview Fern Docs: Build"]
     types: [completed]
 
@@ -41,7 +52,11 @@ permissions:
 jobs:
   preview:
     runs-on: linux-amd64-cpu8
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'pull-request/')
     steps:
       - name: Checkout trusted Fern CLI pin from main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,9 +76,18 @@ jobs:
 
       - name: Read PR metadata
         id: metadata
+        env:
+          # Set by GitHub for the triggering run; the artifact's own
+          # pr_number and head_ref files are written by PR code and not read.
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
-          echo "pr_number=$(cat pr/preview-metadata/pr_number)" >> "$GITHUB_OUTPUT"
-          echo "head_ref=$(cat pr/preview-metadata/head_ref)" >> "$GITHUB_OUTPUT"
+          pr_number="${HEAD_BRANCH#pull-request/}"
+          if [[ ! "$pr_number" =~ ^[0-9]+$ ]]; then
+            echo "::error::Unexpected head branch for a docs preview: ${HEAD_BRANCH}"
+            exit 1
+          fi
+          echo "pr_number=${pr_number}" >> "$GITHUB_OUTPUT"
+          echo "head_ref=pull-request/${pr_number}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -83,7 +107,6 @@ jobs:
             exit 1
           fi
           npm ci --ignore-scripts --prefix trusted/tools/fern-cli
-          echo "$GITHUB_WORKSPACE/trusted/tools/fern-cli/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Generate preview URL
         id: generate-docs
@@ -93,7 +116,10 @@ jobs:
         working-directory: ./pr/fern
         run: |
           set -o pipefail
-          fern generate --docs --preview --id "$HEAD_REF" 2>&1 | tee /tmp/fern-output.log
+          # Call the CLI by its full path rather than adding it to GITHUB_PATH,
+          # so no later step's PATH depends on a file this job writes.
+          FERN="$GITHUB_WORKSPACE/trusted/tools/fern-cli/node_modules/.bin/fern"
+          "$FERN" generate --docs --preview --id "$HEAD_REF" 2>&1 | tee /tmp/fern-output.log
           URL=$(grep -oP 'Published docs to \K.*(?= \()' /tmp/fern-output.log || true)
           if [ -z "$URL" ]; then
             echo "::error::Failed to generate preview URL. See fern output above."
