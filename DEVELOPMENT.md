@@ -285,7 +285,9 @@ pushes for each PR; the first four also run on `main`:
 - `.github/workflows/slinky-test.yaml`: Slinky engine integration tests; can
   also be run manually
 - `.github/workflows/fern-docs-ci.yml`: Fern docs checks when `docs/` or
-  `fern/` changes
+  `fern/` changes. The Fern CLI comes from the lockfile in `tools/fern-cli/`
+  (`npm ci`), and the job fails if its version differs from
+  `fern/fern.config.json`; see `fern/README.md` to upgrade it
 - `.github/workflows/fern-docs-preview-build.yml` and
   `.github/workflows/fern-docs-preview-comment.yml`: build a Fern docs
   preview when `docs/` or `fern/` changes and post its link on the PR
@@ -342,6 +344,19 @@ Keep the glob quoted so that Node expands it, not the shell:
 
 ```bash
 node --test '.github/tests/**/*.test.mjs'
+```
+
+`.github/workflows/pr-description.yaml` runs on the pull request itself
+rather than on the `pull-request/<n>` branch, since it reads only the
+description, and it has no local equivalent for a real PR. Its trigger is
+`pull_request_target`, so every run uses the workflow as it is on `main`: on
+a pull request that edits the workflow, the check still applies the old
+rules, and the edit takes effect once it merges. What checks such an edit
+is the test file, which runs the rules in the edited workflow against the
+fixture bodies in `.github/tests/fixtures/pr-description/`:
+
+```bash
+node --test .github/tests/pr-description.test.mjs
 ```
 
 `make qualify` and `make chart-test` (when charts changed) passing locally

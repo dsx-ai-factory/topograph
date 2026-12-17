@@ -142,6 +142,11 @@ func healthz(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("OK\n"))
 }
 
+type generationRequest struct {
+	*topology.Request
+	configuredRefresh bool
+}
+
 func generate(w http.ResponseWriter, r *http.Request) {
 	tr := readRequest(w, r)
 	if tr == nil {
@@ -149,7 +154,7 @@ func generate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check for test provider short-circuit [test cases handling]
-	if test.HandleTestProviderRequest(w, tr) {
+	if test.HandleTestProviderRequest(w, tr.Request) {
 		return
 	}
 
@@ -163,7 +168,7 @@ func generate(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(uid))
 }
 
-func readRequest(w http.ResponseWriter, r *http.Request) *topology.Request {
+func readRequest(w http.ResponseWriter, r *http.Request) *generationRequest {
 	start := time.Now()
 
 	if r.Method != http.MethodPost {
@@ -183,8 +188,9 @@ func readRequest(w http.ResponseWriter, r *http.Request) *topology.Request {
 
 	// Use config only when the entire provider/credentials/engine selection is empty.
 	// A request that supplies any of it must supply all required fields itself.
-	if tr.Provider.Name == "" && len(tr.Provider.Creds) == 0 && len(tr.Provider.Params) == 0 &&
-		tr.Engine.Name == "" && len(tr.Engine.Params) == 0 {
+	usesConfig := tr.Provider.Name == "" && len(tr.Provider.Creds) == 0 && len(tr.Provider.Params) == 0 &&
+		tr.Engine.Name == "" && len(tr.Engine.Params) == 0
+	if usesConfig {
 		tr.Provider = topology.Provider{
 			Name:   srv.cfg.Provider.Name,
 			Creds:  srv.cfg.Credentials,
@@ -210,10 +216,10 @@ func readRequest(w http.ResponseWriter, r *http.Request) *topology.Request {
 	}
 	klog.InfoS("Topology request", "provider", tr.Provider.Name, "engine", tr.Engine.Name, "regions", len(tr.Nodes), "nodes", nodes)
 	if v := klog.V(4); v.Enabled() {
-		v.Infof("Topology request: %s", tr.String())
+		v.Infof("Topology request: %q", tr.String())
 	}
 
-	return tr
+	return &generationRequest{Request: tr, configuredRefresh: usesConfig && len(tr.Nodes) == 0}
 }
 
 func validate(tr *topology.Request) error {
@@ -281,9 +287,8 @@ func writeResultResponse(uid string, w http.ResponseWriter) {
 		// rather than panic on a handler that returns something else.
 		data, ok := res.Ret.([]byte)
 		if !ok {
-			msg := fmt.Sprintf("request ID %s has an unexpected result type %T", uid, res.Ret)
-			klog.Error(msg)
-			http.Error(w, msg, http.StatusInternalServerError)
+			klog.Errorf("request ID %q has an unexpected result type %T", uid, res.Ret)
+			http.Error(w, "unexpected result type", http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(res.Status)
@@ -296,7 +301,7 @@ func writeResultResponse(uid string, w http.ResponseWriter) {
 	}
 }
 
-func httpError(w http.ResponseWriter, provider, engine, msg string, code int, duration time.Duration) *topology.Request {
+func httpError(w http.ResponseWriter, provider, engine, msg string, code int, duration time.Duration) *generationRequest {
 	metrics.AddTopologyRequest(provider, engine, code, duration)
 	http.Error(w, msg, code)
 	return nil

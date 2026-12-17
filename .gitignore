@@ -23,3 +23,6 @@
 # Rendered chart and Checkov SARIF from the chart scan (.github/workflows/chart-scan.yaml)
 /rendered-chart/
 /results.sarif
+
+# Fern CLI install (tools/fern-cli)
+tools/fern-cli/node_modules/
