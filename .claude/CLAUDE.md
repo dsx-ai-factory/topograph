@@ -351,20 +351,25 @@ publicly releases the fix. An agent follows these rules:
   disclosed only through NVIDIA Security Bulletins, whatever the severity or origin.
 - *Third-party CVE*: a vulnerability in something Topograph consumes but NVIDIA does not
   own: a base image or OS package (Ubuntu, glibc, tar), a Go module, an npm or pip
-  package, a Helm dependency. Third-party CVEs are already public upstream.
+  package, a Helm dependency. Third-party CVEs are already public upstream, and NVIDIA
+  policy lets third-party vulnerability information be shared.
 
-**Rules for every commit and PR (prerequisite).**
+**Commits and PRs (prerequisite).**
 
-- Never put CVE identifiers, vulnerability details, exploit or reproduction details,
-  scanner findings, or code-scanning alert numbers in a commit message, PR title, PR
-  description, branch name, issue, discussion, or comment, for either kind of CVE. This
-  repository is stricter than NVIDIA policy on third-party CVEs: describe the change
-  neutrally (for example "bump the base image digest" or "update dependency X to
-  version Y") and keep the security rationale internal.
-- A PR that fixes an NVIDIA vulnerability may carry only this sentence about it: "This
-  PR addresses known security issues. For the latest NVIDIA Vulnerability Disclosure
-  Information visit https://www.nvidia.com/en-us/security/, for acknowledgement please
-  reach out to the NVIDIA PSIRT team at PSIRT@nvidia.com". Do not add details to it.
+- NVIDIA CVEs: never put an NVIDIA CVE identifier, vulnerability detail, exploit or
+  reproduction detail, or scanner finding in a commit message, PR title, PR description,
+  branch name, issue, discussion, or comment. A PR that fixes an NVIDIA vulnerability
+  may carry only this sentence about it: "This PR addresses known security issues. For
+  the latest NVIDIA Vulnerability Disclosure Information visit
+  https://www.nvidia.com/en-us/security/, for acknowledgement please reach out to the
+  NVIDIA PSIRT team at PSIRT@nvidia.com". Do not add details to it.
+- Third-party CVEs: a commit message or PR may name the affected component, the version
+  it moved to, and the public CVE identifier (for example "bump the base image digest to
+  pick up the glibc fix for CVE-YYYY-NNNN"). Keep it factual: no exploit or reproduction
+  detail, no speculation about how Topograph is affected, and no links to or numbers
+  from private code-scanning results.
+- If you cannot tell whether a CVE is third-party or NVIDIA's, treat it as an NVIDIA CVE
+  and ask the maintainer.
 - Check the commit message and PR text against these rules before pushing or running
   `gh pr create`.
 
@@ -375,11 +380,8 @@ publicly releases the fix. An agent follows these rules:
   latest NVIDIA Vulnerability Disclosure Information visit
   https://www.nvidia.com/en-us/security/". Add it under `### Security` only once PSIRT
   or the maintainer says the fix is public; until then leave the entry out.
-- Third-party CVEs may be named in release notes or the changelog, because NVIDIA policy
-  lets third-party vulnerability information be shared there. List the affected
-  component, the version it moved to, and the public CVE identifier, with no
-  exploit detail. Do this only when the maintainer asks for it; by default, record a
-  third-party update as a plain dependency or base image bump.
+- Third-party CVEs may be listed under `### Security`: the affected component, the
+  version it moved to, and the public CVE identifier, with no exploit detail.
 
 **Reporting and handling.**
 
@@ -390,9 +392,8 @@ publicly releases the fix. An agent follows these rules:
   web form or `psirt@nvidia.com` named in `SECURITY.md`.
 - Do not share details with third parties while a report is under embargo, and do not
   assign or request a CVE; PSIRT assigns CVE identifiers for NVIDIA products.
-- When a third-party CVE needs a fix, fix it with a plain dependency or base image
-  update (pinned by digest or exact version, see "Pin CI and build dependencies") and
-  follow the neutral-wording rules above. Do not open a public issue to track it.
+- Fix a third-party CVE with a plain dependency or base image update, pinned by digest
+  or exact version (see "Pin CI and build dependencies").
 - Security fixes land in the latest minor release line and are not backported. Do not
   open backport PRs for them.
 
@@ -456,4 +457,4 @@ Keep the template structure and tick the boxes that apply.
 - [ ] No credential, API key, token, or environment variable value appears anywhere in the diff
 - [ ] Every new file has a license header (`make license-header-check`)
 - [ ] Every commit has a DCO sign-off
-- [ ] No CVE identifiers (NVIDIA or third-party), vulnerability details, scanner findings, or alert numbers appear in any commit message, PR title, or PR text; NVIDIA CVE fixes use only the approved PSIRT sentence
+- [ ] No NVIDIA CVE identifiers or vulnerability details appear in any commit message, PR title, or PR text (only the approved PSIRT sentence); third-party CVEs are named factually, with no exploit detail
