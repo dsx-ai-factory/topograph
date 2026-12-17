@@ -31,10 +31,14 @@ never to a GitHub issue or pull request. For this skill that means:
   which anyone can reproduce by scanning it. What must stay private is triage,
   meaning any conclusion about whether Topograph is actually affected (next
   bullets).
-- **Still keep scan results out of issues, PR descriptions, commit messages,
-  and code comments.** Copying a finding into prose is one sentence away from
-  stating a conclusion about it. Findings belong in Security > Code scanning,
-  and a revision's PR description says what changed, not what the scan found.
+- **Keep scan output and exposure conclusions out of issues, PR descriptions,
+  commit messages, and code comments.** Copying a finding into prose is one
+  sentence away from stating a conclusion about it. A commit message or PR
+  description may name the public third-party component, the version it moved
+  to, and the public CVE identifier (the `AGENTS.md` rules for third-party
+  CVEs). It must not paste scanner output, cite code-scanning alert numbers,
+  or say whether Topograph is affected. Findings belong in Security > Code
+  scanning.
 - **A `not_affected` statement about a published third-party CVE is fine to
   commit.** That is what `.openvex.json` is for, and its `impact_statement`
   is public by design.
@@ -481,7 +485,7 @@ an 8,010-byte changelog that then shipped, signed, on seven release images
 | Kind of rationale | Where it goes |
 | --- | --- |
 | Why one CVE does not affect Topograph, with evidence | that statement's `impact_statement` |
-| What a revision changed and how it was verified | the PR description (no scan output, per the security policy) |
+| What a revision changed and how it was verified | the PR description (no scan output, alert numbers, or exposure conclusions, per the security policy) |
 | A check that needs a later run, a negative result, a decision not to act | `vex-state.yaml` |
 | Anything else | nowhere |
 
