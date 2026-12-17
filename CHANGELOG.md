@@ -8,11 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Prometheus metrics for the last successful configured topology refresh and its most recent completed refresh status.
+
 - OpenShift `restricted-v2` Helm values example for the Kubernetes node-label provider with the Node Data Broker disabled ([#737](https://github.com/dsx-ai-factory/topograph/issues/737)).
 - DSX provider (`dsx`) reads the DSX Topology API. The required `vpc_id` parameter selects `GET /v1/topology/vpcs/{vpc_id}/nodes`. Authenticates with a static `token`, ambient Envoy SVID, or OAuth2 client credentials (credentials `client_id`, `client_secret`, `token_url`, and optional `scopes`), through the shared `httpauth` package. Page size is clamped to 100–1000.
 
 ### Changed
 
+- Configured refreshes using the graph or Kubernetes engine return HTTP 503 when discovery finds no nodes and preserve the last successful output.
 - Go toolchain upgraded from **1.27.4** to **1.27.5** across the module, container build, and CI.
 - The InfiniBand providers (`infiniband-bm`, `infiniband-k8s`) log one warning that names the requested nodes that no HCA node description matches, which were left out of the topology without a trace. An HCA that still has the node description set by the adapter firmware, such as `MT4129 ConnectX7   Mellanox Technologies`, carries no host name. The [provider guide](docs/providers/infiniband.md) now states this prerequisite and how `rdma-ndd` meets it. See [#748](https://github.com/dsx-ai-factory/topograph/issues/748).
 - Helm chart: the API server, Node Observer, and Node Data Broker pods set `automountServiceAccountToken` explicitly. The API server no longer mounts the service account token when neither its engine (`k8s`, `slinky`, `nfd`) nor its provider (`dra`, `k8s-node-labels`, `infiniband-k8s`, `crusoe`) calls the Kubernetes API, for example the `slurm` engine with a cloud provider. Set the new `serviceAccount.forceAutomount: true` to keep the token when clients send topology requests that select such an engine or provider themselves; RBAC for those requests is not rendered and must be granted separately. `serviceAccount.automount: false` turns the token off for the API server whatever the engine, provider, or `forceAutomount`; it does not affect the Node Observer or Node Data Broker. The Node Observer and Node Data Broker pods follow `nodeObserver.serviceAccount.automount` and `nodeDataBroker.serviceAccount.automount` as before. Workloads that mount the token carry a `checkov.io/skip1` annotation for `CKV_K8S_38` explaining why.

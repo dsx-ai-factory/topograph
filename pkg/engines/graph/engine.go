@@ -66,6 +66,11 @@ func getParameters(params engines.Config) (*Params, error) {
 	return p, nil
 }
 
+// RequiresDiscoveredNodesForRefresh keeps the previous graph when a refresh finds no nodes.
+func (*GraphEngine) RequiresDiscoveredNodesForRefresh() bool {
+	return true
+}
+
 func (eng *GraphEngine) GenerateOutput(_ context.Context, graph *topology.Graph, _ map[string]any) ([]byte, *httperr.Error) {
 	doc := makeInstancesDocument(graphInstances(graph, eng.requested))
 	data, err := json.Marshal(doc)
