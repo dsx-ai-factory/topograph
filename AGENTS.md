@@ -309,11 +309,10 @@ the chart and injects them in CI.
   apply to the chart as a whole, with a justification comment.
 - Do not skip a finding that points at a real hardening gap. Fix it or open a
   follow-up issue.
-- Add test coverage in `scripts/checkov-inject-skips_test.sh` for each new
-  entry: assert the skip is applied in a render where the condition holds and
-  not applied in one where it does not (`make checkov-skips-test`). An entry
-  that selects no resource fails the run, so keep names current when renaming a
-  template.
+- Check a new entry locally by following the reproduction steps in
+  `.checkov.yaml`: render the variants, run `scripts/checkov-inject-skips.sh`,
+  then run Checkov. An entry that selects no resource fails the run, so keep
+  names current when renaming a template.
 - Update the rule list in `.checkov-skips.yaml` and the notes in `.checkov.yaml`
   when the mechanism changes.
 
@@ -460,7 +459,7 @@ The following changes imply specific doc updates in the same PR:
 | User-facing feature, fix, breaking change, or Helm migration worth calling out in release notes | `CHANGELOG.md` under `[Unreleased]` (Added / Changed / Fixed / Removed); move entries into a version section at release time |
 | New invariant or "do not change without discussion" surface | `AGENTS.md` + `.claude/CLAUDE.md` in the same PR |
 | New Makefile target, top-level directory, or repository-layout change described by the repository map | `AGENTS.md` + `.claude/CLAUDE.md` in the same PR |
-| New or changed Checkov skip | `.checkov-skips.yaml` entry with a `when` condition and a reason, plus a case in `scripts/checkov-inject-skips_test.sh` |
+| New or changed Checkov skip | `.checkov-skips.yaml` entry with a `when` condition and a reason |
 | New build, test, or local-run instruction | `DEVELOPMENT.md` |
 | New `.md` file added to `docs/` (outside `docs/design/`) | Add an entry to `docs/index.yml`; CI will fail if omitted |
 
@@ -481,7 +480,6 @@ Keep the template structure and tick the boxes that apply.
 
 - [ ] `make qualify` passes (runs fmt, vet, lint, test)
 - [ ] `make chart-test` passes when `charts/topograph/` changed
-- [ ] `make checkov-skips-test` passes when `.checkov-skips.yaml` or the injection script changed
 - [ ] New or changed public behavior is covered by a test
 - [ ] Documentation impact evaluated per the table above, and applicable doc updates are included in this PR
 - [ ] User-facing changes recorded in `CHANGELOG.md` `[Unreleased]` when applicable

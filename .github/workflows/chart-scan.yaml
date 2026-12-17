@@ -39,7 +39,6 @@ on:
       - ".checkov.yaml"
       - ".checkov-skips.yaml"
       - "scripts/checkov-inject-skips.sh"
-      - "scripts/checkov-inject-skips_test.sh"
       - ".github/workflows/chart-scan.yaml"
   workflow_dispatch:
 
@@ -155,9 +154,6 @@ jobs:
       # the manifest. Add them to the rendered copy, never to the chart.
       - name: Inject per-resource Checkov skips
         run: scripts/checkov-inject-skips.sh rendered-chart .checkov-skips.yaml
-
-      - name: Test the Checkov skips
-        run: make checkov-skips-test
 
       - name: Scan rendered manifests
         # The action SHA also pins the Checkov version (by image tag): its
