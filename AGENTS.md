@@ -319,9 +319,13 @@ the chart and injects them in CI.
   matching itself, and leave `match` off only when every resource of that kind
   should get the skip.
 - Restrict a skip that exists for specific examples with `variant`, given as
-  an explicit list of render directory names, so a new variant that triggers the
-  same finding is reported until someone reviews it and adds it. Leave `variant`
-  off only when the skip holds in every render.
+  explicit render directory names, not a glob: a single name for one example, a
+  list for several. A new variant that triggers the same finding is then
+  reported until someone reviews it and adds it. Leave `variant` off only when
+  the skip holds in every render.
+- When a skip's justification depends on a setting that a pod and its
+  containers can both set, such as `runAsUser`, have `when` check both levels,
+  so a container that sets the value itself is still reported.
 - Do not use `skip-path` in `.checkov.yaml` for a single check: it disables
   every check on the file. Use `skip-check` there only for a check that does not
   apply to the chart as a whole, with a justification comment.
