@@ -340,7 +340,7 @@ get a **Verified** badge once the public key is uploaded to your GitHub account.
 
 ### Potential security issues
 
-[SECURITY.md](../SECURITY.md) is the authority on reporting and disclosure. Vulnerability
+[SECURITY.md](SECURITY.md) is the authority on reporting and disclosure. Vulnerability
 reports are handled under NVIDIA PSIRT's coordinated disclosure policy and stay under
 embargo until NVIDIA publicly releases the fix. An agent follows these rules:
 
