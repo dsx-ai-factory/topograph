@@ -22,8 +22,10 @@
 # Gateway API, the Node Data Broker), so the default values alone would miss
 # most of what users deploy. Checkov's helm framework renders only the default
 # values, which is why this workflow renders each variant itself and scans
-# with the kubernetes framework. Skips and their justifications live in
-# .checkov.yaml.
+# with the kubernetes framework. Check-wide skips and their justifications live
+# in .checkov.yaml; per-resource skips live in .checkov-skips.yaml and are
+# injected into the rendered manifests as checkov.io/skip annotations, so the
+# chart itself carries none of them.
 
 name: Chart Scan
 
@@ -35,6 +37,8 @@ on:
     paths:
       - "charts/**"
       - ".checkov.yaml"
+      - ".checkov-skips.yaml"
+      - "scripts/checkov-inject-skips.sh"
       - ".github/workflows/chart-scan.yaml"
   workflow_dispatch:
 
@@ -146,6 +150,11 @@ jobs:
                   example.conf: example
           VALUES
 
+      # Checkov scopes a skip to one resource only through an annotation on
+      # the manifest. Add them to the rendered copy, never to the chart.
+      - name: Inject per-resource Checkov skips
+        run: scripts/checkov-inject-skips.sh rendered-chart .checkov-skips.yaml
+
       - name: Scan rendered manifests
         # The action SHA also pins the Checkov version (by image tag): its
         # action.yml runs docker://ghcr.io/bridgecrewio/checkov:3.3.30.
@@ -164,11 +173,11 @@ jobs:
           # then block merges is a maintainer decision (#600).
           soft_fail: true
 
-      # Checkov writes a check skipped by a checkov.io/skip annotation (the
-      # helm test pods' CKV_K8S_8 and CKV_K8S_9) into the SARIF as a result with
-      # an inSource suppression. Code scanning still opens an alert for it and
+      # Checkov writes a check skipped by a checkov.io/skip annotation (the ones
+      # scripts/checkov-inject-skips.sh adds from .checkov-skips.yaml) into the
+      # SARIF as a result with an inSource suppression. Code scanning still opens an alert for it and
       # does not close it, so upload a copy without the suppressed results. The
-      # reviewed justification stays in the chart annotation. The original is
+      # reviewed justification stays in .checkov-skips.yaml. The original is
       # kept in the run artifact. Checkov runs in a container and leaves
       # results.sarif owned by root, so write a new file instead of
       # overwriting it.

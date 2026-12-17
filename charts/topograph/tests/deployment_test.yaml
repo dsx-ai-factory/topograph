@@ -477,10 +477,6 @@ tests:
           path: spec.template.spec.automountServiceAccountToken
           value: true
         template: templates/deployment.yaml
-      - matchRegex:
-          path: metadata.annotations["checkov.io/skip1"]
-          pattern: ^CKV_K8S_38=
-        template: templates/deployment.yaml
 
   - it: mounts the service account token when only the provider calls the Kubernetes API
     set:
@@ -526,10 +522,6 @@ tests:
       - equal:
           path: spec.template.spec.automountServiceAccountToken
           value: true
-        template: templates/deployment.yaml
-      - matchRegex:
-          path: metadata.annotations["checkov.io/skip1"]
-          pattern: ^CKV_K8S_38=serviceAccount\.forceAutomount
         template: templates/deployment.yaml
 
   - it: does not mount the service account token when forceAutomount is set but automount is false

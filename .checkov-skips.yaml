@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Per-resource Checkov skips for the chart scan. Checkov can only scope a skip
+# to one resource through a checkov.io/skip annotation on the rendered
+# manifest. scripts/checkov-inject-skips.sh adds those annotations to the
+# rendered manifests in CI, after `helm template` and before Checkov runs, so
+# the chart templates and the manifests users install carry no scanner
+# metadata.
+#
+# Each entry has:
+#   kind     the resource kind
+#   variant  optional: a render directory name or glob, or a list of them
+#            ("values", an example values file name without .yaml, or
+#            "opt-in-features"); default is every one. Prefer an explicit list
+#            for a skip that exists only for specific examples, so a new
+#            variant is reported until it is reviewed and added.
+#   match    optional yq expression selecting resources of that kind; select
+#            by a stable label, not by name
+#   when     optional yq expression that must be true for a selected resource
+#            to get the skip. It states the condition that justifies the
+#            skip, so a render where it no longer holds reports the finding
+#            again instead of keeping a skip without a reason.
+#   checks   check ID to justification
+# An entry that selects no resource in any variant fails the scan, so a
+# renamed resource cannot leave a stale skip behind.
+skips:
+  # The API server mounts the service account token when its engine or
+  # provider calls the Kubernetes API, or serviceAccount.forceAutomount is set.
+  - kind: Deployment
+    match: '.metadata.labels["app.kubernetes.io/name"] == "topograph"'
+    when: '.spec.template.spec.automountServiceAccountToken == true'
+    checks:
+      CKV_K8S_38: The selected engine or provider calls the Kubernetes API with the service account token, or serviceAccount.forceAutomount mounts it for engines or providers selected in topology requests
+
+  - kind: Deployment
+    match: '.metadata.labels["app.kubernetes.io/name"] == "node-observer"'
+    when: '.spec.template.spec.automountServiceAccountToken == true'
+    checks:
+      CKV_K8S_38: The Node Observer watches Nodes through the Kubernetes API with the service account token
+
+  # The restricted-v2 example leaves runAsUser unset so the OpenShift SCC
+  # assigns the UID from the namespace range; a fixed UID would be rejected.
+  - kind: Deployment
+    variant: values.k8s.openshift-restricted
+    match: '.metadata.labels["app.kubernetes.io/name"] == "node-observer"'
+    when: '.spec.template.spec.securityContext.runAsUser == null'
+    checks:
+      CKV_K8S_40: The OpenShift restricted-v2 SCC assigns the UID from the namespace range; a fixed runAsUser would be rejected
+
+  - kind: DaemonSet
+    match: '.metadata.labels["app.kubernetes.io/name"] == "node-data-broker"'
+    when: '.spec.template.spec.automountServiceAccountToken == true'
+    checks:
+      CKV_K8S_38: The Node Data Broker updates its Node through the Kubernetes API with the service account token
+
+  # Helm test pods run one command and exit, with restartPolicy Never and no
+  # Service in front of them, so the exit code is the health signal that
+  # helm test reads.
+  - kind: Pod
+    match: '.metadata.annotations["helm.sh/hook"] == "test"'
+    checks:
+      CKV_K8S_8: Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
+      CKV_K8S_9: Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
+
+  # The InfiniBand examples run the Node Data Broker privileged as root because
+  # it reads node-local fabric state under /sys/class and so opts out of the
+  # chart's hardened defaults, as the example files explain. Each check below
+  # fails by design for that opt-out. The skips apply only to a broker that
+  # runs privileged as root in these two examples; a new variant that does the
+  # same is reported until it is reviewed and added here, and the same DaemonSet
+  # with its hardened defaults still faces every check.
+  - kind: DaemonSet
+    variant:
+      - values.k8s.ib-example
+      - values.slinky.ib.block-example
+    match: '.metadata.labels["app.kubernetes.io/name"] == "node-data-broker"'
+    when: '.spec.template.spec.containers | map(select(.securityContext.privileged == true and .securityContext.runAsUser == 0)) | length > 0'
+    checks:
+      CKV_K8S_16: The InfiniBand broker runs privileged to read node-local fabric state under /sys/class
+      CKV_K8S_20: The InfiniBand broker opts out of the hardened defaults to read node-local fabric state under /sys/class
+      CKV_K8S_22: The InfiniBand broker opts out of the hardened defaults to read node-local fabric state under /sys/class
+      CKV_K8S_23: The InfiniBand broker runs as root to read node-local fabric state under /sys/class
+      CKV_K8S_28: The InfiniBand broker opts out of the hardened defaults to read node-local fabric state under /sys/class
+      CKV_K8S_37: The InfiniBand broker opts out of the hardened defaults to read node-local fabric state under /sys/class
+      CKV_K8S_40: The InfiniBand broker runs as UID 0 to read node-local fabric state under /sys/class

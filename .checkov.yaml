@@ -23,16 +23,16 @@
 #   - A check is skipped only when it does not apply to this chart or flags an
 #     accepted design need. A finding that points at a real hardening gap stays
 #     failing (the scan is soft fail) and becomes a follow-up issue instead.
-#   - Checkov cannot scope a skip to one resource without an inline annotation
-#     in the chart, so a check that fails for both reasons is not skipped here.
-#     CKV_K8S_38 (service account token automount) is the main example. The
-#     chart sets automountServiceAccountToken on every pod: false on the helm
-#     test pods, and on the API server when its engine and provider do not
-#     call the Kubernetes API and serviceAccount.forceAutomount is unset.
-#     The Node Observer, the Node Data Broker, and an
-#     API server that does call the API mount the token, and each of those
-#     workloads carries a checkov.io/skip1 annotation with the reason, which
-#     the chart renders only while the token is mounted.
+#   - Checkov cannot scope a skip to one resource without an annotation on the
+#     rendered manifest, and the chart carries none. A check that fails for
+#     both reasons is not skipped here; its per-resource skips live in
+#     .checkov-skips.yaml, which scripts/checkov-inject-skips.sh turns into
+#     checkov.io/skip annotations on the rendered copy in CI. Each entry names
+#     the resources and a `when` condition that justifies the skip, so a
+#     render where the condition no longer holds reports the finding again.
+#     CKV_K8S_38 (service account token automount) is the main example: the
+#     chart sets automountServiceAccountToken on every pod, and the skip
+#     applies only to the workloads that mount the token.
 #
 # The scan is non-blocking while the hardening gaps that stay failing here are
 # tracked as follow-up issues; whether findings then block merges is a
@@ -44,6 +44,7 @@
 #     [--values charts/topograph/values.<example>.yaml] \
 #     --output-dir rendered-chart/<values file name>
 # then:
+#   scripts/checkov-inject-skips.sh rendered-chart .checkov-skips.yaml
 #   checkov --config-file .checkov.yaml --directory "$PWD/rendered-chart"
 # An absolute --directory keeps the SARIF paths relative to the repository
 # root; a relative one is prefixed twice.
@@ -79,28 +80,3 @@ skip-check:
   # enabled (the workflow's opt-in-features render), every pod passes this
   # check.
   - CKV2_K8S_6
-
-skip-path:
-  # The Node Data Broker DaemonSet in the InfiniBand examples. These values
-  # deliberately run the broker privileged as root so ibnetdiscover can reach
-  # the host InfiniBand devices and read /sys/class, as the example files
-  # explain. That opt-out fails these checks by design:
-  #   CKV_K8S_16  Container should not be privileged
-  #   CKV_K8S_20  Containers should not run with allowPrivilegeEscalation
-  #   CKV_K8S_22  Use read-only filesystem for containers where possible
-  #   CKV_K8S_23  Minimize the admission of root containers
-  #   CKV_K8S_28  Minimize the admission of containers with the NET_RAW capability
-  #   CKV_K8S_37  Minimize the admission of containers with capabilities assigned
-  #   CKV_K8S_40  Containers should run as a high UID to avoid host conflict
-  # skip-path excludes these two rendered files from EVERY Checkov check, not
-  # only the seven above. Skipping the seven checks globally instead would
-  # hide a privilege regression in the API server or Node Observer, which is
-  # what this scan exists to catch. The trade-off is acceptable because the
-  # same DaemonSet template is still scanned against every check with its
-  # hardened defaults in the other variants. A Checkov baseline file could
-  # scope the exception to these seven checks on these two resources if the
-  # maintainers prefer; that is not done here. A new privileged example values
-  # file is not covered by these patterns and surfaces as findings until it
-  # is reviewed and added.
-  - values\.k8s\.ib-example/topograph/templates/nodeDataBroker/daemonset\.yaml$
-  - values\.slinky\.ib\.block-example/topograph/templates/nodeDataBroker/daemonset\.yaml$

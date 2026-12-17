@@ -107,6 +107,17 @@ make chart-test-update-snapshot  # refresh snapshots after an intentional templa
 `make chart-test` installs the `helm-unittest` plugin automatically if it's
 missing (pinned version in `Makefile` via `HELM_UNITTEST_VERSION`).
 
+### Helm chart scan (Checkov)
+
+Only needed when you change `charts/topograph/`, `.checkov.yaml`, or
+`.checkov-skips.yaml`; the Chart Scan workflow (`.github/workflows/chart-scan.yaml`)
+runs it in CI. It renders the chart for the default values and every example
+values file, adds the per-resource skips from `.checkov-skips.yaml` to the
+rendered copy with `scripts/checkov-inject-skips.sh`, and scans the result with
+[Checkov](https://www.checkov.io/). It needs Helm, [Mike Farah yq](https://github.com/mikefarah/yq)
+v4, and `checkov`. The exact local sequence is documented at the top of
+`.checkov.yaml`, and the skip format in `.checkov-skips.yaml`.
+
 ### Dependencies
 
 ```bash
@@ -280,6 +291,8 @@ pushes for each PR; the first four also run on `main`:
   and the check that `.github/dependabot.yml` gives every ecosystem and every
   dependency a cooldown of at least 7 days
 - `.github/workflows/chart-test.yaml`: `make chart-test`
+- `.github/workflows/chart-scan.yaml`: Checkov scan of the rendered chart; see
+  "Helm chart scan (Checkov)" above
 - `.github/workflows/k8s-test.yaml`: Kubernetes integration tests (kind +
   KWOK); can also be run manually
 - `.github/workflows/slinky-test.yaml`: Slinky engine integration tests; can
