@@ -43,12 +43,27 @@ type computeInstancesProvider interface {
 	GetComputeInstances(ctx context.Context) ([]topology.ComputeInstances, *httperr.Error)
 }
 
+type discoveredNodesRefreshEngine interface {
+	RequiresDiscoveredNodesForRefresh() bool
+}
+
 func init() {
 	backOff = defaultBackOff
 }
 
 func processRequest(item any) (any, *httperr.Error) {
-	return processRequestWithRetries(item.(*topology.Request), processTopologyRequest)
+	request := item.(*generationRequest)
+	ret, err := processRequestWithRetries(request.Request, func(tr *topology.Request) ([]byte, *httperr.Error) {
+		return processTopologyRequest(tr, request.configuredRefresh)
+	})
+	if request.configuredRefresh {
+		status := http.StatusOK
+		if err != nil {
+			status = err.Code()
+		}
+		metrics.RecordTopologyRefresh(status)
+	}
+	return ret, err
 }
 
 func processRequestWithRetries(tr *topology.Request, f func(*topology.Request) ([]byte, *httperr.Error)) ([]byte, *httperr.Error) {
@@ -76,7 +91,7 @@ func processRequestWithRetries(tr *topology.Request, f func(*topology.Request) (
 	}
 }
 
-func processTopologyRequest(tr *topology.Request) ([]byte, *httperr.Error) {
+func processTopologyRequest(tr *topology.Request, configuredRefresh bool) ([]byte, *httperr.Error) {
 	klog.InfoS("Creating topology config", "provider", tr.Provider.Name, "engine", tr.Engine.Name)
 	defer klog.Info("Topology request completed")
 
@@ -116,7 +131,21 @@ func processTopologyRequest(tr *topology.Request) ([]byte, *httperr.Error) {
 		return nil, err
 	}
 
+	// Engines that publish the discovered graph can keep their last output
+	// when a configured refresh discovers no nodes.
+	if refreshEngine, ok := eng.(discoveredNodesRefreshEngine); configuredRefresh && ok &&
+		refreshEngine.RequiresDiscoveredNodesForRefresh() &&
+		!hasDiscoveredNodes(graph) {
+		return nil, httperr.NewError(http.StatusServiceUnavailable,
+			"configured refresh discovered no nodes; preserving the last successful output")
+	}
+
 	return eng.GenerateOutput(ctx, graph, tr.Engine.Params)
+}
+
+func hasDiscoveredNodes(graph *topology.Graph) bool {
+	return graph != nil && (len(graph.Instances) != 0 || len(graph.Domains) != 0 ||
+		(graph.Tiers != nil && (graph.Tiers.ID != "" || len(graph.Tiers.Vertices) != 0)))
 }
 
 func resolveComputeInstances(ctx context.Context, eng engines.Engine, prv providers.Provider, requested []topology.ComputeInstances) ([]topology.ComputeInstances, *httperr.Error) {

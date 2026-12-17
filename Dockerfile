@@ -33,7 +33,7 @@ RUN if [ -n "${GIT_REF}" ] && [ "${GIT_REF}" != unknown ]; then \
       unset GIT_REF; make build-${TARGETOS}-${TARGETARCH}; \
     fi
 
-FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
+FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
 
 # Match the host lldpd version; the default allows Ubuntu package fixes.
 ARG LLDP_VERSION=1.0.18-*
