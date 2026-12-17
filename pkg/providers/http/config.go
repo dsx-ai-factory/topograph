@@ -153,7 +153,6 @@ func parseConfig(params *Params, authHeader string) (*config, *httperr.Error) {
 	cfg := &config{
 		url:              endpoint,
 		authHeader:       authHeader,
-		missingNodes:     missingNodesError,
 		maxPages:         maxPages,
 		timeout:          timeout,
 		maxResponseBytes: maxResponseBytes,
@@ -171,12 +170,8 @@ func parseConfig(params *Params, authHeader string) (*config, *httperr.Error) {
 	}
 	cfg.parser = p
 
-	switch params.MissingNodes {
-	case "", missingNodesError:
-	case missingNodesWarn:
-		cfg.missingNodes = missingNodesWarn
-	default:
-		return nil, badRequest("'missingNodes' must be %q or %q", missingNodesError, missingNodesWarn)
+	if cfg.missingNodes, err = parseMissingNodes(params.MissingNodes); err != nil {
+		return nil, err
 	}
 
 	if params.TrimTiers < 0 {
@@ -185,6 +180,17 @@ func parseConfig(params *Params, authHeader string) (*config, *httperr.Error) {
 	cfg.trimTiers = params.TrimTiers
 
 	return cfg, nil
+}
+
+// parseMissingNodes validates 'missingNodes' and applies its default.
+func parseMissingNodes(value string) (string, *httperr.Error) {
+	switch value {
+	case "", missingNodesError:
+		return missingNodesError, nil
+	case missingNodesWarn:
+		return missingNodesWarn, nil
+	}
+	return "", badRequest("'missingNodes' must be %q or %q", missingNodesError, missingNodesWarn)
 }
 
 // parseEndpoint validates the topology endpoint. Credentials never travel in
