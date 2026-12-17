@@ -306,12 +306,22 @@ the chart and injects them in CI.
   force after the reason stops being true.
 - Write `match` as a positive test, never as a negation such as `... | not`:
   "everything except X" is hard to read and quietly covers resources added
-  later. Select a resource by a stable label, for example
-  `.metadata.labels["app.kubernetes.io/name"] == "node-observer"`, rather than
-  by a name pattern, which depends on the release name. Give two workloads of
-  the same kind their own entries, each matching itself. Write `when` as a
-  positive test too, unless the justification is itself an absence, such as a
-  `securityContext` with no `runAsUser`.
+  later. Write `when` as a positive test too, for example
+  `.spec.template.spec.securityContext.runAsUser == null` for "no UID is set".
+  Use a negation only when no positive form reads as clearly.
+- Select resources by stable labels or annotations as much as possible, not by
+  `.metadata.name`. Names carry the release name and truncation, so a name
+  pattern breaks when the release is renamed. The chart's
+  `app.kubernetes.io/name` label is fixed by the template: `topograph` (API
+  server), `node-observer`, `node-data-broker`. Helm test pods carry the
+  `helm.sh/hook: test` annotation. Check the label in a rendered manifest before
+  relying on it. Give two workloads of the same kind their own entries, each
+  matching itself, and leave `match` off only when every resource of that kind
+  should get the skip.
+- Restrict a skip that exists for specific examples with `variant`, given as
+  an explicit list of render directory names, so a new variant that triggers the
+  same finding is reported until someone reviews it and adds it. Leave `variant`
+  off only when the skip holds in every render.
 - Do not use `skip-path` in `.checkov.yaml` for a single check: it disables
   every check on the file. Use `skip-check` there only for a check that does not
   apply to the chart as a whole, with a justification comment.

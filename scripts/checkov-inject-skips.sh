@@ -18,8 +18,8 @@
 # Usage: checkov-inject-skips.sh [rendered-dir] [skips-file]
 # Requires yq v4.
 #
-# Each entry selects resources by kind, an optional variant directory, and an
-# optional yq `match` expression, then adds one annotation per check when the
+# Each entry selects resources by kind, optional variant directories (one glob
+# or a list of names), and an optional yq `match` expression, then adds one annotation per check when the
 # optional yq `when` expression is true for that resource. A resource whose
 # `when` is false gets no skip, so the finding it justified is reported again.
 # An entry that selects no resource in any variant fails the run, so a renamed
@@ -34,14 +34,30 @@ failed=0
 count=$(yq '.skips | length' "${skips}")
 for ((i = 0; i < count; i++)); do
   kind=$(yq ".skips[${i}].kind" "${skips}")
-  variant=$(yq ".skips[${i}].variant // \"*\"" "${skips}")
+  variants=()
+  while IFS= read -r v; do
+    variants+=("${v}")
+  done < <(yq ".skips[${i}] | [.variant // \"*\"] | flatten | .[]" "${skips}")
   match=$(yq ".skips[${i}].match // \"true\"" "${skips}")
   when=$(yq ".skips[${i}].when // \"true\"" "${skips}")
   selected=0
   applied=0
 
-  for dir in "${rendered}"/${variant}; do
-    [ -d "${dir}" ] || continue
+  dirs=()
+  for variant in "${variants[@]}"; do
+    found=0
+    for dir in "${rendered}"/${variant}; do
+      [ -d "${dir}" ] || continue
+      dirs+=("${dir}")
+      found=1
+    done
+    if [ "${found}" -eq 0 ]; then
+      echo "::error::${skips} entry ${kind}: variant ${variant} matches no rendered directory"
+      failed=1
+    fi
+  done
+
+  for dir in "${dirs[@]+"${dirs[@]}"}"; do
     while IFS= read -r file; do
       hit=$(KIND="${kind}" MATCH="${match}" \
         yq 'select(.kind == strenv(KIND) and (eval(strenv(MATCH)))) | .kind' "${file}")
