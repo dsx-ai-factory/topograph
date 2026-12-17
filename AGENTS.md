@@ -340,6 +340,13 @@ get a **Verified** badge once the public key is uploaded to your GitHub account.
 
 ### Potential security issues
 
+**Prerequisite for every commit and PR:** never mention CVE identifiers,
+vulnerability details, scanner findings, or security alert numbers in a commit
+message, PR title, PR description, branch name, or PR comment. Describe the change
+neutrally (for example "bump the base image digest" or "update dependency X to
+version Y") and keep the security rationale internal. Check the commit message and
+PR text against this rule before pushing or running `gh pr create`.
+
 If you discover what appears to be a security vulnerability while working in this
 codebase (unauthenticated code path, exposed credential, injection vulnerability,
 privilege-escalation path, dependency with a known CVE, or similar), do **not** file a
@@ -407,3 +414,4 @@ Keep the template structure and tick the boxes that apply.
 - [ ] No credential, API key, token, or environment variable value appears anywhere in the diff
 - [ ] Every new file has a license header (`make license-header-check`)
 - [ ] Every commit has a DCO sign-off
+- [ ] No CVE identifiers, vulnerability details, or scanner findings appear in any commit message, PR title, or PR text
