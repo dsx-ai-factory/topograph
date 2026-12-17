@@ -340,30 +340,62 @@ get a **Verified** badge once the public key is uploaded to your GitHub account.
 
 ### Potential security issues
 
-[SECURITY.md](../SECURITY.md) is the authority on reporting and disclosure. Vulnerability
-reports are handled under NVIDIA PSIRT's coordinated disclosure policy and stay under
-embargo until NVIDIA publicly releases the fix. An agent follows these rules:
+[SECURITY.md](../SECURITY.md) is the authority on reporting and disclosure, and NVIDIA's CVE
+Disclosure Policy (effective 2024-12-31, owned by NVIDIA PSIRT / Product Security)
+governs how fixes are described. Vulnerability reports stay under embargo until NVIDIA
+publicly releases the fix. An agent follows these rules:
 
-- **Never put security details in a commit or PR.** Do not mention CVE identifiers,
-  vulnerability details, scanner findings, or security alert numbers in a commit
-  message, PR title, PR description, branch name, issue, discussion, or comment.
-  Describe the change neutrally (for example "bump the base image digest" or "update
-  dependency X to version Y") and keep the security rationale internal. Check the
-  commit message and PR text against this rule before pushing or running
-  `gh pr create`. This is a prerequisite for every PR.
-- **Do not report through GitHub.** If you discover what appears to be a security
-  vulnerability (unauthenticated code path, exposed credential, injection
-  vulnerability, privilege-escalation path, dependency with a known CVE, or similar),
-  do not file a public issue, PR, or discussion. Stop and surface it privately to the
-  maintainer, who reports it to NVIDIA PSIRT through the web form or `psirt@nvidia.com`
-  named in `SECURITY.md`.
-- **Do not share details with third parties** while a report is under embargo, and do
-  not assign or request a CVE; PSIRT assigns CVE identifiers.
-- **Release notes.** User-facing security fixes are recorded under the `### Security`
-  heading in `CHANGELOG.md` only when PSIRT or the maintainer says the fix is public.
-  Until then, leave the entry out.
-- **Supported versions.** Security fixes land in the latest minor release line and are
-  not backported. Do not open backport PRs for them.
+**Two kinds of CVE, two rules.** First decide which kind a finding is:
+
+- *NVIDIA CVE*: a vulnerability in Topograph or another NVIDIA product. NVIDIA CVEs are
+  disclosed only through NVIDIA Security Bulletins, whatever the severity or origin.
+- *Third-party CVE*: a vulnerability in something Topograph consumes but NVIDIA does not
+  own: a base image or OS package (Ubuntu, glibc, tar), a Go module, an npm or pip
+  package, a Helm dependency. Third-party CVEs are already public upstream, and NVIDIA
+  policy lets third-party vulnerability information be shared.
+
+**Commits and PRs (prerequisite).**
+
+- NVIDIA CVEs: never put an NVIDIA CVE identifier, vulnerability detail, exploit or
+  reproduction detail, or scanner finding in a commit message, PR title, PR description,
+  branch name, issue, discussion, or comment. A PR that fixes an NVIDIA vulnerability
+  may carry only this sentence about it: "This PR addresses known security issues. For
+  the latest NVIDIA Vulnerability Disclosure Information visit
+  https://www.nvidia.com/en-us/security/, for acknowledgement please reach out to the
+  NVIDIA PSIRT team at PSIRT@nvidia.com". Do not add details to it.
+- Third-party CVEs: a commit message or PR may name the affected component, the version
+  it moved to, and the public CVE identifier (for example "bump the base image digest to
+  pick up the glibc fix for CVE-YYYY-NNNN"). Keep it factual: no exploit or reproduction
+  detail, no speculation about how Topograph is affected, and no links to or numbers
+  from private code-scanning results.
+- If you cannot tell whether a CVE is third-party or NVIDIA's, treat it as an NVIDIA CVE
+  and ask the maintainer.
+- Check the commit message and PR text against these rules before pushing or running
+  `gh pr create`.
+
+**Release notes and `CHANGELOG.md`.**
+
+- NVIDIA CVEs never appear in release notes or the changelog. For a fix to a Topograph
+  vulnerability, write only: "This update addresses known security issues. For the
+  latest NVIDIA Vulnerability Disclosure Information visit
+  https://www.nvidia.com/en-us/security/". Add it under `### Security` only once PSIRT
+  or the maintainer says the fix is public; until then leave the entry out.
+- Third-party CVEs may be listed under `### Security`: the affected component, the
+  version it moved to, and the public CVE identifier, with no exploit detail.
+
+**Reporting and handling.**
+
+- Do not report through GitHub. If you discover what appears to be a security
+  vulnerability in Topograph (unauthenticated code path, exposed credential, injection,
+  privilege escalation, or similar), do not file a public issue, PR, or discussion. Stop
+  and surface it privately to the maintainer, who reports it to NVIDIA PSIRT through the
+  web form or `psirt@nvidia.com` named in `SECURITY.md`.
+- Do not share details with third parties while a report is under embargo, and do not
+  assign or request a CVE; PSIRT assigns CVE identifiers for NVIDIA products.
+- Fix a third-party CVE with a plain dependency or base image update, pinned by digest
+  or exact version (see "Pin CI and build dependencies").
+- Security fixes land in the latest minor release line and are not backported. Do not
+  open backport PRs for them.
 
 ### Documentation structure
 
@@ -425,4 +457,4 @@ Keep the template structure and tick the boxes that apply.
 - [ ] No credential, API key, token, or environment variable value appears anywhere in the diff
 - [ ] Every new file has a license header (`make license-header-check`)
 - [ ] Every commit has a DCO sign-off
-- [ ] No CVE identifiers, vulnerability details, or scanner findings appear in any commit message, PR title, or PR text
+- [ ] No NVIDIA CVE identifiers or vulnerability details appear in any commit message, PR title, or PR text (only the approved PSIRT sentence); third-party CVEs are named factually, with no exploit detail
