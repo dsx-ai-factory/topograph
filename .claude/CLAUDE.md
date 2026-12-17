@@ -288,6 +288,35 @@ one:
 - **pip and Go tools**: pin to an exact version; use hashes (`pip install
   --require-hashes`) where the tool supports them.
 
+### Checkov skips for the chart
+
+The Chart Scan workflow renders the chart and scans the output with Checkov.
+Checkov can scope a skip to one resource only through a `checkov.io/skip`
+annotation on the rendered manifest, so the repository keeps those skips out of
+the chart and injects them in CI.
+
+- A skip that applies to one resource (or a few) goes in `.checkov-skips.yaml`,
+  never in a chart template and never as a `checkov.io/skip` annotation in
+  `charts/topograph/templates/`. Shipped manifests carry no scanner metadata.
+- Write the entry with `kind`, an optional `variant`, an optional `match`
+  (yq expression naming the resource), a `when` (yq expression for the
+  condition that justifies the skip, for example "the pod sets no `runAsUser`"),
+  and `checks` mapping each check ID to a written reason. Give every skip a
+  `when` unless it holds in every render. A skip without its condition stays in
+  force after the reason stops being true.
+- Do not use `skip-path` in `.checkov.yaml` for a single check: it disables
+  every check on the file. Use `skip-check` there only for a check that does not
+  apply to the chart as a whole, with a justification comment.
+- Do not skip a finding that points at a real hardening gap. Fix it or open a
+  follow-up issue.
+- Add test coverage in `scripts/checkov-inject-skips_test.sh` for each new
+  entry: assert the skip is applied in a render where the condition holds and
+  not applied in one where it does not (`make checkov-skips-test`). An entry
+  that selects no resource fails the run, so keep names current when renaming a
+  template.
+- Update the rule list in `.checkov-skips.yaml` and the notes in `.checkov.yaml`
+  when the mechanism changes.
+
 ### Anti-patterns
 
 | Don't | Because |
@@ -297,6 +326,7 @@ one:
 | Change `pkg/topology/Vertex` fields without discussion | Every provider and engine depends on the shape |
 | Add a new provider in `pkg/providers/<name>/` without also updating `pkg/registry/registry.go` | Orphaned code; provider will not be loadable |
 | Modify an AGENTS.md-described surface (new Makefile target, top-level directory, chart template, invariant) without updating `AGENTS.md` + `.claude/CLAUDE.md` in the same PR | Drift between the code and its agent-facing description; the next contributor or agent reads stale guidance |
+| Add a `checkov.io/skip` annotation to a chart template, or use `skip-path` to silence one check | Annotations ship to every user's cluster, and `skip-path` disables every check on the file. Per-resource skips belong in `.checkov-skips.yaml` with a `when` condition (see "Checkov skips for the chart"). |
 | Skip DCO sign-off to "fix later" | The DCO bot will block the PR; rebase with `--signoff` is always available |
 | Use plain `error` at the provider interface boundary | Must be `*httperr.Error` so the API server returns the correct HTTP status |
 | Commit a credential, API key, token, or environment variable value | Anything reaching git history has to be rotated, not just deleted |
@@ -430,6 +460,7 @@ The following changes imply specific doc updates in the same PR:
 | User-facing feature, fix, breaking change, or Helm migration worth calling out in release notes | `CHANGELOG.md` under `[Unreleased]` (Added / Changed / Fixed / Removed); move entries into a version section at release time |
 | New invariant or "do not change without discussion" surface | `AGENTS.md` + `.claude/CLAUDE.md` in the same PR |
 | New Makefile target, top-level directory, or repository-layout change described by the repository map | `AGENTS.md` + `.claude/CLAUDE.md` in the same PR |
+| New or changed Checkov skip | `.checkov-skips.yaml` entry with a `when` condition and a reason, plus a case in `scripts/checkov-inject-skips_test.sh` |
 | New build, test, or local-run instruction | `DEVELOPMENT.md` |
 | New `.md` file added to `docs/` (outside `docs/design/`) | Add an entry to `docs/index.yml`; CI will fail if omitted |
 
@@ -450,6 +481,7 @@ Keep the template structure and tick the boxes that apply.
 
 - [ ] `make qualify` passes (runs fmt, vet, lint, test)
 - [ ] `make chart-test` passes when `charts/topograph/` changed
+- [ ] `make checkov-skips-test` passes when `.checkov-skips.yaml` or the injection script changed
 - [ ] New or changed public behavior is covered by a test
 - [ ] Documentation impact evaluated per the table above, and applicable doc updates are included in this PR
 - [ ] User-facing changes recorded in `CHANGELOG.md` `[Unreleased]` when applicable

@@ -37,8 +37,6 @@ renders default values.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -142,8 +140,6 @@ renders default values.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -309,8 +305,6 @@ renders default values.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -547,8 +541,6 @@ renders default values.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -600,8 +592,6 @@ renders default values.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -688,8 +678,6 @@ renders values.k8s.gateway-api-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -815,8 +803,6 @@ renders values.k8s.gateway-api-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -982,8 +968,6 @@ renders values.k8s.gateway-api-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1220,8 +1204,6 @@ renders values.k8s.gateway-api-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -1273,8 +1255,6 @@ renders values.k8s.gateway-api-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -1365,8 +1345,6 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1492,8 +1470,6 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1666,8 +1642,6 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -1911,8 +1885,6 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -1964,8 +1936,6 @@ renders values.k8s.gcp-federated-workload-identity-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -2054,8 +2024,6 @@ renders values.k8s.gcp-service-account-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2169,8 +2137,6 @@ renders values.k8s.gcp-service-account-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2341,8 +2307,6 @@ renders values.k8s.gcp-service-account-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2586,8 +2550,6 @@ renders values.k8s.gcp-service-account-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -2639,8 +2601,6 @@ renders values.k8s.gcp-service-account-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -2735,8 +2695,6 @@ renders values.k8s.ib-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -2845,8 +2803,6 @@ renders values.k8s.ib-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3027,8 +2983,6 @@ renders values.k8s.ib-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3290,8 +3244,6 @@ renders values.k8s.ib-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -3343,8 +3295,6 @@ renders values.k8s.ib-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -3447,8 +3397,6 @@ renders values.slinky.block-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3559,8 +3507,6 @@ renders values.slinky.block-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3731,8 +3677,6 @@ renders values.slinky.block-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -3983,8 +3927,6 @@ renders values.slinky.block-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -4036,8 +3978,6 @@ renders values.slinky.block-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -4157,8 +4097,6 @@ renders values.slinky.partition-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4266,8 +4204,6 @@ renders values.slinky.partition-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4435,8 +4371,6 @@ renders values.slinky.partition-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4688,8 +4622,6 @@ renders values.slinky.partition-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -4741,8 +4673,6 @@ renders values.slinky.partition-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -4837,8 +4767,6 @@ renders values.slinky.tree-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The selected engine or provider calls the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -4946,8 +4874,6 @@ renders values.slinky.tree-example.yaml:
     apiVersion: apps/v1
     kind: DaemonSet
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Data Broker updates its Node through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -5115,8 +5041,6 @@ renders values.slinky.tree-example.yaml:
     apiVersion: apps/v1
     kind: Deployment
     metadata:
-      annotations:
-        checkov.io/skip1: CKV_K8S_38=The Node Observer watches Nodes through the Kubernetes API with the service account token
       labels:
         app.kubernetes.io/instance: chart-ci
         app.kubernetes.io/managed-by: Helm
@@ -5367,8 +5291,6 @@ renders values.slinky.tree-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:
@@ -5420,8 +5342,6 @@ renders values.slinky.tree-example.yaml:
     kind: Pod
     metadata:
       annotations:
-        checkov.io/skip1: CKV_K8S_8=Short-lived helm test pod with restartPolicy Never; a liveness probe has nothing to restart
-        checkov.io/skip2: CKV_K8S_9=Short-lived helm test pod that no Service routes to; a readiness probe gates nothing
         helm.sh/hook: test
         helm.sh/hook-delete-policy: before-hook-creation
       labels:

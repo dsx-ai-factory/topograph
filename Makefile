@@ -110,6 +110,12 @@ chart-test: helm-unittest-plugin
 	$(HELM_BIN) lint charts/topograph
 	$(HELM_BIN) unittest charts/topograph
 
+# Test scripts/checkov-inject-skips.sh and every entry in .checkov-skips.yaml
+# (needs yq v4 and helm).
+.PHONY: checkov-skips-test
+checkov-skips-test:
+	scripts/checkov-inject-skips_test.sh
+
 # Refresh the helm-unittest snapshots under charts/topograph/tests/__snapshot__/
 # after intentional template or values changes (review before commit).
 .PHONY: chart-test-update-snapshot

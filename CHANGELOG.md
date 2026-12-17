@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Helm chart: rendered manifests no longer carry `checkov.io/skip` annotations. The chart scan adds its per-resource Checkov skips from `.checkov-skips.yaml` instead.
 - Configured refreshes using the graph or Kubernetes engine return HTTP 503 when discovery finds no nodes and preserve the last successful output.
 - Go toolchain upgraded from **1.27.4** to **1.27.5** across the module, container build, and CI.
 - The InfiniBand providers (`infiniband-bm`, `infiniband-k8s`) log one warning that names the requested nodes left out of the topology because no HCA host name resolved to them. It lists the nodes whose own `ibnetdiscover` run returned a topology; a run that fails or returns no topology keeps its own warning. An HCA that still has the node description set by the adapter firmware, such as `MT4129 ConnectX7   Mellanox Technologies`, carries no host name. The [provider guide](docs/providers/infiniband.md) now states this prerequisite and how `rdma-ndd` meets it. See [#748](https://github.com/dsx-ai-factory/topograph/issues/748).
