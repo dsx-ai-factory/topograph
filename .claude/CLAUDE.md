@@ -340,19 +340,30 @@ get a **Verified** badge once the public key is uploaded to your GitHub account.
 
 ### Potential security issues
 
-**Prerequisite for every commit and PR:** never mention CVE identifiers,
-vulnerability details, scanner findings, or security alert numbers in a commit
-message, PR title, PR description, branch name, or PR comment. Describe the change
-neutrally (for example "bump the base image digest" or "update dependency X to
-version Y") and keep the security rationale internal. Check the commit message and
-PR text against this rule before pushing or running `gh pr create`.
+[SECURITY.md](../SECURITY.md) is the authority on reporting and disclosure. Vulnerability
+reports are handled under NVIDIA PSIRT's coordinated disclosure policy and stay under
+embargo until NVIDIA publicly releases the fix. An agent follows these rules:
 
-If you discover what appears to be a security vulnerability while working in this
-codebase (unauthenticated code path, exposed credential, injection vulnerability,
-privilege-escalation path, dependency with a known CVE, or similar), do **not** file a
-public GitHub issue or include it in a public PR description. Surface it privately to
-the maintainer, who routes it through the NVIDIA PSIRT channels documented in
-`SECURITY.md`.
+- **Never put security details in a commit or PR.** Do not mention CVE identifiers,
+  vulnerability details, scanner findings, or security alert numbers in a commit
+  message, PR title, PR description, branch name, issue, discussion, or comment.
+  Describe the change neutrally (for example "bump the base image digest" or "update
+  dependency X to version Y") and keep the security rationale internal. Check the
+  commit message and PR text against this rule before pushing or running
+  `gh pr create`. This is a prerequisite for every PR.
+- **Do not report through GitHub.** If you discover what appears to be a security
+  vulnerability (unauthenticated code path, exposed credential, injection
+  vulnerability, privilege-escalation path, dependency with a known CVE, or similar),
+  do not file a public issue, PR, or discussion. Stop and surface it privately to the
+  maintainer, who reports it to NVIDIA PSIRT through the web form or `psirt@nvidia.com`
+  named in `SECURITY.md`.
+- **Do not share details with third parties** while a report is under embargo, and do
+  not assign or request a CVE; PSIRT assigns CVE identifiers.
+- **Release notes.** User-facing security fixes are recorded under the `### Security`
+  heading in `CHANGELOG.md` only when PSIRT or the maintainer says the fix is public.
+  Until then, leave the entry out.
+- **Supported versions.** Security fixes land in the latest minor release line and are
+  not backported. Do not open backport PRs for them.
 
 ### Documentation structure
 
