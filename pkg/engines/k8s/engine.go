@@ -118,6 +118,11 @@ func getParameters(params engines.Config) (*Params, error) {
 	return p, nil
 }
 
+// RequiresDiscoveredNodesForRefresh keeps the previous labels when a refresh finds no nodes.
+func (*K8sEngine) RequiresDiscoveredNodesForRefresh() bool {
+	return true
+}
+
 // GenerateOutput reconciles managed topology labels for the resolved selection.
 // A nil graph, or one with both Tiers and Domains nil, preserves existing labels.
 // Otherwise, cached, selector-matching Nodes omitted from its output have their
