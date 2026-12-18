@@ -26,8 +26,10 @@
 # on pull_request events. This repository uses copy-pr-bot, which mirrors each
 # vetted PR to a pull-request/N branch and runs CI on the push to that branch,
 # so the triggers below follow the same flow as go.yml and license-scan.yml.
-# Because CI runs on pull-request/N push events, PR results appear in code
-# scanning under that branch, not as annotations on the pull request.
+# Because CI runs on pull-request/N push events, the analysis step uploads its
+# results against the pull request's own head ref (refs/pull/N/head), so they
+# appear as inline comments on the pull request and under Security > Code
+# scanning for the pull request, not only under the pull-request/N branch.
 # Do not enable default setup alongside this workflow; GitHub rejects advanced
 # setup uploads while default setup is active.
 
@@ -121,7 +123,22 @@ jobs:
       - name: Build
         run: make build
 
+      # A push to pull-request/N would upload under that branch, and GitHub
+      # shows no inline comments on the pull request for a branch upload. Point
+      # the upload at the pull request's own head ref instead. The outputs are
+      # empty for every other trigger (main, schedule, manual runs), where the
+      # action keeps its default ref.
+      - name: Resolve pull request ref
+        id: pr
+        run: |
+          if [[ "${GITHUB_REF}" =~ ^refs/heads/pull-request/([0-9]+)$ ]]; then
+            echo "ref=refs/pull/${BASH_REMATCH[1]}/head" >> "${GITHUB_OUTPUT}"
+            echo "sha=${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:go"
+          ref: ${{ steps.pr.outputs.ref }}
+          sha: ${{ steps.pr.outputs.sha }}
