@@ -96,7 +96,7 @@ async function check(body, { userType = 'User', env = { BODY: body } } = {}) {
     recordError(message);
   };
   const context = {
-    eventName: 'pull_request_target',
+    eventName: 'pull_request',
     repo: { owner: 'dsx-ai-factory', repo: 'topograph' },
     payload: { pull_request: { number: 7, body, user: { login: 'contributor', type: userType } } },
   };
@@ -134,7 +134,7 @@ import(workerData.harness).then(async ({ fakeCore, recordingGithub, runGithubScr
 function checkWithDeadline(body, limitMs) {
   const { script } = extractStep(WORKFLOW, 'pr-description', 'check');
   const context = {
-    eventName: 'pull_request_target',
+    eventName: 'pull_request',
     repo: { owner: 'dsx-ai-factory', repo: 'topograph' },
     payload: { pull_request: { number: 7, body, user: { login: 'contributor', type: 'User' } } },
   };
@@ -1503,7 +1503,7 @@ test('permissions are empty', () => {
 test('runs upstream on every event that changes the body or the head', () => {
   const workflow = loadWorkflow(WORKFLOW);
   assert.deepEqual(workflow.on, {
-    pull_request_target: { types: ['opened', 'edited', 'reopened', 'synchronize'], branches: ['main'] },
+    pull_request: { types: ['opened', 'edited', 'reopened', 'synchronize'], branches: ['main'] },
   });
   assert.deepEqual(workflow.concurrency, {
     group: '${{ github.workflow }}-${{ github.event.pull_request.number }}',

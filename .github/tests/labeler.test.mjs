@@ -16,8 +16,8 @@
 // Tests for .github/labeler.yml and .github/workflows/labeler.yaml. The area
 // map is checked against the files git tracks, with the labeler's own glob
 // rules, so a glob that matches nothing fails here instead of never labeling
-// a pull request. The size step's script runs against a recorded fake of the
-// GitHub API.
+// a pull request. The list and size steps' scripts run against a recorded
+// fake of the GitHub API.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,33 +127,38 @@ function fakeGithub({ additions, deletions, labels }, routes = {}) {
   });
 }
 
-// Runs the size step against `github` and returns what it logged. `event`
-// is the pull request as the event reported it: its line counts and labels.
-async function runSizeStep(github, event) {
+// Runs the size step against `github` for the pull requests the list step
+// chose, given as its `numbers` output (one number per line), and returns
+// what it logged.
+async function runSizeStep(github, numbers = String(NUMBER)) {
   const { script } = extractStep(WORKFLOW, 'label', 'size');
   const { core, log } = fakeCore();
-  const context = {
-    repo: REPO,
-    payload: {
-      pull_request: {
-        number: NUMBER,
-        additions: event.additions,
-        deletions: event.deletions,
-        labels: event.labels.map((name) => ({ name })),
-      },
-    },
-  };
-  await runGithubScript(script, { github, context, core });
+  const context = { eventName: 'schedule', repo: REPO, payload: {} };
+  await runGithubScript(script, { github, context, core, env: { PR_NUMBERS: numbers } });
   return { log };
 }
 
-// Runs the size step for a pull request that has these line counts and
-// `labels` when the step runs, and returns the API calls it made. `event`
-// overrides what the event reported; by default it reported the same.
-async function runSize({ additions, deletions, labels = [], event = {} }) {
+// Runs the size step for pull request NUMBER, which has these line counts
+// and `labels` when the step runs, and returns the API calls it made.
+async function runSize({ additions, deletions, labels = [] }) {
   const { github, calls } = fakeGithub({ additions, deletions, labels });
-  await runSizeStep(github, { additions, deletions, labels, ...event });
+  await runSizeStep(github);
   return { calls };
+}
+
+// An open pull request as pulls.list returns it, last updated `hoursAgo`.
+function listedPull(number, hoursAgo) {
+  return { number, updated_at: new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString() };
+}
+
+// Runs the list step on `eventName` against open pull requests `pulls` (one
+// page) and returns its `numbers` output, what it logged, and its calls.
+async function runList(pulls, eventName = 'schedule') {
+  const { script } = extractStep(WORKFLOW, 'label', 'list');
+  const { github, calls } = recordingGithub({ 'rest.pulls.list': () => ({ data: pulls }) });
+  const { core, log, outputs } = fakeCore();
+  await runGithubScript(script, { github, context: { eventName, repo: REPO, payload: {} }, core });
+  return { numbers: outputs.numbers, log, calls };
 }
 
 // The calls that change the pull request's labels.
@@ -230,28 +235,89 @@ test('labeler.yml maps each area to its globs in the v5+ changed-files syntax', 
   assert.deepEqual(loadWorkflow(LABELER), expected);
 });
 
-test('the paths step runs the pinned labeler with sync-labels on opened, synchronize and reopened', () => {
+test('runs on a schedule and by hand, never on a pull request event', () => {
+  // No pull request can start this workflow or change the file it runs:
+  // GitHub runs schedule and workflow_dispatch from the default branch.
   const wf = loadWorkflow(WORKFLOW);
-  assert.deepEqual(wf.on, { pull_request_target: { types: ['opened', 'synchronize', 'reopened'] } });
+  assert.deepEqual(wf.on, { schedule: [{ cron: '4,19,34,49 * * * *' }], workflow_dispatch: null });
+  assert.deepEqual(wf.concurrency, { group: '${{ github.workflow }}', 'cancel-in-progress': true });
+  assert.deepEqual(wf.permissions, {});
   assert.deepEqual(wf.jobs.label.permissions, { contents: 'read', 'pull-requests': 'write' });
-  const paths = extractStep(WORKFLOW, 'label', 'paths');
-  assert.equal(paths.uses, 'actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13');
-  assert.deepEqual(paths.with, { 'sync-labels': true });
+  assert.equal(wf.jobs.label.if, "github.repository == 'dsx-ai-factory/topograph'");
 });
 
-test('the size step runs after a failed paths step but not after a cancel', () => {
+test('the paths step runs the pinned labeler with sync-labels on the listed pull requests', () => {
+  const paths = extractStep(WORKFLOW, 'label', 'paths');
+  assert.equal(paths.uses, 'actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13');
+  assert.deepEqual(paths.with, { 'sync-labels': true, 'pr-number': '${{ steps.list.outputs.numbers }}' });
+  assert.deepEqual(extractStep(WORKFLOW, 'label', 'size').env, { PR_NUMBERS: '${{ steps.list.outputs.numbers }}' });
+});
+
+test('the label steps skip an empty list, and size runs after a failed paths step but not after a cancel', () => {
   // Without a status function a step runs only on success(), so a failed
   // paths step (an area/* label that does not exist) would also cost the
-  // pull request its size label. !cancelled() still skips the step when a
+  // pull requests their size labels. !cancelled() still skips the step when a
   // newer run cancels this one; always() would not.
   const steps = loadWorkflow(WORKFLOW).jobs.label.steps;
   assert.deepEqual(
     steps.map((step) => [step.id, step.if]),
     [
-      ['paths', undefined],
-      ['size', '${{ !cancelled() }}'],
+      ['list', undefined],
+      ['paths', "${{ steps.list.outputs.numbers != '' }}"],
+      ['size', "${{ !cancelled() && steps.list.outputs.numbers != '' }}"],
     ],
   );
+});
+
+test('a scheduled run lists the open pull requests updated in the last 24 hours', async () => {
+  const { numbers, log, calls } = await runList([listedPull(12, 1), listedPull(5, 30), listedPull(9, 23.5), listedPull(3, 0)]);
+  assert.deepEqual(calls, [{ route: 'rest.pulls.list', params: { ...REPO, state: 'open', per_page: 100, page: 1 } }]);
+  assert.equal(numbers, '3\n9\n12');
+  assert.deepEqual(log.info, ['Labeling #3, #9, #12']);
+});
+
+test('a manual run lists every open pull request', async () => {
+  const { numbers } = await runList([listedPull(12, 1), listedPull(5, 30), listedPull(9, 500)], 'workflow_dispatch');
+  assert.equal(numbers, '5\n9\n12');
+});
+
+test('no pull request to label gives an empty list', async () => {
+  const idle = await runList([listedPull(5, 30)]);
+  assert.equal(idle.numbers, '');
+  assert.deepEqual(idle.log.info, ['No open pull request to label']);
+  assert.equal((await runList([])).numbers, '');
+});
+
+test('the size step labels each listed pull request', async () => {
+  const sizes = { 3: [5, 0, []], 9: [120, 0, ['size/S']], 12: [600, 0, ['size/XL']] };
+  const { github, calls } = recordingGithub({
+    'rest.pulls.get': ({ pull_number: number }) => {
+      const [additions, deletions, labels] = sizes[number];
+      return { data: { number, additions, deletions, labels: labels.map((name) => ({ name })) } };
+    },
+    'rest.issues.addLabels': () => ({ data: [] }),
+    'rest.issues.removeLabel': () => ({ data: [] }),
+  });
+  const { log } = await runSizeStep(github, '3\n9\n12');
+  assert.deepEqual(writes(calls), [
+    { route: 'rest.issues.addLabels', params: { ...REPO, issue_number: 3, labels: ['size/XS'] } },
+    { route: 'rest.issues.addLabels', params: { ...REPO, issue_number: 9, labels: ['size/M'] } },
+    { route: 'rest.issues.removeLabel', params: { ...REPO, issue_number: 9, name: 'size/S' } },
+  ]);
+  assert.deepEqual(log.info, [
+    '#3: 5 lines changed, added size/XS',
+    '#9: 120 lines changed, added size/M',
+    '#9: removed size/S',
+    '#12: 600 lines changed, size/XL already set',
+  ]);
+});
+
+test('the size step refuses anything but pull request numbers', async () => {
+  for (const numbers of ['12\n$(id)', '0', '07', '12 ', '']) {
+    const { github, calls } = fakeGithub({ additions: 1, deletions: 0, labels: [] });
+    await assert.rejects(runSizeStep(github, numbers), { message: `Not a pull request number: ${numbers.split('\n').find((n) => !/^[1-9][0-9]*$/.test(n))}` });
+    assert.deepEqual(calls, []);
+  }
 });
 
 test('size thresholds', async () => {
@@ -319,41 +385,12 @@ test('unchanged size makes no write call', async () => {
   assert.deepEqual(calls, [{ route: 'rest.pulls.get', params: { ...REPO, pull_number: NUMBER } }]);
 });
 
-test('labels are read when the step runs, not from the event', async () => {
-  // The event still lists size/S, but a later run already moved the PR to
-  // size/M. Trusting the event would remove a label the PR no longer has
-  // (GitHub answers 404) and add one it already has.
-  const { calls } = await runSize({
-    additions: 100,
-    deletions: 0,
-    labels: ['size/M'],
-    event: { labels: ['size/S'] },
-  });
-
-  assert.deepEqual(writes(calls), []);
-});
-
-test('line counts are read when the step runs, not from the event', async () => {
-  // A re-run replays its original event, and runs for the same pull request
-  // need not start in event order, so the event's counts can be stale. Here
-  // the event saw 20 lines but the pull request has grown to 300 and already
-  // carries size/L; trusting the event would put size/S back.
-  const grown = await runSize({
-    additions: 280,
-    deletions: 20,
-    labels: ['size/L'],
-    event: { additions: 20, deletions: 0 },
-  });
-  assert.deepEqual(writes(grown.calls), []);
-
-  // The other way: the event saw 300 lines, the pull request is down to 20.
-  const shrunk = await runSize({
-    additions: 15,
-    deletions: 5,
-    labels: ['size/L'],
-    event: { additions: 300, deletions: 0 },
-  });
-  assert.deepEqual(writes(shrunk.calls), [
+test('the size step reads the line counts and labels when it runs', async () => {
+  // The list step ran a moment earlier and a push may have landed since,
+  // so the counts and labels come from pulls.get, not from the listing.
+  const { calls } = await runSize({ additions: 15, deletions: 5, labels: ['size/L'] });
+  assert.deepEqual(calls[0], { route: 'rest.pulls.get', params: { ...REPO, pull_number: NUMBER } });
+  assert.deepEqual(writes(calls), [
     { route: 'rest.issues.addLabels', params: { ...REPO, issue_number: NUMBER, labels: ['size/S'] } },
     { route: 'rest.issues.removeLabel', params: { ...REPO, issue_number: NUMBER, name: 'size/L' } },
   ]);
@@ -371,12 +408,30 @@ test('missing size label surfaces as job failure', async () => {
     },
   });
 
-  await assert.rejects(runSizeStep(github, pr), {
-    status: 403,
-    message: 'You do not have permission to create labels on this repository.',
-  });
+  await assert.rejects(runSizeStep(github), { message: `Could not set the size label on #${NUMBER}` });
   // The add comes first, so a failed add leaves the old size label on.
   assert.deepEqual(writes(calls).map(({ route }) => route), ['rest.issues.addLabels']);
+});
+
+test('one pull request that fails does not stop the others', async () => {
+  const { github, calls } = recordingGithub({
+    'rest.pulls.get': ({ pull_number: number }) => ({ data: { number, additions: 100, deletions: 0, labels: [] } }),
+    'rest.issues.addLabels': ({ issue_number }) => {
+      if (issue_number === 3) throw Object.assign(new Error('Server Error'), { status: 500 });
+      return { data: [] };
+    },
+  });
+  const { core, log } = fakeCore();
+  const { script } = extractStep(WORKFLOW, 'label', 'size');
+  await assert.rejects(
+    runGithubScript(script, { github, context: { eventName: 'schedule', repo: REPO, payload: {} }, core, env: { PR_NUMBERS: '3\n9' } }),
+    { message: 'Could not set the size label on #3' },
+  );
+  assert.deepEqual(writes(calls), [
+    { route: 'rest.issues.addLabels', params: { ...REPO, issue_number: 3, labels: ['size/M'] } },
+    { route: 'rest.issues.addLabels', params: { ...REPO, issue_number: 9, labels: ['size/M'] } },
+  ]);
+  assert.deepEqual(log.error, ['#3: Server Error']);
 });
 
 test('a size label already removed by someone else does not fail the job', async () => {
@@ -391,13 +446,13 @@ test('a size label already removed by someone else does not fail the job', async
     },
   });
 
-  const { log } = await runSizeStep(github, pr);
+  const { log } = await runSizeStep(github);
   assert.deepEqual(writes(calls), [
     { route: 'rest.issues.addLabels', params: { ...REPO, issue_number: NUMBER, labels: ['size/M'] } },
     { route: 'rest.issues.removeLabel', params: { ...REPO, issue_number: NUMBER, name: 'size/S' } },
     { route: 'rest.issues.removeLabel', params: { ...REPO, issue_number: NUMBER, name: 'size/XL' } },
   ]);
-  assert.deepEqual(log.info, ['100 lines changed, added size/M', 'size/S was already removed', 'removed size/XL']);
+  assert.deepEqual(log.info, ['#42: 100 lines changed, added size/M', '#42: size/S was already removed', '#42: removed size/XL']);
 });
 
 test('a failed size label removal other than a 404 fails the job', async () => {
@@ -408,6 +463,6 @@ test('a failed size label removal other than a 404 fails the job', async () => {
     },
   });
 
-  await assert.rejects(runSizeStep(github, pr), { status: 500, message: 'Server Error' });
+  await assert.rejects(runSizeStep(github), { message: `Could not set the size label on #${NUMBER}` });
   assert.deepEqual(writes(calls).map(({ route }) => route), ['rest.issues.addLabels', 'rest.issues.removeLabel']);
 });

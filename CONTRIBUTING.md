@@ -334,7 +334,9 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
   change box is ticked; and Testing is not empty. The template's guidance is in HTML comments, so a section left as
   the template has it counts as empty. Editing the description re-runs the
   check, and PRs opened by a bot account are skipped. It becomes a required
-  check only when maintainers add it to the `main-enforced` ruleset. A PR
+  check only when maintainers add it to the `main-enforced` ruleset. On a PR
+  from a fork, like every `pull_request` check, it waits until a maintainer
+  approves the workflow runs. A PR
   opened with a workflow's `GITHUB_TOKEN`, such as the release PR that
   `publish-fern-docs.yml` opens, starts no workflow run, so this check never
   reports on it; once the check is required, such a PR is blocked until a
@@ -345,10 +347,10 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
   a PR changes (a file outside them, such as `go.mod`, adds none) and one
   `size/*` label from its added plus deleted lines: `size/XS` under 10,
   `size/S` under 50, `size/M` under 200, `size/L` under 500, `size/XL`
-  otherwise. It sets them when the PR is opened or reopened, updates them on
-  each push to the PR branch, and removes an `area/*` label once the PR no
-  longer touches that area, even one added by hand, so you do not need to
-  label your PR. The `area/*` labels stay as they are when a push leaves the
+  otherwise. It runs every 15 minutes, so the labels appear within about
+  15 minutes of opening the PR and follow each push to the PR branch after
+  the same delay. It removes an `area/*` label once the PR no longer touches
+  that area, even one added by hand, so you do not need to label your PR. The `area/*` labels stay as they are when a push leaves the
   PR with no changed files, and in a PR that changes more than 3,000 files
   they follow only the first 3,000, the most GitHub lists.
 - **Human** — adherence to the provider/engine boundary, test coverage on new

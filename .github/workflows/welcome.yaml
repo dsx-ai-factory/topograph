@@ -42,8 +42,9 @@
 # call for everyone else. Issues do not count, so an author who filed issues
 # before is still welcomed on their first pull request.
 #
-# Reruns: re-running a run, or one of its jobs, delivers the same event, so
-# the checks above pass again. Every welcome ends with the hidden marker
+# Repeats: re-running the issue job delivers the same event, and every run of
+# the pull request job looks at the same recent pull requests again, so the
+# checks above pass again. Every welcome ends with the hidden marker
 # <!-- welcome.yaml -->, and before commenting each job lists the item's
 # comments and posts nothing when a bot comment there carries it. Only a bot's
 # comment counts, so a person cannot stop a welcome by pasting the marker.
@@ -53,25 +54,29 @@
 # `git commit -s -S`, and the PR template. Both give the 5-business-day
 # turnaround target from CONTRIBUTING.md.
 #
-# Why pull_request_target: a pull_request run from a fork gets a read-only
-# token, so it could not comment. pull_request_target runs this file as it is
-# on the base branch, with the base repository's token, so the job checks out
-# no code and runs nothing from the pull request: it reads only the event's
-# author fields and the item's comments, never prints a comment, and posts a
-# fixed text. zizmor reports the trigger as
-# dangerous-triggers; workflow-lint.yaml lists it as accepted.
+# The pull request job runs on a schedule, every 15 minutes, and looks at the
+# open pull requests opened in the last 48 hours. A pull_request run from a
+# fork gets a read-only token, so it could not comment, and GitHub blocks
+# pull_request_target in public repositories by default from December 2,
+# 2026. A scheduled run uses this file as it is on main, with the base
+# repository's token, and no pull request can start it or change what it
+# runs. The job checks out no code: it reads only each pull request's author
+# fields and comments, never prints a comment, and posts a fixed text. The
+# welcome therefore appears up to about 15 minutes after the pull request is
+# opened, or later when GitHub delays scheduled runs; the 48-hour window
+# covers runs GitHub skips. A pull request opened and closed between two runs
+# is not welcomed. A manual run (workflow_dispatch) runs the pull request job
+# too.
 #
-# GitHub blocks pull_request_target in public repositories from 2026-12-02
-# unless an Actions policy allows it. The pull request job needs the
-# repository-level policy that allows it (P0 of the governance program) in
-# place before that date, or it stops running. The issue job does not depend
-# on it.
+# The issue job runs on the issues event, which GitHub does not block and
+# which runs this file as it is on main.
 #
 # Permissions: each job holds one write permission. Listing the author's issues
 # and the issue's comments needs issues read and commenting on the issue needs
-# issues write, so the issue job holds issues write. Listing and posting
-# comments on a pull request go through the issues comments endpoints, which
-# accept pull-requests read and write on a pull request. The pull request job
+# issues write, so the issue job holds issues write. Listing the open pull
+# requests needs pull-requests read. Listing and posting comments on a pull
+# request go through the issues comments endpoints, which accept pull-requests
+# read and write on a pull request. The pull request job
 # also holds issues read, because the
 # author's earlier pull requests are listed through the issues list endpoint.
 # GitHub lets a public repository be listed without it; it is declared anyway
@@ -82,8 +87,10 @@ name: Welcome
 on:
   issues:
     types: [opened]
-  pull_request_target:
-    types: [opened]
+  schedule:
+    # Every 15 minutes, off the hour, when GitHub's scheduled runs are busiest.
+    - cron: '4,19,34,49 * * * *'
+  workflow_dispatch:
 
 # Nothing at the workflow level; each job declares what it uses.
 permissions: {}
@@ -161,81 +168,113 @@ jobs:
             core.info(`Welcomed the author of issue #${issue.number}`);
 
   pull-request:
-    name: Welcome a first-time pull request author
-    # Pull request events only, and upstream only, so a fork with Actions
-    # enabled never comments on its own pull requests.
-    if: github.event_name == 'pull_request_target' && github.repository == 'dsx-ai-factory/topograph'
+    name: Welcome first-time pull request authors
+    # Scheduled and manual runs only, and upstream only, so a fork with
+    # Actions enabled never runs the schedule.
+    if: github.repository == 'dsx-ai-factory/topograph' && github.event_name != 'issues'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: read # list the author's earlier pull requests
-      pull-requests: write # list and post the pull request's comments through the issues comments endpoints
+      pull-requests: write # list open pull requests, and list and post their comments through the issues comments endpoints
     steps:
-      - name: Welcome a first-time pull request author
+      - name: Welcome first-time pull request authors
         id: welcome
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const pr = context.payload.pull_request;
-            const association = pr.author_association;
-
-            if (pr.user.type === 'Bot') {
-              core.info(`Pull request #${pr.number} was opened by a bot; no welcome`);
-              return;
-            }
-            // FIRST_TIME_CONTRIBUTOR: no commit in this repository yet.
-            // FIRST_TIMER: no commit anywhere on GitHub yet. A pull request
-            // has one association, so an owner, member or collaborator
-            // (OWNER, MEMBER, COLLABORATOR) never matches and is skipped here.
-            if (!['FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER'].includes(association)) {
-              core.info(`Pull request #${pr.number} author is ${association}; no welcome`);
-              return;
-            }
-
-            // The association stays FIRST_TIME_CONTRIBUTOR on every pull
-            // request until one of the author's commits merges, so look for
-            // an earlier pull request: open, merged or closed unmerged.
-            // Issues are listed too and have no pull_request key; they do
-            // not count. Numbers only grow, so a lower number came first.
             const { owner, repo } = context.repo;
-            const items = await github.paginate(github.rest.issues.listForRepo, {
-              owner,
-              repo,
-              creator: pr.user.login,
-              state: 'all',
-              per_page: 100,
-            });
-            const pulls = items.filter((item) => item.pull_request);
-            const earlier = pulls.filter((item) => item.number < pr.number);
-            if (earlier.length > 0) {
-              core.info(`Pull request #${pr.number} author has ${earlier.length} earlier pull requests; no welcome`);
+
+            // Welcomes the author of pull request `pr`, as pulls.list returns
+            // it, when it is their first pull request here.
+            async function welcome(pr) {
+              const association = pr.author_association;
+
+              if (pr.user.type === 'Bot') {
+                core.info(`Pull request #${pr.number} was opened by a bot; no welcome`);
+                return;
+              }
+              // FIRST_TIME_CONTRIBUTOR: no commit in this repository yet.
+              // FIRST_TIMER: no commit anywhere on GitHub yet. A pull request
+              // has one association, so an owner, member or collaborator
+              // (OWNER, MEMBER, COLLABORATOR) never matches and is skipped here.
+              if (!['FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER'].includes(association)) {
+                core.info(`Pull request #${pr.number} author is ${association}; no welcome`);
+                return;
+              }
+
+              // The association stays FIRST_TIME_CONTRIBUTOR on every pull
+              // request until one of the author's commits merges, so look for
+              // an earlier pull request: open, merged or closed unmerged.
+              // Issues are listed too and have no pull_request key; they do
+              // not count. Numbers only grow, so a lower number came first.
+              const items = await github.paginate(github.rest.issues.listForRepo, {
+                owner,
+                repo,
+                creator: pr.user.login,
+                state: 'all',
+                per_page: 100,
+              });
+              const pulls = items.filter((item) => item.pull_request);
+              const earlier = pulls.filter((item) => item.number < pr.number);
+              if (earlier.length > 0) {
+                core.info(`Pull request #${pr.number} author has ${earlier.length} earlier pull requests; no welcome`);
+                return;
+              }
+
+              // Every run looks at the same recent pull requests, so the
+              // checks above pass again. Every welcome ends with this hidden
+              // marker; a bot comment that carries it is the welcome an earlier
+              // run posted.
+              const marker = '<!-- welcome.yaml -->';
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: pr.number,
+                per_page: 100,
+              });
+              if (comments.some((comment) => comment.user?.type === 'Bot' && (comment.body ?? '').includes(marker))) {
+                core.info(`Pull request #${pr.number} already has the welcome; no second one`);
+                return;
+              }
+
+              const blob = 'https://github.com/dsx-ai-factory/topograph/blob/main';
+              const body = [
+                'Thanks for your first pull request to Topograph. A few things help it through review:',
+                '',
+                `- Every commit needs a DCO sign-off. \`git commit -s -S\` adds the sign-off and also signs the commit, which is recommended. [Sign your work](${blob}/CONTRIBUTING.md#sign-your-work) in CONTRIBUTING.md explains the sign-off and how to add it to commits you have already made.`,
+                `- Fill in the [pull request template](${blob}/.github/PULL_REQUEST_TEMPLATE.md).`,
+                `- A maintainer aims to give a first response within 5 business days. See [Turnaround](${blob}/CONTRIBUTING.md#turnaround).`,
+                '',
+                marker,
+              ].join('\n');
+              await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+              core.info(`Welcomed the author of pull request #${pr.number}`);
+            }
+
+            // The open pull requests opened in the last 48 hours: every run
+            // reaches each new pull request several times, and the marker
+            // check above keeps it to one welcome.
+            const WINDOW_MS = 48 * 60 * 60 * 1000;
+            const since = Date.now() - WINDOW_MS;
+            const open = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
+            const recent = open.filter((pr) => Date.parse(pr.created_at) >= since).sort((a, b) => a.number - b.number);
+            if (recent.length === 0) {
+              core.info('No pull request opened in the last 48 hours');
               return;
             }
 
-            // A rerun gets the same event, so the checks above pass again.
-            // Every welcome ends with this hidden marker; a bot comment that
-            // carries it is the welcome an earlier attempt posted.
-            const marker = '<!-- welcome.yaml -->';
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner,
-              repo,
-              issue_number: pr.number,
-              per_page: 100,
-            });
-            if (comments.some((comment) => comment.user?.type === 'Bot' && (comment.body ?? '').includes(marker))) {
-              core.info(`Pull request #${pr.number} already has the welcome; no second one`);
-              return;
+            // One pull request's failure does not stop the others; the step
+            // fails at the end if any failed.
+            const failed = [];
+            for (const pr of recent) {
+              try {
+                await welcome(pr);
+              } catch (error) {
+                core.error(`Pull request #${pr.number}: ${error.message}`);
+                failed.push(pr.number);
+              }
             }
-
-            const blob = 'https://github.com/dsx-ai-factory/topograph/blob/main';
-            const body = [
-              'Thanks for your first pull request to Topograph. A few things help it through review:',
-              '',
-              `- Every commit needs a DCO sign-off. \`git commit -s -S\` adds the sign-off and also signs the commit, which is recommended. [Sign your work](${blob}/CONTRIBUTING.md#sign-your-work) in CONTRIBUTING.md explains the sign-off and how to add it to commits you have already made.`,
-              `- Fill in the [pull request template](${blob}/.github/PULL_REQUEST_TEMPLATE.md).`,
-              `- A maintainer aims to give a first response within 5 business days. See [Turnaround](${blob}/CONTRIBUTING.md#turnaround).`,
-              '',
-              marker,
-            ].join('\n');
-            await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
-            core.info(`Welcomed the author of pull request #${pr.number}`);
+            if (failed.length) {
+              throw new Error(`Could not check or welcome ${failed.map((n) => `#${n}`).join(', ')}`);
+            }

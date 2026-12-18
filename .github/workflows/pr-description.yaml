@@ -42,16 +42,18 @@
 # maintainer closes and reopens it, or until the workflow that opens it uses
 # a GitHub App token.
 #
-# The trigger is pull_request_target, not pull_request, so that a pull request
-# from a fork is checked without a maintainer approving the run. This
-# repository holds every outside contributor's pull_request runs for approval,
-# and each edit to the description would start a new run that waits again.
-# pull_request_target runs in the base repository's context instead, so the
-# job is limited to what that context cannot misuse:
+# The trigger is pull_request, not pull_request_target. The check needs no
+# secrets and no write token, and GitHub blocks pull_request_target in public
+# repositories by default from December 2, 2026, unless an Actions event policy
+# allows it. A fork pull request therefore waits for the repository's fork
+# approval policy, like any pull_request workflow: this repository holds every
+# outside contributor's runs for approval, and that includes the run an edit
+# to the description starts. The job still keeps to what an untrusted pull
+# request cannot misuse:
 #   - `permissions: {}` on the workflow and on the job, so the token can do
 #     nothing (pinned by pr-description.test.mjs);
-#   - no actions/checkout and no actions/cache, so no code or cache from the
-#     pull request reaches the runner;
+#   - no actions/checkout and no actions/cache, so no code from the pull
+#     request reaches the runner;
 #   - no reference to the secrets context anywhere in this file;
 #   - the body reaches the script only through the BODY environment variable,
 #     never through an expression inside the script, and the script never
@@ -60,20 +62,17 @@
 #     characters, so a crafted body cannot hold the runner until
 #     timeout-minutes (pinned by pr-description.test.mjs "adversarial
 #     heading line finishes fast").
-# .github/tests/security-invariants.test.mjs enforces, for every
-# pull_request_target workflow, no checkout or cache, no reference to secrets,
-# and no untrusted context such as the body in an expression inside a run: or
+# .github/tests/security-invariants.test.mjs enforces, for every workflow, no
+# untrusted context such as the body in an expression inside a run: or
 # script: block. pr-description.test.mjs pins the BODY env entry, and its
 # fixture tests compare everything the script reports through core with fixed
 # text, so a body printed through core fails them. Its injection fixture
 # shows that $(...), backticks, expressions and workflow commands in the body
-# are read as plain text. GitHub blocks pull_request_target in public
-# repositories by default from December 2, 2026, unless an Actions policy
-# allows it, so this workflow needs that policy to keep running after then.
+# are read as plain text.
 #
-# pull_request_target runs the workflow file from the base branch, so a pull
-# request that edits this file is checked by the version on main, not by its
-# own copy. A change here takes effect only once it merges.
+# pull_request runs the workflow file from the pull request's merge commit, so
+# a pull request that edits this file is checked by its own copy. Review an
+# edit here as you would any change to a required check.
 #
 # `edited` re-runs the check when the description changes, which does not
 # move the head commit. `synchronize` re-runs it on a push, although a push
@@ -92,7 +91,7 @@
 name: PR Description
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
     branches: [main]
 

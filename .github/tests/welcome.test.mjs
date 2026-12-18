@@ -81,27 +81,46 @@ async function runIssueWelcome({
   return calls;
 }
 
-// Runs the pull-request job's welcome step for pull request PR_NUMBER.
-// `pages` are the pages listForRepo serves for the author, page 1 first.
-// `commentPages` are the pages listComments serves for the pull request.
-async function runPullRequestWelcome({ association, type = 'User', pages = [[listedPullRequest(PR_NUMBER)]], commentPages = [[]] }) {
+// An open pull request as pulls.list returns it, opened `hoursAgo`.
+function openPullRequest(number, { association = 'FIRST_TIME_CONTRIBUTOR', type = 'User', hoursAgo = 0.1, login = AUTHOR } = {}) {
+  const created_at = new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString();
+  return { number, created_at, user: { login, type }, author_association: association };
+}
+
+// Runs the pull-request job's welcome step on a schedule, with `open` as the
+// open pull requests (one page), and returns every call, what it logged, and
+// how it ended. `pages` are the pages listForRepo serves for any author, page
+// 1 first. `commentPages` are the pages listComments serves for any item.
+async function runSweep(open, { pages = [[]], commentPages = [[]], routes = {} } = {}) {
   const { script } = extractStep(WORKFLOW, 'pull-request', 'welcome');
   const { github, calls } = recordingGithub({
+    'rest.pulls.list': () => ({ data: open }),
     'rest.issues.listForRepo': ({ page }) => ({ data: pages[page - 1] ?? [] }),
     'rest.issues.listComments': ({ page }) => ({ data: commentPages[page - 1] ?? [] }),
     'rest.issues.createComment': ({ issue_number, body }) => ({ data: { id: 1, issue_number, body } }),
+    ...routes,
   });
-  const { core } = fakeCore();
-  const context = {
-    eventName: 'pull_request_target',
-    repo: REPO,
-    payload: {
-      action: 'opened',
-      pull_request: { number: PR_NUMBER, user: { login: AUTHOR, type }, author_association: association },
-    },
-  };
-  await runGithubScript(script, { github, context, core });
-  return calls;
+  const { core, log } = fakeCore();
+  const context = { eventName: 'schedule', repo: REPO, payload: {} };
+  let error;
+  try {
+    await runGithubScript(script, { github, context, core });
+  } catch (caught) {
+    error = caught;
+  }
+  return { calls, log, error };
+}
+
+// Runs the pull-request job's welcome step when PR_NUMBER is the one pull
+// request opened in the last 48 hours, and returns the calls it made after
+// listing the open pull requests. `pages` are the pages listForRepo serves
+// for the author, page 1 first. `commentPages` are the pages listComments
+// serves for the pull request.
+async function runPullRequestWelcome({ association, type = 'User', pages = [[listedPullRequest(PR_NUMBER)]], commentPages = [[]] }) {
+  const { calls, error } = await runSweep([openPullRequest(PR_NUMBER, { association, type })], { pages, commentPages });
+  if (error) throw error;
+  assert.deepEqual(calls[0], { route: 'rest.pulls.list', params: { ...REPO, state: 'open', per_page: 100, page: 1 } });
+  return calls.slice(1);
 }
 
 // The one comment the step posted. Fails unless exactly one was posted, on
@@ -374,19 +393,63 @@ for (const job of JOBS) {
   });
 }
 
-// The triggers keep each job to an item's first event. A reopened, edited or
-// synchronize run is a new event, not a rerun; the earlier-welcome check would
-// stop its comment, but the job has no reason to run at all.
-test('triggers are opened only', () => {
-  const wf = loadWorkflow(WORKFLOW);
-  assert.deepEqual(Object.keys(wf.on), ['issues', 'pull_request_target']);
-  assert.deepEqual(wf.on.issues.types, ['opened']);
-  assert.deepEqual(wf.on.pull_request_target.types, ['opened']);
+test('only pull requests opened in the last 48 hours are looked at', async () => {
+  // #50 is too old; #44 and #43 are new, and #44's author already has #43.
+  const open = [openPullRequest(50, { hoursAgo: 49 }), openPullRequest(44, { hoursAgo: 1 }), openPullRequest(PR_NUMBER, { hoursAgo: 47 })];
+  const { calls, error } = await runSweep(open, { pages: [[listedPullRequest(44), listedPullRequest(PR_NUMBER)]] });
+  assert.equal(error, undefined);
+  // Lowest number first, and no call at all for #50.
+  assert.deepEqual(
+    calls.map(({ route, params }) => [route, params.issue_number]),
+    [
+      ['rest.pulls.list', undefined],
+      ['rest.issues.listForRepo', undefined],
+      ['rest.issues.listComments', PR_NUMBER],
+      ['rest.issues.createComment', PR_NUMBER],
+      ['rest.issues.listForRepo', undefined],
+    ],
+  );
 });
 
-// Both jobs run for anyone: on any opened issue, and on every fork pull
-// request through pull_request_target. A job's permissions block is the only
-// thing that limits its token, so pin it exactly.
+test('no recent pull request makes no further call', async () => {
+  const { calls, log } = await runSweep([openPullRequest(50, { hoursAgo: 72 })]);
+  assert.deepEqual(calls.map(({ route }) => route), ['rest.pulls.list']);
+  assert.deepEqual(log.info, ['No pull request opened in the last 48 hours']);
+});
+
+test('one pull request that fails does not stop the others', async () => {
+  const open = [openPullRequest(PR_NUMBER, { login: 'first' }), openPullRequest(44, { login: 'second' })];
+  const { calls, log, error } = await runSweep(open, {
+    routes: {
+      'rest.issues.listForRepo': ({ creator }) => {
+        if (creator === 'first') throw Object.assign(new Error('Server Error'), { status: 500 });
+        return { data: [listedPullRequest(44)] };
+      },
+    },
+  });
+  assert.equal(error?.message, `Could not check or welcome #${PR_NUMBER}`);
+  assert.deepEqual(log.error, [`Pull request #${PR_NUMBER}: Server Error`]);
+  onlyComment(calls, 44);
+});
+
+// The issue job runs on an item's first event: a reopened or edited issue is
+// a new event, not a rerun, and the job has no reason to run at all. The pull
+// request job runs on a schedule and by hand, never on a pull request event,
+// so no pull request can start it or change the file it runs.
+test('triggers: issues opened, a schedule, and manual runs', () => {
+  const wf = loadWorkflow(WORKFLOW);
+  assert.deepEqual(wf.on, {
+    issues: { types: ['opened'] },
+    schedule: [{ cron: '4,19,34,49 * * * *' }],
+    workflow_dispatch: null,
+  });
+  assert.equal(wf.jobs.issue.if, "github.event_name == 'issues' && github.repository == 'dsx-ai-factory/topograph'");
+  assert.equal(wf.jobs['pull-request'].if, "github.repository == 'dsx-ai-factory/topograph' && github.event_name != 'issues'");
+});
+
+// The issue job runs for anyone on any opened issue, and the pull request job
+// acts on every new pull request. A job's permissions block is the only thing
+// that limits its token, so pin it exactly.
 test('job permissions are exact', () => {
   const wf = loadWorkflow(WORKFLOW);
   assert.deepEqual(wf.permissions, {});
