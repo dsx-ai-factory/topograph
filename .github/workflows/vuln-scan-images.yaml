@@ -26,10 +26,12 @@
 # The repository ruleset requires a Grype result on the head commit of every
 # pull request, so the workflow runs on every push to a `pull-request/<n>`
 # branch, not only when the image inputs change. The `changes` job checks
-# whether the pull request touches Dockerfile, go.mod, go.sum, .openvex.json,
-# .grype.yaml, or this file. If it does, the image is built and scanned. If it
-# does not, the image cannot differ from the one already scanned on main, so
-# `report-clean` uploads an empty Grype result for each platform instead. That
+# whether the pull request touches anything the image is built from or scanned
+# with: Dockerfile, Makefile, go.mod, go.sum, Go source under cmd/, internal/
+# or pkg/ (the Dockerfile builds the binaries from it, and which modules they
+# link decides what Grype finds), .openvex.json, .grype.yaml, or this file. If
+# it does, the image is built and scanned. If it does not, the image cannot
+# differ from the one already scanned on main, so `report-clean` uploads an empty Grype result for each platform instead. That
 # upload keeps the same tool name and categories as the real scan. It runs only
 # for pull-request branches: on main an empty upload would replace, and so
 # close, the alerts the last real scan opened. A push to main that touches none
@@ -159,7 +161,7 @@ jobs:
               changed="$(git diff --no-renames --name-only "${base}" HEAD)"
               echo "Changed since ${base}:"
               echo "${changed}"
-              if grep -qxE 'Dockerfile|go\.mod|go\.sum|\.openvex\.json|\.grype\.yaml|\.github/workflows/vuln-scan-images\.yaml' <<<"${changed}"; then
+              if grep -qxE 'Dockerfile|Makefile|go\.mod|go\.sum|(cmd|internal|pkg)/.+|\.openvex\.json|\.grype\.yaml|\.github/workflows/vuln-scan-images\.yaml' <<<"${changed}"; then
                 scan=true
               else
                 scan=false
