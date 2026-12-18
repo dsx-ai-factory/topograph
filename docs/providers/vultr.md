@@ -7,9 +7,8 @@ switch and discovers NVLink domains separately.
 
 This implementation targets that proposal, not a verified public Vultr API.
 The server base URL is required; the provider appends `/v2/gpu-fabric/topology/nodes`.
-Authentication is not implemented; the provider sends no authentication headers
-and does not read credentials from environment variables. The endpoint must be
-accessible without authentication from the API server.
+Requests authenticate over HTTPS with the standard Vultr API key in
+`Authorization: Bearer <API key>`.
 
 ## Prerequisites
 
@@ -17,8 +16,11 @@ accessible without authentication from the API server.
   by the Topograph server's system trust store.
 - Node UUIDs matching the API's `node_id`. Topograph does not infer UUIDs from
   hostnames or discover them through Vultr instance metadata.
-- For Kubernetes, provide the UUID in a Node label or annotation, configure
-  `nodeMetadata.instanceID` to read it, and disable the Node Data Broker.
+- For Kubernetes, use the Node's `spec.providerID` (`vultr://<UUID>`), configure
+  `nodeMetadata.instanceID.type: providerID`, and disable the Node Data Broker.
+  A region label such as `topology.kubernetes.io/region` is also required by
+  Kubernetes identity resolution, even though this provider does not filter
+  by region.
   See [node identity sources](../api.md#node-instance-id-and-region-sources).
 - For Slurm and direct API requests, supply an explicit instance UUID to node-name
   mapping in `nodes`. Slurm automatic instance discovery is not implemented.
@@ -30,8 +32,11 @@ accessible without authentication from the API server.
 | `serverURL` | required | Server base URL, optionally including a path prefix. Must be HTTPS, with no credentials, query, or fragment. The provider appends `/v2/gpu-fabric/topology/nodes`. |
 | `trimTiers` | `0` | Nonnegative number of outermost fabric tiers to remove. Does not remove accelerator domains. |
 
-Unknown parameters are rejected with HTTP 400. Provider credentials are currently ignored.
-There are no credential keys or environment variables for this provider.
+Unknown parameters are rejected with HTTP 400. Supply the API key through
+`provider.creds.apiKey` at runtime (for example, from a Kubernetes Secret).
+The provider does not read credentials from environment variables. Missing, empty, or
+invalid keys fail configuration with HTTP 400; upstream HTTP 401/403 responses
+propagate. Never store a real key in configuration committed to source control.
 The server-level `pageSize` controls `per_page` (default 100); a directly supplied
 nonpositive page size is rejected.
 
@@ -118,7 +123,8 @@ HTTP 502. Known nodes with neither fabric nor NVLink locality are placed under
 
 ## Configuration
 
-Topograph config file, using the graph engine:
+Topograph config file, using the graph engine and a runtime credentials file
+containing the `apiKey` field:
 
 ```yaml
 provider:
@@ -127,11 +133,15 @@ provider:
     serverURL: https://fabric.example.com
 engine:
   name: graph
+credentialsPath: /etc/topograph/credentials.yaml
 pageSize: 100
 ```
 
-For Kubernetes, provision an instance-ID Node annotation (the example key is
-operator supplied), then use these Helm values:
+For Kubernetes, use `spec.providerID` and the existing region label. Supply an
+existing Kubernetes Secret named `vultr-api-credentials`, containing a
+`credentials.yaml` entry whose YAML has the `apiKey` field, then use these Helm
+values (also available as
+[`values.k8s.vultr-example.yaml`](https://github.com/dsx-ai-factory/topograph/blob/main/charts/topograph/values.k8s.vultr-example.yaml)):
 
 ```yaml
 provider:
@@ -141,25 +151,27 @@ provider:
 engine:
   name: k8s
 config:
+  credentialsSecret: vultr-api-credentials
   nodeMetadata:
     instanceID:
-      type: annotation
-      key: example.com/vultr-node-id
+      type: providerID
+    region:
+      type: label
+      key: topology.kubernetes.io/region
 nodeDataBroker:
   enabled: false
 ```
 
-For a direct request with explicit identity mapping, save this as `payload.json`:
+The `providerID` source removes the `vultr://` prefix, yielding the UUID used
+as `node_id`. No UUID label or annotation is required. Missing or empty provider
+IDs exclude the Node from automatic resolution; there is no annotation fallback.
+
+For a direct request with explicit identity mapping, save this as `payload.json`.
+This nodes-only request uses the provider, credentials, and graph engine from
+the server configuration above:
 
 ```json
 {
-  "provider": {
-    "name": "vultr",
-    "params": {
-      "serverURL": "https://fabric.example.com"
-    }
-  },
-  "engine": {"name": "graph"},
   "nodes": [{"instances": {"instance-a": "worker-a"}}]
 }
 ```

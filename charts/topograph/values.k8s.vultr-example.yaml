@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Example values for Topograph on a Vultr Kubernetes cluster.
+# Install with:
+#   helm upgrade --install topograph ./charts/topograph --namespace topograph \
+#     --create-namespace -f charts/topograph/values.k8s.vultr-example.yaml
+
+provider:
+  name: vultr
+  params:
+    # Replace with the HTTPS base URL of the Vultr DGXC topology API.
+    # The provider appends /v2/gpu-fabric/topology/nodes.
+    serverURL: https://fabric.example.com
+
+# Publishes fabric tiers and accelerator domains as Kubernetes Node labels.
+engine:
+  name: k8s
+
+config:
+  # Existing Secret with a credentials.yaml key holding "apiKey: <Vultr API key>".
+  # Create it from a local credentials file before installing:
+  #   kubectl -n topograph create secret generic vultr-api-credentials \
+  #     --from-file=credentials.yaml=<path to credentials file>
+  credentialsSecret: vultr-api-credentials
+
+  # spec.providerID is vultr://<UUID>; the providerID source strips vultr://.
+  # Both identity and region must be present or the Node is skipped.
+  nodeMetadata:
+    instanceID:
+      type: providerID
+    region:
+      type: label
+      key: topology.kubernetes.io/region
+
+# Vultr identity is read directly from Kubernetes; no broker is needed.
+nodeDataBroker:
+  enabled: false

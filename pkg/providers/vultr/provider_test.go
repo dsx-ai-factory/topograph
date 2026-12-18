@@ -64,7 +64,7 @@ func serve(t *testing.T, handler http.HandlerFunc) *Provider {
 	t.Helper()
 	server := httptest.NewTLSServer(handler)
 	t.Cleanup(server.Close)
-	loaded, err := Loader(context.Background(), providers.Config{Params: map[string]any{"serverURL": server.URL}})
+	loaded, err := Loader(context.Background(), providers.Config{Creds: map[string]any{"apiKey": "fake-vultr-api-key"}, Params: map[string]any{"serverURL": server.URL}})
 	require.Nil(t, err)
 	p := loaded.(*Provider)
 	p.client.Transport = server.Client().Transport
@@ -89,7 +89,7 @@ func TestToyTopologyPagination(t *testing.T) {
 				require.Equal(t, "GET", r.Method)
 				require.Equal(t, topologyPath, r.URL.Path)
 				require.Equal(t, "application/json", r.Header.Get("Accept"))
-				require.Empty(t, r.Header.Get("Authorization"))
+				require.Equal(t, "Bearer fake-vultr-api-key", r.Header.Get("Authorization"))
 				require.Empty(t, r.Header.Get("Cookie"))
 				require.Equal(t, "2", r.URL.Query().Get("per_page"))
 				if calls == 1 {
@@ -252,7 +252,7 @@ func TestLoader(t *testing.T) {
 	require.NotNil(t, err)
 	require.Equal(t, 400, err.Code())
 	for _, base := range []string{"https://example.com", "https://example.com/", "https://example.com/proxy/"} {
-		p, err := loader(context.Background(), providers.Config{Params: map[string]any{"serverURL": base}})
+		p, err := loader(context.Background(), providers.Config{Creds: map[string]any{"apiKey": "fake-vultr-api-key"}, Params: map[string]any{"serverURL": base}})
 		require.Nil(t, err)
 		require.Equal(t, strings.TrimRight(base, "/")+topologyPath, p.(*Provider).endpoint.String())
 	}
@@ -265,13 +265,13 @@ func TestLoader(t *testing.T) {
 		if _, ok := params["serverURL"]; !ok {
 			params["serverURL"] = "https://example.com"
 		}
-		_, err := loader(context.Background(), providers.Config{Params: params})
+		_, err := loader(context.Background(), providers.Config{Creds: map[string]any{"apiKey": "fake-vultr-api-key"}, Params: params})
 		require.NotNil(t, err, "%v", params)
 		require.Equal(t, 400, err.Code())
 	}
 	_, err = loader(context.Background(), providers.Config{
 		Params: map[string]any{"serverURL": "https://example.com"},
-		Creds:  map[string]any{"token": "fake-unused-token"},
+		Creds:  map[string]any{"apiKey": "fake-explicit-api-key"},
 	})
 	require.Nil(t, err)
 }
@@ -348,6 +348,7 @@ func TestUpstreamFailures(t *testing.T) {
 			calls := 0
 			p := serve(t, func(w http.ResponseWriter, r *http.Request) {
 				calls++
+				require.Equal(t, "Bearer fake-vultr-api-key", r.Header.Get("Authorization"))
 				w.WriteHeader(status)
 				_, _ = w.Write([]byte("private upstream details"))
 			})
@@ -396,5 +397,36 @@ func TestUpstreamFailures(t *testing.T) {
 		cancel()
 		_, err := p.GenerateTopologyConfig(ctx, nil, requested("A"))
 		require.Equal(t, code, err.Code())
+	}
+}
+
+func TestAPIKeyCredentials(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		creds map[string]any
+		want  string
+	}{
+		{"explicit", map[string]any{"apiKey": "fake-explicit-key"}, "fake-explicit-key"},
+		{"trim whitespace", map[string]any{"apiKey": " fake-explicit-key\n"}, "fake-explicit-key"},
+		{"missing", nil, ""},
+		{"empty", map[string]any{"apiKey": ""}, ""},
+		{"wrong type", map[string]any{"apiKey": 123}, ""},
+		{"invalid token", map[string]any{"apiKey": "fake\r\nkey"}, ""},
+		{"control byte", map[string]any{"apiKey": "fake\x00key"}, ""},
+		{"delete byte", map[string]any{"apiKey": "fake\x7fkey"}, ""},
+		{"embedded space", map[string]any{"apiKey": "fake key"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := Loader(context.Background(), providers.Config{Params: map[string]any{"serverURL": "https://example.com"}, Creds: tc.creds})
+			if tc.want == "" {
+				require.Nil(t, p)
+				require.NotNil(t, err)
+				require.Equal(t, http.StatusBadRequest, err.Code())
+				require.NotContains(t, err.Error(), "fake")
+			} else {
+				require.Nil(t, err)
+				require.Equal(t, tc.want, p.(*Provider).apiKey)
+			}
+		})
 	}
 }

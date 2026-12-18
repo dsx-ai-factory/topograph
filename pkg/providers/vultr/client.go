@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/dsx-ai-factory/topograph/internal/httpauth"
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/internal/httpreq"
 )
@@ -74,6 +75,7 @@ func (p *Provider) fetchAll(ctx context.Context, size int) ([]node, *httperr.Err
 				return nil, httperr.NewError(http.StatusBadRequest, "invalid Vultr topology request")
 			}
 			req.Header.Set("Accept", "application/json")
+			req.Header.Set("Authorization", httpauth.BearerHeader(p.apiKey))
 			return req, nil
 		}, false, httpreq.RequestOptions{
 			Client: p.client, MaxResponseBytes: 32 << 20, Redact: true, Backoff: p.backoff,

@@ -22,10 +22,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/mitchellh/mapstructure"
 
+	"github.com/dsx-ai-factory/topograph/internal/httpauth"
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/pkg/providers"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
@@ -39,9 +41,10 @@ const (
 	defaultPageSize = 100
 )
 
-// Provider reads account-wide inventory without authentication. The endpoint
+// Provider reads account-wide inventory using a Vultr API key. The endpoint
 // implements the proposed DGXC contract; it is not a general Vultr inventory API.
 type Provider struct {
+	apiKey    string
 	endpoint  *url.URL
 	client    *http.Client
 	trimTiers int
@@ -71,7 +74,14 @@ func newProvider(cfg providers.Config, client *http.Client) (*Provider, *httperr
 	if err := decoder.Decode(cfg.Params); err != nil {
 		return nil, httperr.NewError(http.StatusBadRequest, "invalid Vultr parameters (expected serverURL and trimTiers)")
 	}
-	// TODO: Add authentication once the Vultr topology API authentication contract is available.
+	apiKey, ok := cfg.Creds["apiKey"].(string)
+	if !ok {
+		return nil, httperr.NewError(http.StatusBadRequest, "Vultr apiKey is required and must be a string")
+	}
+	apiKey = strings.TrimSpace(apiKey)
+	if httpauth.ValidateBearerToken(apiKey, "Bearer") != nil || strings.Contains(apiKey, " ") {
+		return nil, httperr.NewError(http.StatusBadRequest, "Vultr apiKey is required and must be a nonempty token")
+	}
 	endpoint, err := url.Parse(params.ServerURL)
 	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.ForceQuery || endpoint.Fragment != "" {
 		return nil, httperr.NewError(http.StatusBadRequest, "serverURL is required and must be an absolute HTTPS URL without credentials, query, or fragment")
@@ -82,7 +92,7 @@ func newProvider(cfg providers.Config, client *http.Client) (*Provider, *httperr
 	if endpoint.Path == "" {
 		endpoint.Path = "/"
 	}
-	return &Provider{endpoint: endpoint.JoinPath(topologyPath), client: client, trimTiers: params.TrimTiers}, nil
+	return &Provider{apiKey: apiKey, endpoint: endpoint.JoinPath(topologyPath), client: client, trimTiers: params.TrimTiers}, nil
 }
 
 // GenerateTopologyConfig maps requested instance UUIDs to logical switch groups.
