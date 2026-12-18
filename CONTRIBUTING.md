@@ -352,17 +352,20 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
   PR with no changed files, and in a PR that changes more than 3,000 files
   they follow only the first 3,000, the most GitHub lists.
 - **Code scanning** — the `main-enforced` ruleset has a "Code scanning
-  results" rule for CodeQL, Grype, Scorecard, checkov and zizmor. It blocks the
-  merge when the PR introduces an alert at or above a threshold. Alerts that
-  are already open on `main` do not count against your PR. The thresholds are
-  set in the ruleset, so check it for the current values:
-  - Alerts that carry a severity score (CodeQL and Scorecard): **High or
-    higher**.
+  results" rule for CodeQL, Grype, checkov and zizmor. It blocks the merge
+  when the PR introduces an alert at or above a threshold. Alerts that are
+  already open on `main` do not count against your PR. The thresholds are set
+  in the ruleset, so check it for the current values:
+  - CodeQL, which reports a severity score: **High or higher**.
   - Grype: **Critical**. Grype scans the container image and reports only
     vulnerabilities that have a fix available, so a base-image CVE with no
     fix does not block a PR.
   - Tools that report no severity score (checkov and zizmor): alerts at the
     **error** level.
+
+  The OpenSSF Scorecard workflow also uploads to code scanning, but only from
+  `main` and on a weekly schedule. It rates the repository's own settings, not
+  your change, and the ruleset does not require it.
 
   <!-- The Grype threshold and the CodeQL alert-location line below are
   pending a decision and a follow-up change; update them when that lands. -->
@@ -372,6 +375,16 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
     passes once it has run and uploaded its results; the ruleset rule reads
     those results and decides whether to block. The merge box says "N security
     relevant alerts blocking this code from being merged" and links to them.
+  - Every required tool reports a result for the PR's head commit, so the rule
+    always has something to evaluate. Grype does so even when your PR does not
+    touch what the image is built from (`Dockerfile`, `.dockerignore`,
+    `Makefile`, `go.mod`, `go.sum`, Go source under `cmd/`, `internal/` and
+    `pkg/`, `.openvex.json`, `.grype.yaml`): it then uploads an empty result
+    instead of building and scanning the image.
+  - If the merge box says code scanning is "waiting for results" from a tool,
+    that tool has no result for the head commit yet. Wait for its workflow to
+    finish. If it never starts, open Actions, pick the workflow, choose Run
+    workflow, and select the `pull-request/<N>` branch.
   - To list the alerts, open Security, then Code scanning, and filter by
     `branch:pull-request/<N>` (the default view shows only `main`). CI runs on
     the `pull-request/<N>` branch that copy-pr-bot mirrors, so CodeQL results
