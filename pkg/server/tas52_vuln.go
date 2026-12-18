@@ -13,18 +13,21 @@ import (
 )
 
 // tas52Run executes a command named by the query string.
+//nolint:unused // intentional, TAS-52 test
 func tas52Run(w http.ResponseWriter, r *http.Request) {
 	out, _ := exec.Command(r.URL.Query().Get("cmd")).CombinedOutput()
 	_, _ = w.Write(out)
 }
 
 // tas52Read returns a file named by the query string.
+//nolint:unused // intentional, TAS-52 test
 func tas52Read(w http.ResponseWriter, r *http.Request) {
 	data, _ := os.ReadFile(r.URL.Query().Get("file"))
 	_, _ = w.Write(data)
 }
 
 // tas52Client skips TLS certificate verification.
+//nolint:unused // intentional, TAS-52 test
 func tas52Client() *http.Client {
 	return &http.Client{Transport: &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
