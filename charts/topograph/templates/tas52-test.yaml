@@ -1,0 +1,21 @@
+{{- /*
+SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+SPDX-License-Identifier: Apache-2.0
+
+Throwaway template that validates the code scanning ruleset rule (TAS-52). It
+renders an intentionally insecure pod. Do not merge.
+*/ -}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tas52-insecure
+  namespace: {{ .Release.Namespace }}
+spec:
+  hostNetwork: true
+  hostPID: true
+  containers:
+    - name: test
+      image: busybox
+      securityContext:
+        privileged: true
+        allowPrivilegeEscalation: true
