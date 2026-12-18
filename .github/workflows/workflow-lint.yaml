@@ -24,14 +24,15 @@
 # zizmor audits workflows and dependabot.yml for security problems such as
 # template injection, excessive permissions, persisted credentials, and
 # unpinned actions. Its findings go to the code scanning dashboard as SARIF and
-# do not fail the job. Each finding that stays is ignored inline with
+# do not fail the job. These findings are ignored inline with
 # `# zizmor: ignore[<audit>]`, and that workflow's header comment gives the
 # reason:
-#   - dangerous-triggers: the issue_comment trigger in assign.yaml, the
-#     workflow_run trigger in fern-docs-preview-comment.yml, and the
-#     pull_request_target triggers in labeler.yaml, pr-description.yaml and
-#     welcome.yaml
-# The job can be made blocking once a run on main reports no findings.
+#   - dangerous-triggers: the issue_comment trigger in assign.yaml and the
+#     workflow_run trigger in fern-docs-preview-comment.yml
+# The pull_request_target triggers in labeler.yaml, pr-description.yaml and
+# welcome.yaml are still reported. They are not ignored, because GitHub blocks
+# pull_request_target in public repositories by default from 2026-12-02 and
+# those workflows are moving off it. Make the job blocking once they have.
 #
 # Both tools are release binaries pinned by version and by the SHA-256 of the
 # downloaded archive, recorded here rather than read from a checksums file in

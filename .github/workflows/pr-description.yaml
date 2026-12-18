@@ -47,9 +47,7 @@
 # repository holds every outside contributor's pull_request runs for approval,
 # and each edit to the description would start a new run that waits again.
 # pull_request_target runs in the base repository's context instead, so the
-# job is limited to what that context cannot misuse (zizmor reports every
-# pull_request_target trigger as dangerous-triggers; the finding is ignored
-# inline below for these reasons):
+# job is limited to what that context cannot misuse:
 #   - `permissions: {}` on the workflow and on the job, so the token can do
 #     nothing (pinned by pr-description.test.mjs);
 #   - no actions/checkout and no actions/cache, so no code or cache from the
@@ -94,7 +92,7 @@
 name: PR Description
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] see the header comment
+  pull_request_target:
     types: [opened, edited, reopened, synchronize]
     branches: [main]
 
