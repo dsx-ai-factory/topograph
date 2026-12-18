@@ -329,8 +329,8 @@ the chart and injects them in CI.
 - Do not use `skip-path` in `.checkov.yaml` for a single check: it disables
   every check on the file. Use `skip-check` there only for a check that does not
   apply to the chart as a whole, with a justification comment.
-- Do not skip a finding that points at a real hardening gap. Fix it or open a
-  follow-up issue.
+- Do not skip a finding that points at a real hardening gap. Fix it in the
+  chart: the chart scan fails the job on any finding that is not skipped.
 - Check a new entry locally by following the reproduction steps in
   `.checkov.yaml`: render the variants, run `scripts/checkov-inject-skips.sh`,
   then run Checkov. An entry that selects no resource fails the run, so keep

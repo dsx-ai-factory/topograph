@@ -21,8 +21,8 @@
 # Rules for this file:
 #   - Every skip carries a written justification. No blanket skips.
 #   - A check is skipped only when it does not apply to this chart or flags an
-#     accepted design need. A finding that points at a real hardening gap stays
-#     failing (the scan is soft fail) and becomes a follow-up issue instead.
+#     accepted design need. A finding that points at a real hardening gap is
+#     not skipped: fix it in the chart, because the scan fails the job on it.
 #   - Checkov cannot scope a skip to one resource without an annotation on the
 #     rendered manifest, and the chart carries none. A check that fails for
 #     both reasons is not skipped here; its per-resource skips live in
@@ -34,10 +34,9 @@
 #     chart sets automountServiceAccountToken on every pod, and the skip
 #     applies only to the workloads that mount the token.
 #
-# The scan is non-blocking while the hardening gaps that stay failing here are
-# tracked as follow-up issues; whether findings then block merges is a
-# maintainer decision (#600). Soft fail is set in the workflow, not here, so a
-# local run still exits non-zero on findings. Reproduce the CI scan by running
+# The scan is blocking: the workflow sets soft_fail to false, so a finding that
+# is not skipped here or in .checkov-skips.yaml fails the job. A local run also
+# exits non-zero on findings. Reproduce the CI scan by running
 # each render in the workflow's "Render chart variants" step, which has the
 # form:
 #   helm template topograph charts/topograph --namespace topograph \
