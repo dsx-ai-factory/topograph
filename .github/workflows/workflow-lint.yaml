@@ -19,9 +19,8 @@
 #
 # There is deliberately no path filter. The repository ruleset waits for a
 # zizmor result on the head commit of every pull request, so a pull request
-# whose latest push did not touch .github/ would stay blocked, as would any
-# merge-from-main commit. Both jobs are light, so running them every time is
-# cheaper than a stub result.
+# whose latest push did not touch .github/ (or a merge-from-main commit) would
+# stay blocked. actionlint shares the trigger and runs every time too.
 #
 # actionlint checks workflow syntax, expressions, runner labels, and action
 # inputs. It is blocking. Its configuration, including the self-hosted runner
