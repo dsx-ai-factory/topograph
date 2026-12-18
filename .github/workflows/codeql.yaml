@@ -38,15 +38,6 @@ on:
     branches:
       - main
       - "pull-request/[0-9]+"
-    # A push that only touches docs cannot change the Go dataflow, so skip the
-    # build and analysis. The latest code scanning result for the branch stays
-    # in place, and the weekly schedule re-analyzes main regardless. Remove
-    # paths-ignore before making the analysis job a required status check, or
-    # docs-only PRs would wait forever on a check that never runs.
-    paths-ignore:
-      - "docs/**"
-      - "fern/**"
-      - "**.md"
   schedule:
     # Mondays at 07:00 UTC, so new queries shipped with CodeQL bundle updates
     # run against main even in weeks without code changes.
