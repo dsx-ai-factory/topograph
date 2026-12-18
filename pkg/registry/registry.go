@@ -41,6 +41,7 @@ import (
 	"github.com/dsx-ai-factory/topograph/pkg/providers/nscale"
 	"github.com/dsx-ai-factory/topograph/pkg/providers/oci"
 	provider_test "github.com/dsx-ai-factory/topograph/pkg/providers/test"
+	"github.com/dsx-ai-factory/topograph/pkg/providers/vultr"
 )
 
 var Providers = providers.NewRegistry(
@@ -73,6 +74,7 @@ var Providers = providers.NewRegistry(
 	lambdai.NamedLoaderSim,
 	dsx.NamedLoader,
 	dsx.NamedLoaderSim,
+	vultr.NamedLoader,
 	nscale.NamedLoader,
 	nscale.NamedLoaderSim,
 	provider_test.NamedLoader,

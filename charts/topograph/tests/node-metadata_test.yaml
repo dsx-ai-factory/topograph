@@ -52,3 +52,17 @@ tests:
             name: NODE_DATA_BROKER_NAMESPACE
         template: templates/nodeObserver/deployment.yaml
 
+  - it: reads Vultr instance IDs from providerID without a broker
+    templates:
+      - templates/configmap.yml
+      - templates/nodeDataBroker/daemonset.yaml
+    values:
+      - ../values.k8s.vultr-example.yaml
+    asserts:
+      - matchRegex:
+          path: data["topograph-config.yaml"]
+          pattern: "instanceID:\n    type: providerID\n  region:"
+        template: templates/configmap.yml
+      - hasDocuments:
+          count: 0
+        template: templates/nodeDataBroker/daemonset.yaml

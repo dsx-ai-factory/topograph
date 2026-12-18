@@ -27,7 +27,7 @@ import (
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
 )
 
-// MetadataSource selects an existing Node label or annotation.
+// MetadataSource selects an existing Node label, annotation, or spec.providerID.
 type MetadataSource struct {
 	Type string `yaml:"type"`
 	Key  string `yaml:"key"`
@@ -52,8 +52,14 @@ func (m *NodeMetadata) Validate() error {
 		if field.source == nil {
 			return fmt.Errorf("nodeMetadata.%s is required when nodeMetadata is set", field.name)
 		}
+		if field.source.Type == "providerID" {
+			if field.name != "instanceID" || field.source.Key != "" {
+				return fmt.Errorf("nodeMetadata.%s: providerID is only supported for instanceID and must omit key", field.name)
+			}
+			continue
+		}
 		if field.source.Type != "label" && field.source.Type != "annotation" {
-			return fmt.Errorf("nodeMetadata.%s.type must be label or annotation", field.name)
+			return fmt.Errorf("nodeMetadata.%s.type must be label, annotation, or providerID", field.name)
 		}
 		if errs := validation.IsQualifiedName(field.source.Key); len(errs) != 0 {
 			return fmt.Errorf("nodeMetadata.%s.key %q is not a valid Kubernetes metadata key: %s",
@@ -116,6 +122,15 @@ func resolveNodeMetadata(ctx context.Context, nodes *corev1.NodeList) *corev1.No
 func metadataValue(node *corev1.Node, source *MetadataSource) string {
 	if source == nil {
 		return ""
+	}
+	if source.Type == "providerID" {
+		value := strings.TrimSpace(node.Spec.ProviderID)
+		// Cloud provider IDs use <provider>://<instance ID>. Retain the
+		// complete provider-specific ID after the scheme, including any path.
+		if _, id, ok := strings.Cut(value, "://"); ok {
+			return strings.TrimSpace(id)
+		}
+		return value
 	}
 	if source.Type == "label" {
 		return strings.TrimSpace(node.Labels[source.Key])

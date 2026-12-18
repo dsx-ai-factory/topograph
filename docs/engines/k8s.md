@@ -258,7 +258,9 @@ including the configured accelerator-domain source label.
 ### Reusing existing node identity metadata
 
 Use `config.nodeMetadata` to read instance ID and region from existing node labels
-or annotations. For example:
+or annotations. Instance IDs can also come from `spec.providerID` with
+`instanceID: {type: providerID}` (omit `key`); this removes the cloud provider
+scheme prefix, so `vultr://<UUID>` resolves to `<UUID>`. For example:
 
 ```yaml
 config:
@@ -277,7 +279,8 @@ Disable the broker only when your environment also supplies any other metadata
 or discovery it provides for the selected provider. With the broker disabled,
 the observer does not wait for its DaemonSet. Omit `config.nodeMetadata` or set it
 to `null` to retain both default Topograph annotations. Otherwise, both `instanceID`
-and `region` must specify a non-empty `type` and `key`. Configured sources are
+and `region` must specify a non-empty `type`; labels and annotations also require
+`key`. Configured sources are
 authoritative: missing or empty values do not fall back to those annotations. See the
 [configuration reference](../api.md#node-instance-id-and-region-sources) for
 validation and update behavior. Restart Topograph after changing the configuration.
