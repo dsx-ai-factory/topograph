@@ -126,12 +126,13 @@ jobs:
       # A push to pull-request/N would upload under that branch, and GitHub
       # shows no inline comments on the pull request for a branch upload. Point
       # the upload at the pull request's own head ref instead. The outputs are
-      # empty for every other trigger (main, schedule, manual runs), where the
-      # action keeps its default ref.
+      # empty for every other trigger (main, schedule, manual runs, including a
+      # manual run on a pull-request/N branch), where the action keeps its
+      # default ref.
       - name: Resolve pull request ref
         id: pr
         run: |
-          if [[ "${GITHUB_REF}" =~ ^refs/heads/pull-request/([0-9]+)$ ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" =~ ^refs/heads/pull-request/([0-9]+)$ ]]; then
             echo "ref=refs/pull/${BASH_REMATCH[1]}/head" >> "${GITHUB_OUTPUT}"
             echo "sha=${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
           fi
