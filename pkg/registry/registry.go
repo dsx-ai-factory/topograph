@@ -60,6 +60,7 @@ var Providers = providers.NewRegistry(
 	gcp.NamedLoader,
 	gcp.NamedLoaderSim,
 	httpprovider.NamedLoader,
+	httpprovider.NamedLoaderSim,
 	oci.NamedLoaderAPI,
 	oci.NamedLoaderIMDS,
 	oci.NamedLoaderSim,
