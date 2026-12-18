@@ -34,12 +34,9 @@ on:
     branches:
       - main
       - "pull-request/[0-9]+"
-    paths:
-      - "charts/**"
-      - ".checkov.yaml"
-      - ".checkov-skips.yaml"
-      - "scripts/checkov-inject-skips.sh"
-      - ".github/workflows/chart-scan.yaml"
+    # No path filter: the scan runs on every pull request so that it can be a
+    # required status check. A path-filtered workflow does not run on other
+    # pull requests, and a required check that never reports blocks the merge.
   workflow_dispatch:
 
 concurrency:
