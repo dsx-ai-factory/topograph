@@ -28,6 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The API server rejects a `/v1/generate` or `/v1/lookup` payload larger than 32 MiB with HTTP 413 instead of reading it whole into memory.
+- A Slurm partition node list or a simulation model `blocks[].nodes` entry that expands to more than 500,000 node names is rejected with an error instead of being expanded without limit, as topology spec node lists already were.
 - API server logs the verbose topology request dump and the request ID of an unexpected result type quoted (`%q`), so client-supplied line breaks and control characters stay on one log line. The unexpected-result-type error response no longer echoes the request ID or Go type name.
 - Helm test Pods remain available for `helm test --logs` until their next hook runs ([#739](https://github.com/dsx-ai-factory/topograph/issues/739)).
 

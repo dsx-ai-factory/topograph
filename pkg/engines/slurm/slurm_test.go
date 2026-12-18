@@ -241,6 +241,11 @@ func TestParsePartitionNodes(t *testing.T) {
 `,
 			out: []string{"node[8,09-10]"},
 		},
+		{
+			name: "Case 4: node range over the expansion limit",
+			in:   "PartitionName=my_partition Nodes=node[0-2000000000] State=UP",
+			err:  `partition "test": expanded node list exceeds 500000 entries`,
+		},
 	}
 
 	for _, tc := range testCases {

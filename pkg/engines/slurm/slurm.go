@@ -179,7 +179,11 @@ func parsePartitionNodes(partition string, data string) ([]string, error) {
 		if match[1] == "NONE" {
 			return []string{}, nil
 		}
-		return cluset.Compact(cluset.ExpandList(match[1])), nil
+		nodes, err := cluset.ExpandListWithLimit(match[1])
+		if err != nil {
+			return nil, fmt.Errorf("partition %q: %w", partition, err)
+		}
+		return cluset.Compact(nodes), nil
 	}
 
 	return nil, fmt.Errorf("partition %q has no nodes", partition)
