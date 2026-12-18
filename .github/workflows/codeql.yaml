@@ -38,15 +38,14 @@ on:
     branches:
       - main
       - "pull-request/[0-9]+"
-    # A push that only touches docs cannot change the Go dataflow, so skip the
-    # build and analysis. The latest code scanning result for the branch stays
-    # in place, and the weekly schedule re-analyzes main regardless. Remove
-    # paths-ignore before making the analysis job a required status check, or
-    # docs-only PRs would wait forever on a check that never runs.
-    paths-ignore:
-      - "docs/**"
-      - "fern/**"
-      - "**.md"
+    # Do not add a paths or paths-ignore filter here. With one, GitHub did not
+    # start this workflow on the first push to a new pull-request/N mirror
+    # branch, although the unfiltered workflows (go.yml and the others) ran on
+    # that same push. A pull request then had no CodeQL result for its first
+    # commit, and the main-enforced ruleset's code scanning rule had nothing to
+    # evaluate for it until a second push or a manual run. Removing the filter
+    # fixed that on a test pull request. The cost is that a docs-only push also
+    # runs the build and analysis.
   schedule:
     # Mondays at 07:00 UTC, so new queries shipped with CodeQL bundle updates
     # run against main even in weeks without code changes.
