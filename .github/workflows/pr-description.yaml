@@ -67,9 +67,13 @@
 # fixture tests compare everything the script reports through core with fixed
 # text, so a body printed through core fails them. Its injection fixture
 # shows that $(...), backticks, expressions and workflow commands in the body
-# are read as plain text. GitHub blocks pull_request_target in public
-# repositories by default from December 2, 2026, unless an Actions policy
-# allows it, so this workflow needs that policy to keep running after then.
+# are read as plain text. zizmor reports every pull_request_target trigger as
+# dangerous-triggers; the finding is ignored inline below for these reasons.
+#
+# GitHub blocks pull_request_target in public repositories from 2026-12-02
+# unless an Actions policy allows it. The repository-level policy that allows
+# it for this file (P0 of the governance program) keeps this workflow running;
+# renaming the file, or taking it out of that policy, stops it.
 #
 # pull_request_target runs the workflow file from the base branch, so a pull
 # request that edits this file is checked by the version on main, not by its
@@ -92,7 +96,7 @@
 name: PR Description
 
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] see the header comment
     types: [opened, edited, reopened, synchronize]
     branches: [main]
 
