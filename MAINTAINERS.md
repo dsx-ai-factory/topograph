@@ -11,6 +11,9 @@ in [GOVERNANCE.md](./GOVERNANCE.md). Review requests are routed according to
 | --- | --- | --- | --- |
 | Dmitry Shmulevich | [@dmitsh](https://github.com/dmitsh) | NVIDIA | Project-wide |
 | Ravi Shankar | [@ravisoundar](https://github.com/ravisoundar) | NVIDIA | Project-wide |
+| Fagani Hajizada | [@faganihajizada](https://github.com/faganihajizada) | NVIDIA | Project-wide |
+| Hugo Gualdron | [@HugoGualdron](https://github.com/HugoGualdron) | NVIDIA | Project-wide |
+| Pannaga Rao Bhoja Ramamanohara | [@PannagaRao](https://github.com/PannagaRao) | NVIDIA | Project-wide |
 
 ## Project leaders
 
