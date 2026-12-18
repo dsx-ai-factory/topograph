@@ -58,8 +58,8 @@
 # on the base branch, with the base repository's token, so the job checks out
 # no code and runs nothing from the pull request: it reads only the event's
 # author fields and the item's comments, never prints a comment, and posts a
-# fixed text. zizmor reports the trigger as
-# dangerous-triggers; workflow-lint.yaml lists it as accepted.
+# fixed text. zizmor reports every pull_request_target trigger as
+# dangerous-triggers; the finding is ignored inline below for these reasons.
 #
 # GitHub blocks pull_request_target in public repositories from 2026-12-02
 # unless an Actions policy allows it. The pull request job needs the
@@ -82,7 +82,7 @@ name: Welcome
 on:
   issues:
     types: [opened]
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] see the header comment
     types: [opened]
 
 # Nothing at the workflow level; each job declares what it uses.

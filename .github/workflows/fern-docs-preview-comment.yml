@@ -34,8 +34,17 @@
 # build/comment split GitHub recommends: the build half runs PR code with no
 # secrets, and this half never runs PR code.
 #
+# The preview URL is read from the Fern CLI's output, and DOCS_FERN_TOKEN is
+# later sent to it to look up page slugs. The URL must be exactly the preview
+# host Fern assigns to this PR's preview ID, or the job fails before the token
+# is sent anywhere else.
+#
+# Runner: GitHub-hosted ubuntu-latest, not the project's self-hosted pool. The
+# build half runs PR code on that pool, and this job holds DOCS_FERN_TOKEN, so
+# the two never share a machine.
+#
 # Required configuration:
-# - Organization secret: DOCS_FERN_TOKEN (from `fern token` for the nvidia Fern org)
+# - Repository secret: DOCS_FERN_TOKEN (from `fern token` for the nvidia Fern org)
 
 name: "Preview Fern Docs: Comment"
 
@@ -51,7 +60,7 @@ permissions:
 
 jobs:
   preview:
-    runs-on: linux-amd64-cpu8
+    runs-on: ubuntu-latest
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
@@ -113,6 +122,7 @@ jobs:
         env:
           FERN_TOKEN: ${{ secrets.DOCS_FERN_TOKEN }}
           HEAD_REF: ${{ steps.metadata.outputs.head_ref }}
+          PR_NUMBER: ${{ steps.metadata.outputs.pr_number }}
         working-directory: ./pr/fern
         run: |
           set -o pipefail
@@ -123,6 +133,15 @@ jobs:
           URL=$(grep -oP 'Published docs to \K.*(?= \()' /tmp/fern-output.log || true)
           if [ -z "$URL" ]; then
             echo "::error::Failed to generate preview URL. See fern output above."
+            exit 1
+          fi
+          # The next step sends DOCS_FERN_TOKEN to this URL, so accept only the
+          # host Fern assigns to the preview ID pull-request/<n>, with an
+          # optional path. The match covers the whole value, so a second line
+          # or any other host fails here.
+          expected_host="nvidia-preview-pull-request-${PR_NUMBER}[.]docs[.]buildwithfern[.]com"
+          if [[ ! "$URL" =~ ^https://${expected_host}(/[^[:space:]]*)?$ ]]; then
+            echo "::error::Fern reported an unexpected preview URL; not using it."
             exit 1
           fi
           echo "preview_url=$URL" >> "$GITHUB_OUTPUT"
