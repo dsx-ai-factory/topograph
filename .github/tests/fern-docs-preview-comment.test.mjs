@@ -33,9 +33,17 @@ const WORKFLOW = join(GITHUB_DIR, 'workflows', 'fern-docs-preview-comment.yml');
 
 // The preview URL step reads Fern's log with `grep -oP`, which GNU grep on
 // the ubuntu-latest runner supports and the BSD grep that ships with macOS
-// does not. Where grep has no -P, those tests are skipped rather than failed.
+// does not. Where grep has no -P, those tests are skipped locally. In CI
+// (the CI variable is set) they always run, and the grep check below fails,
+// so the guard never loses its coverage while the run stays green.
 const grepP = spawnSync('grep', ['-oP', 'a\\Kb'], { input: 'ab\n', encoding: 'utf8' });
-const NO_GREP_P = grepP.status === 0 && grepP.stdout === 'b\n' ? false : 'grep on PATH has no -P (PCRE); CI runs these';
+const HAS_GREP_P = grepP.status === 0 && grepP.stdout === 'b\n';
+const IN_CI = Boolean(process.env.CI);
+const NO_GREP_P = HAS_GREP_P || IN_CI ? false : 'grep on PATH has no -P (PCRE); CI runs these';
+
+test('grep on PATH supports -P in CI, where the preview URL tests must run', { skip: IN_CI ? false : 'checked only in CI' }, () => {
+  assert.ok(HAS_GREP_P, 'grep on PATH has no -P (PCRE); the preview URL tests cannot run');
+});
 
 // Runs step `stepId` of the preview job with `env`, in a workspace that has
 // a stub Fern CLI at the path the step calls. The stub prints FAKE_FERN_LOG.
@@ -153,13 +161,19 @@ test('preview URL fails when Fern prints no published URL', { skip: NO_GREP_P },
 
 test('the preview job runs only for a successful push of a pull-request/<n> branch in this repository', () => {
   const job = loadWorkflow(WORKFLOW).jobs.preview;
-  assert.equal(
-    job.if,
-    "github.event.workflow_run.conclusion == 'success' && " +
-      "github.event.workflow_run.event == 'push' && " +
-      'github.event.workflow_run.head_repository.full_name == github.repository && ' +
-      "startsWith(github.event.workflow_run.head_branch, 'pull-request/')",
-  );
+  // Compare the &&-joined clauses as a set, so reordering them or refolding
+  // the YAML still passes, while dropping one, adding one, or joining them
+  // with || fails.
+  const clauses = String(job.if)
+    .split('&&')
+    .map((clause) => clause.replace(/\s+/g, ' ').trim())
+    .sort();
+  assert.deepEqual(clauses, [
+    "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.event == 'push'",
+    'github.event.workflow_run.head_repository.full_name == github.repository',
+    "startsWith(github.event.workflow_run.head_branch, 'pull-request/')",
+  ].sort());
   assert.equal(job['runs-on'], 'ubuntu-latest');
 });
 
