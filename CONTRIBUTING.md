@@ -351,6 +351,44 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
   label your PR. The `area/*` labels stay as they are when a push leaves the
   PR with no changed files, and in a PR that changes more than 3,000 files
   they follow only the first 3,000, the most GitHub lists.
+- **Code scanning** — the `main-enforced` ruleset has a "Code scanning
+  results" rule for CodeQL, Grype, Scorecard, checkov and zizmor. It blocks the
+  merge when the PR introduces an alert at or above a threshold. Alerts that
+  are already open on `main` do not count against your PR. The thresholds are
+  set in the ruleset, so check it for the current values:
+  - Alerts that carry a severity score (CodeQL and Scorecard): **High or
+    higher**.
+  - Grype: **Critical**. Grype scans the container image and reports only
+    vulnerabilities that have a fix available, so a base-image CVE with no
+    fix does not block a PR.
+  - Tools that report no severity score (checkov and zizmor): alerts at the
+    **error** level.
+
+  <!-- The Grype threshold and the CodeQL alert-location line below are
+  pending a decision and a follow-up change; update them when that lands. -->
+
+  What to know when a PR is blocked:
+  - A green CodeQL check does not mean the PR is clean. The CodeQL workflow
+    passes once it has run and uploaded its results; the ruleset rule reads
+    those results and decides whether to block. The merge box says "N security
+    relevant alerts blocking this code from being merged" and links to them.
+  - To list the alerts, open Security, then Code scanning, and filter by
+    `branch:pull-request/<N>` (the default view shows only `main`). CI runs on
+    the `pull-request/<N>` branch that copy-pr-bot mirrors, so CodeQL results
+    are attached to that branch and may not show as inline comments on the
+    PR's diff.
+  - CodeQL analyzes the packages that `make build` compiles. A new package
+    that no binary imports is not analyzed.
+  - Checkov scans the rendered chart, so its alerts point at paths such as
+    `rendered-chart/<variant>/topograph/templates/<file>.yaml`. Fix the
+    matching template under `charts/topograph/templates/`. One problem in a
+    template appears once for each render variant.
+  - To suppress a Checkov finding for a chart resource, add an entry to
+    `.checkov-skips.yaml` with its reason (see `.checkov.yaml`) instead of
+    dismissing the alert.
+  - Dismiss another alert only when it is a false positive or the code is
+    used only in tests. Choose that reason in the dismissal, explain it in
+    the PR, and expect the reviewer to confirm it. Otherwise fix the finding.
 - **Human** — adherence to the provider/engine boundary, test coverage on new
   code paths, and doc updates when a contract changes (see the
   [Documentation Impact Evaluation table](AGENTS.md#documentation-impact-evaluation)
