@@ -168,10 +168,11 @@ jobs:
           config_file: .checkov.yaml
           output_format: cli,sarif
           output_file_path: console,results.sarif
-          # Non-blocking while the hardening gaps that stay failing in
-          # .checkov.yaml are tracked as follow-up issues; whether findings
-          # then block merges is a maintainer decision (#600).
-          soft_fail: true
+          # Blocking: the scan reports no failed checks on main, so any new
+          # finding fails the job. A finding that is a real hardening gap is
+          # fixed in the chart; one that does not apply is skipped with a
+          # written justification in .checkov.yaml or .checkov-skips.yaml.
+          soft_fail: false
 
       # Checkov writes a check skipped by a checkov.io/skip annotation (the ones
       # scripts/checkov-inject-skips.sh adds from .checkov-skips.yaml) into the

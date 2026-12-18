@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The `Chart Scan` workflow fails when Checkov reports a finding that is not skipped with a written justification in `.checkov.yaml` or `.checkov-skips.yaml` (`soft_fail: false`). The scan already reports no failed checks on `main`. It is not yet a required status check.
 - Helm chart: rendered manifests no longer carry `checkov.io/skip` annotations. The chart scan adds its per-resource Checkov skips from `.checkov-skips.yaml` instead.
 - Configured refreshes using the graph or Kubernetes engine return HTTP 503 when discovery finds no nodes and preserve the last successful output.
 - Go toolchain upgraded from **1.27.4** to **1.27.5** across the module, container build, and CI.
