@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Vultr DGXC provider (`vultr`) for the proposed GPU fabric topology API, with paginated inventory, validated logical switch-set grouping, and separate NVLink domains. Authentication is not implemented.
+
 - Prometheus metrics for the last successful configured topology refresh and its most recent completed refresh status.
 
 - OpenShift `restricted-v2` Helm values example for the Kubernetes node-label provider with the Node Data Broker disabled ([#737](https://github.com/dsx-ai-factory/topograph/issues/737)).
