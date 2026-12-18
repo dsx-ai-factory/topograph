@@ -13,52 +13,50 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Labels open pull requests every 15 minutes:
-#   area/*  from the paths each one changes, by actions/labeler with the map in
+# Labels each pull request when it is opened, pushed to, or reopened:
+#   area/*  from the paths it changes, by actions/labeler with the map in
 #           .github/labeler.yml. sync-labels removes an area/* label once the
 #           pull request no longer touches that area.
 #   size/*  from additions plus deletions: XS under 10, S under 50, M under
 #           200, L under 500, XL otherwise. Any other size/* label is removed.
 #
-# Which pull requests: every open one updated in the last 24 hours. A push
-# updates a pull request, and both labels depend only on its changes, so a
-# pull request nobody touched for a day already has the right labels. A manual
-# run (workflow_dispatch) labels every open pull request, for example after a
-# change to .github/labeler.yml.
+# Why pull_request_target: a pull_request run from a fork gets a read-only
+# token, so it could not label. pull_request_target runs this file as it is on
+# the base branch, with the base repository's token, so the job checks out no
+# code and runs nothing from the pull request: the labeler lists the changed
+# files and reads .github/labeler.yml through the API at the base branch's
+# commit, and the size step reads only the line counts and labels. zizmor
+# reports the trigger as dangerous-triggers; workflow-lint.yaml lists it as
+# accepted.
 #
-# Why a schedule: a pull_request run from a fork gets a read-only token, so it
-# could not label, and GitHub blocks pull_request_target in public
-# repositories by default from December 2, 2026. A scheduled run uses this
-# file as it is on main, with the base repository's token, and no pull
-# request can start it or change what it runs. The job checks out no code: the
-# labeler lists each pull request's changed files and reads
-# .github/labeler.yml through the API at main's commit, and the size step
-# reads only the line counts and labels. Labels therefore appear up to about
-# 15 minutes after a push, or later when GitHub delays scheduled runs.
+# GitHub blocks pull_request_target in public repositories from 2026-12-02
+# unless an Actions policy allows it. This workflow needs the repository-level
+# policy that allows it for this file (P0 of the governance program) in place
+# before that date, or it stops running.
 #
-# Runs share one concurrency group and a new one cancels the one in progress.
-# Each run recomputes every label from the pull requests as they are then, so
-# a cancelled run loses nothing.
+# Runs for the same pull request share a concurrency group and a new one
+# cancels the one in progress. GitHub does not guarantee that the runs start
+# in event order, and a re-run replays its original event, so neither step
+# trusts the event: the labeler lists the changed files and the size step
+# reads the line counts and labels through the API when it runs. Each run
+# recomputes every label from the pull request as it is then, so a cancelled
+# run loses nothing.
 #
-# Permissions: the list step and the labeler read pull requests, and the
-# labeler reads .github/labeler.yml with contents read. Listing changed files,
-# reading labels and adding or removing them need pull-requests write; the
-# label calls go through the issues endpoints, which accept it on a pull
-# request. That token cannot create a label, so every area/* and size/* label
-# must exist (they are declared in .github/labels.yml); if one does not, the
-# step that applies it fails, and so does the job. The size step still labels
-# the other pull requests before it fails.
+# Permissions: the labeler reads .github/labeler.yml with contents read.
+# Listing changed files, reading labels and adding or removing them need
+# pull-requests write; the label calls go through the issues endpoints, which
+# accept it on a pull request. That token cannot create a label, so every
+# area/* and size/* label must exist (they are declared in .github/labels.yml);
+# if one does not, the step that applies it fails, and so does the job.
 
 name: PR Labeler
 
 on:
-  schedule:
-    # Every 15 minutes, off the hour, when GitHub's scheduled runs are busiest.
-    - cron: '4,19,34,49 * * * *'
-  workflow_dispatch:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
 
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 # Nothing at the workflow level; the job declares what it uses.
@@ -67,110 +65,66 @@ permissions: {}
 jobs:
   label:
     name: Label by area and size
-    # Upstream only, so a fork with Actions enabled never runs the schedule.
+    # Upstream only, so a fork with Actions enabled never labels its own pull
+    # requests.
     if: github.repository == 'dsx-ai-factory/topograph'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
-      contents: read # the labeler reads .github/labeler.yml from main through the API
-      pull-requests: write # list pull requests and their changed files, read the labels, add and remove area/* and size/* labels
+      contents: read # the labeler reads .github/labeler.yml from the base branch through the API
+      pull-requests: write # list changed files, read the labels, add and remove area/* and size/* labels
     steps:
-      - name: List pull requests to label
-        id: list
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const pulls = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
-
-            // A scheduled run takes the pull requests updated in the last 24
-            // hours; a manual run takes every open one.
-            const DAY_MS = 24 * 60 * 60 * 1000;
-            const since = Date.now() - DAY_MS;
-            const recent = (pr) => Date.parse(pr.updated_at) >= since;
-            const chosen = context.eventName === 'workflow_dispatch' ? pulls : pulls.filter(recent);
-            const numbers = chosen.map((pr) => pr.number).sort((a, b) => a - b);
-
-            core.info(
-              numbers.length
-                ? `Labeling ${numbers.map((n) => `#${n}`).join(', ')}`
-                : 'No open pull request to label',
-            );
-            core.setOutput('numbers', numbers.join('\n'));
-
       - name: Label by changed paths
         id: paths
-        if: ${{ steps.list.outputs.numbers != '' }}
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           sync-labels: true
-          pr-number: ${{ steps.list.outputs.numbers }}
 
       - name: Label by size
         id: size
-        # Also after a failed paths step, so the size labels stay current;
+        # Also after a failed paths step, so the size label stays current;
         # not after a cancel by a newer run.
-        if: ${{ !cancelled() && steps.list.outputs.numbers != '' }}
+        if: ${{ !cancelled() }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          PR_NUMBERS: ${{ steps.list.outputs.numbers }}
         with:
           script: |
             const { owner, repo } = context.repo;
-            const numbers = process.env.PR_NUMBERS.split('\n').map((line) => {
-              if (!/^[1-9][0-9]*$/.test(line)) throw new Error(`Not a pull request number: ${line}`);
-              return Number(line);
-            });
+            const issue_number = context.payload.pull_request.number;
 
-            async function labelSize(issue_number) {
-              // Read the line counts and labels as they are now: the list
-              // step ran a moment ago, and a push may have landed since.
-              const { data: current } = await github.rest.pulls.get({ owner, repo, pull_number: issue_number });
-              const changed = current.additions + current.deletions;
-              const names = current.labels.map((label) => label.name);
+            // Read the line counts and labels as they are now, not from the
+            // event: a re-run replays its original event, and runs for the
+            // same pull request need not start in event order.
+            const { data: current } = await github.rest.pulls.get({ owner, repo, pull_number: issue_number });
+            const changed = current.additions + current.deletions;
+            const names = current.labels.map((label) => label.name);
 
-              let size;
-              if (changed < 10) size = 'size/XS';
-              else if (changed < 50) size = 'size/S';
-              else if (changed < 200) size = 'size/M';
-              else if (changed < 500) size = 'size/L';
-              else size = 'size/XL';
+            let size;
+            if (changed < 10) size = 'size/XS';
+            else if (changed < 50) size = 'size/S';
+            else if (changed < 200) size = 'size/M';
+            else if (changed < 500) size = 'size/L';
+            else size = 'size/XL';
 
-              // Add before removing, so a failed add (the label was never
-              // created) fails with the old size label still on.
-              if (names.includes(size)) {
-                core.info(`#${issue_number}: ${changed} lines changed, ${size} already set`);
-              } else {
-                await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [size] });
-                core.info(`#${issue_number}: ${changed} lines changed, added ${size}`);
-              }
-              // A 404 on removal means another run or a person removed the
-              // label after pulls.get read it; the right size label is on, so
-              // go on. Any other error fails this pull request.
-              for (const name of names) {
-                if (name.startsWith('size/') && name !== size) {
-                  try {
-                    await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
-                    core.info(`#${issue_number}: removed ${name}`);
-                  } catch (error) {
-                    if (error.status !== 404) throw error;
-                    core.info(`#${issue_number}: ${name} was already removed`);
-                  }
+            // Add before removing, so a failed add (the label was never
+            // created) fails the job with the old size label still on. Not
+            // caught: a missing label must fail the job.
+            if (names.includes(size)) {
+              core.info(`${changed} lines changed, ${size} already set`);
+            } else {
+              await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [size] });
+              core.info(`${changed} lines changed, added ${size}`);
+            }
+            // A 404 on removal means another run or a person removed the
+            // label after pulls.get read it; the right size label is on, so
+            // go on. Any other error fails the job.
+            for (const name of names) {
+              if (name.startsWith('size/') && name !== size) {
+                try {
+                  await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
+                  core.info(`removed ${name}`);
+                } catch (error) {
+                  if (error.status !== 404) throw error;
+                  core.info(`${name} was already removed`);
                 }
               }
-            }
-
-            // One pull request's failure (a missing label, an API error) does
-            // not stop the others; the step fails at the end if any failed.
-            const failed = [];
-            for (const number of numbers) {
-              try {
-                await labelSize(number);
-              } catch (error) {
-                core.error(`#${number}: ${error.message}`);
-                failed.push(number);
-              }
-            }
-            if (failed.length) {
-              throw new Error(`Could not set the size label on ${failed.map((n) => `#${n}`).join(', ')}`);
             }

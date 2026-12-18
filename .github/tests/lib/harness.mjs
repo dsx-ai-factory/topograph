@@ -106,11 +106,9 @@ export function runBash(script, env) {
 
 // A stand-in for @actions/core that records what a script reports. The
 // summary renders HTML the way @actions/core does and, like it, reaches the
-// log only when write() is called; each write() adds one entry. Step outputs
-// set with setOutput are kept apart from the log, in `outputs`.
+// log only when write() is called; each write() adds one entry.
 export function fakeCore() {
   const log = { info: [], warning: [], error: [], notice: [], failed: [], summary: [] };
-  const outputs = {};
   let buffer = '';
   const summary = {
     addHeading(text, level = 1) {
@@ -141,13 +139,9 @@ export function fakeCore() {
     // Unlike the real setFailed, this does not set process.exitCode, which
     // would fail the test runner itself.
     setFailed: (message) => log.failed.push(String(message)),
-    // The real setOutput writes to $GITHUB_OUTPUT; this keeps the value.
-    setOutput: (name, value) => {
-      outputs[name] = String(value);
-    },
     summary,
   };
-  return { core, log, outputs };
+  return { core, log };
 }
 
 // A fake Octokit. `routes` maps a method path such as 'rest.issues.addLabels'

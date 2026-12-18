@@ -347,10 +347,10 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
   a PR changes (a file outside them, such as `go.mod`, adds none) and one
   `size/*` label from its added plus deleted lines: `size/XS` under 10,
   `size/S` under 50, `size/M` under 200, `size/L` under 500, `size/XL`
-  otherwise. It runs every 15 minutes, so the labels appear within about
-  15 minutes of opening the PR and follow each push to the PR branch after
-  the same delay. It removes an `area/*` label once the PR no longer touches
-  that area, even one added by hand, so you do not need to label your PR. The `area/*` labels stay as they are when a push leaves the
+  otherwise. It sets them when the PR is opened or reopened, updates them on
+  each push to the PR branch, and removes an `area/*` label once the PR no
+  longer touches that area, even one added by hand, so you do not need to
+  label your PR. The `area/*` labels stay as they are when a push leaves the
   PR with no changed files, and in a PR that changes more than 3,000 files
   they follow only the first 3,000, the most GitHub lists.
 - **Human** — adherence to the provider/engine boundary, test coverage on new
