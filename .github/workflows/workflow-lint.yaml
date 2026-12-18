@@ -13,9 +13,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Lints the GitHub Actions configuration whenever anything under .github/
-# changes, and once a week so zizmor's online audits catch new advisories
-# against the actions this repository already pins.
+# Lints the GitHub Actions configuration on every push to main and to a
+# pull-request branch, and once a week so zizmor's online audits catch new
+# advisories against the actions this repository already pins.
+#
+# There is deliberately no path filter. The repository ruleset waits for a
+# zizmor result on the head commit of every pull request, so a pull request
+# whose latest push did not touch .github/ (or a merge-from-main commit) would
+# stay blocked. actionlint shares the trigger and runs every time too.
 #
 # actionlint checks workflow syntax, expressions, runner labels, and action
 # inputs. It is blocking. Its configuration, including the self-hosted runner
@@ -24,21 +29,23 @@
 # zizmor audits workflows and dependabot.yml for security problems such as
 # template injection, excessive permissions, persisted credentials, and
 # unpinned actions. Its findings go to the code scanning dashboard as SARIF and
-# do not fail the job, because these accepted findings remain:
-#   - adhoc-packages (x3): `npm install -g fern-api` in fern-docs-ci.yml,
-#     fern-docs-preview-comment.yml, and publish-fern-docs.yml
-#   - dangerous-triggers: the workflow_run trigger in
-#     fern-docs-preview-comment.yml, part of the two-workflow docs preview
-#   - dangerous-triggers (x2): the pull_request_target triggers in labeler.yaml
-#     and welcome.yaml, which need the base repository's token to label and
+# do not fail the job. These findings are ignored inline with
+# `# zizmor: ignore[<audit>]`, and that workflow's header comment gives the
+# reason:
+#   - dangerous-triggers: the issue_comment trigger in assign.yaml and the
+#     workflow_run trigger in fern-docs-preview-comment.yml
+#   - dangerous-triggers: the pull_request_target triggers in labeler.yaml and
+#     welcome.yaml, which need the base repository's token to label and
 #     comment on pull requests from forks; neither job checks out code or
 #     runs anything from the pull request
 #   - dangerous-triggers: the pull_request_target trigger in
 #     pr-description.yaml, which checks fork pull requests without waiting for
-#     run approval; the job holds no permissions, checks out no code, and
-#     reads the body as data
-#   - superfluous-actions: softprops/action-gh-release in release.yml
-# Make the job blocking once these are resolved or explicitly ignored.
+#     run approval on every description edit; the job holds no permissions,
+#     checks out no code, and reads the body as data
+# GitHub blocks pull_request_target in public repositories by default from
+# 2026-12-02, and a repository-level Actions policy allows it for these three
+# files. With every finding resolved or ignored inline, the job can be made
+# blocking; that is a follow-up.
 #
 # Both tools are release binaries pinned by version and by the SHA-256 of the
 # downloaded archive, recorded here rather than read from a checksums file in
@@ -55,8 +62,6 @@ on:
     branches:
       - main
       - "pull-request/[0-9]+"
-    paths:
-      - '.github/**'
   schedule:
     # Mondays at 07:30 UTC, clear of the Scorecard run at 06:00.
     - cron: '30 7 * * 1'
