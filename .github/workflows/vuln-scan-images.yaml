@@ -108,8 +108,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull-request branch replaces the older run. Every run on
+# main gets its own group: a later push that changes no image input exits
+# without scanning, so it must not cancel an earlier push's scan.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -153,7 +156,7 @@ jobs:
               base="$(git merge-base origin/main HEAD)"
             fi
             if [[ -n "${base}" ]]; then
-              changed="$(git diff --name-only "${base}" HEAD)"
+              changed="$(git diff --no-renames --name-only "${base}" HEAD)"
               echo "Changed since ${base}:"
               echo "${changed}"
               if grep -qxE 'Dockerfile|go\.mod|go\.sum|\.openvex\.json|\.grype\.yaml|\.github/workflows/vuln-scan-images\.yaml' <<<"${changed}"; then
