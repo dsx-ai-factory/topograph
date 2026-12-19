@@ -26,8 +26,10 @@
 # on pull_request events. This repository uses copy-pr-bot, which mirrors each
 # vetted PR to a pull-request/N branch and runs CI on the push to that branch,
 # so the triggers below follow the same flow as go.yml and license-scan.yml.
-# Because CI runs on pull-request/N push events, PR results appear in code
-# scanning under that branch, not as annotations on the pull request.
+# Because CI runs on pull-request/N push events, the analysis step uploads its
+# results against the pull request's own head ref (refs/pull/N/head), so they
+# appear as inline comments on the pull request and under Security > Code
+# scanning for the pull request, not only under the pull-request/N branch.
 # Do not enable default setup alongside this workflow; GitHub rejects advanced
 # setup uploads while default setup is active.
 
@@ -38,15 +40,14 @@ on:
     branches:
       - main
       - "pull-request/[0-9]+"
-    # A push that only touches docs cannot change the Go dataflow, so skip the
-    # build and analysis. The latest code scanning result for the branch stays
-    # in place, and the weekly schedule re-analyzes main regardless. Remove
-    # paths-ignore before making the analysis job a required status check, or
-    # docs-only PRs would wait forever on a check that never runs.
-    paths-ignore:
-      - "docs/**"
-      - "fern/**"
-      - "**.md"
+    # Do not add a paths or paths-ignore filter here. With one, GitHub did not
+    # start this workflow on the first push to a new pull-request/N mirror
+    # branch, although the unfiltered workflows (go.yml and the others) ran on
+    # that same push. A pull request then had no CodeQL result for its first
+    # commit, and the main-enforced ruleset's code scanning rule had nothing to
+    # evaluate for it until a second push or a manual run. Removing the filter
+    # fixed that on a test pull request. The cost is that a docs-only push also
+    # runs the build and analysis.
   schedule:
     # Mondays at 07:00 UTC, so new queries shipped with CodeQL bundle updates
     # run against main even in weeks without code changes.
@@ -121,7 +122,23 @@ jobs:
       - name: Build
         run: make build
 
+      # A push to pull-request/N would upload under that branch, and GitHub
+      # shows no inline comments on the pull request for a branch upload. Point
+      # the upload at the pull request's own head ref instead. The outputs are
+      # empty for every other trigger (main, schedule, manual runs, including a
+      # manual run on a pull-request/N branch), where the action keeps its
+      # default ref.
+      - name: Resolve pull request ref
+        id: pr
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" =~ ^refs/heads/pull-request/([0-9]+)$ ]]; then
+            echo "ref=refs/pull/${BASH_REMATCH[1]}/head" >> "${GITHUB_OUTPUT}"
+            echo "sha=${GITHUB_SHA}" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:go"
+          ref: ${{ steps.pr.outputs.ref }}
+          sha: ${{ steps.pr.outputs.sha }}

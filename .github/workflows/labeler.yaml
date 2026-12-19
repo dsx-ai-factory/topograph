@@ -26,13 +26,13 @@
 # code and runs nothing from the pull request: the labeler lists the changed
 # files and reads .github/labeler.yml through the API at the base branch's
 # commit, and the size step reads only the line counts and labels. zizmor
-# reports the trigger as dangerous-triggers; workflow-lint.yaml lists it as
-# accepted.
+# reports every pull_request_target trigger as dangerous-triggers; the finding
+# is ignored inline below for these reasons.
 #
 # GitHub blocks pull_request_target in public repositories from 2026-12-02
-# unless an Actions policy allows it. This workflow needs the repository-level
-# policy that allows it for this file (P0 of the governance program) in place
-# before that date, or it stops running.
+# unless an Actions policy allows it. The repository-level policy that allows
+# it for this file (P0 of the governance program) keeps this workflow running;
+# renaming the file, or taking it out of that policy, stops it.
 #
 # Runs for the same pull request share a concurrency group and a new one
 # cancels the one in progress. GitHub does not guarantee that the runs start
@@ -52,7 +52,7 @@
 name: PR Labeler
 
 on:
-  pull_request_target:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] see the header comment
     types: [opened, synchronize, reopened]
 
 concurrency:

@@ -33,7 +33,10 @@
 # addAssignees silently ignores users who are not assignable (only the
 # commenter, someone who has commented on the issue, a user with write access,
 # or an org member with read access can be assigned), so the script detects
-# and reports those.
+# and reports those. zizmor reports every issue_comment trigger as
+# dangerous-triggers; the finding is ignored inline below for these reasons.
+# The comment body is read only as data inside the script, never interpolated
+# into an expression or a shell.
 #
 # Commands are serialized per issue so two claims cannot both see an
 # unassigned issue. The concurrency group is on the job, so only command
@@ -42,7 +45,7 @@
 name: Self-Assign Issues
 
 on:
-  issue_comment:
+  issue_comment: # zizmor: ignore[dangerous-triggers] see the header comment
     types: [created]
 
 permissions:
