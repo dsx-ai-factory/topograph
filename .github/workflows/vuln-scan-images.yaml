@@ -225,7 +225,7 @@ jobs:
           SARIF
 
       - name: Upload empty result to code scanning
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: ${{ runner.temp }}/grype-empty.sarif
           category: grype-linux-${{ matrix.arch }}
@@ -456,7 +456,7 @@ jobs:
       # One category per platform: code scanning keys an analysis on its
       # category, so two uploads sharing one would replace each other.
       - name: Upload results to code scanning
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: ${{ steps.scan.outputs.sarif }}
           category: grype-linux-${{ matrix.arch }}
