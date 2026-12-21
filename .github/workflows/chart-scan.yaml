@@ -155,7 +155,7 @@ jobs:
       - name: Scan rendered manifests
         # The action SHA also pins the Checkov version (by image tag): its
         # action.yml runs docker://ghcr.io/bridgecrewio/checkov:3.3.30.
-        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12.3150.0
+        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # v12.3151.0
         with:
           # Absolute path inside the action container, where the workspace is
           # mounted. A relative path makes Checkov prefix the SARIF file paths
@@ -187,7 +187,7 @@ jobs:
 
       - name: Upload results to code scanning
         if: ${{ !cancelled() && hashFiles('results.filtered.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: results.filtered.sarif
           category: checkov-helm-chart

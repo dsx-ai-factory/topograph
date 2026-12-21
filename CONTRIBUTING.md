@@ -323,9 +323,9 @@ is in [MAINTAINERS.md](MAINTAINERS.md).
   Dependabot cooldown in `.github/dependabot.yml`) run too.
   The `PR title` check (`pr-title.yaml`) runs when the PR is opened, pushed
   to, or edited.
-  The `PR description` check (`pr-description.yaml`) runs when the PR is
-  opened, edited, reopened, or pushed to, and fails until the description
-  fills in four parts of the
+  The `PR description` check (`pr-description.yaml`) runs when a PR into
+  `main` is opened, edited, reopened, or pushed to, and fails until the
+  description fills in four parts of the
   [pull request template](.github/PULL_REQUEST_TEMPLATE.md): Summary is not
   empty; Linked issue has `Fixes #N`, `Closes #N` or `Related: #N` (another
   of GitHub's closing keywords, or a colon after the keyword, counts too), or
