@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Slurm and Slinky `topology/tree` output no longer declares a switch twice when it has both compute nodes and child switches, which made slurmctld fail with `Switch (...) has already been defined`; per-partition YAML no longer lists `children` and `nodes` on one switch, which made Slurm drop the child switches. The directly attached nodes now sit under a new child switch named `<switch>-nodes` (a number is added if the name is taken). See [#725](https://github.com/dsx-ai-factory/topograph/issues/725).
 - API server logs the verbose topology request dump and the request ID of an unexpected result type quoted (`%q`), so client-supplied line breaks and control characters stay on one log line. The unexpected-result-type error response no longer echoes the request ID or Go type name.
 - Helm test Pods remain available for `helm test --logs` until their next hook runs ([#739](https://github.com/dsx-ai-factory/topograph/issues/739)).
 
