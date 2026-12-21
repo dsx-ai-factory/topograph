@@ -312,3 +312,32 @@ each instance's `network_layers` should list its switches closest first, and
 instances sharing an accelerator domain should have the same
 `accelerator.topograph.run/domain` value in `labels`. Run Topograph with `-v 4`
 to log the item count of each page.
+
+## Simulation
+
+`http-sim` answers from a Topograph model file instead of a live endpoint, and
+runs the records through the same matching as `http`. It needs no endpoint,
+credentials, or network access.
+
+| Parameter | Description |
+|---|---|
+| `modelFileName` | Required. Model basename from `tests/models/` (such as `small-tree.yaml`), or a file path. |
+| `trimTiers` | Remove this many outermost fabric tiers. Default 0. |
+| `missingNodes` | `error` (default) or `warn`, as for `http`. |
+| `api_error` | `1` fails the request with 502. `400` to `599` fails it with that status. Default 0. |
+
+Other `http` parameters are rejected, and `pageSize` is ignored. Use model node
+names as instance IDs. A node's region is its `topology.kubernetes.io/region`
+label (`none` if unset), so a request for another region fails. Model instance
+labels are kept, and sub-domains are dropped because the response format has no
+sub-domain field. Engines that support provider `GetComputeInstances` get every
+model node when a request names none.
+
+```json
+{
+  "name": "http-sim",
+  "params": { "modelFileName": "small-tree.yaml" }
+}
+```
+
+See [Modeling and API Simulation](../modeling.md) for the model format.

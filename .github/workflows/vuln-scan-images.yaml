@@ -23,6 +23,21 @@
 # Each platform builds natively on its own GitHub-hosted runner, so arm64 is not
 # emulated: under QEMU the Go compile alone took over 20 minutes.
 #
+# The repository ruleset requires a Grype result on the head commit of every
+# pull request, so the workflow runs on every push to a `pull-request/<n>`
+# branch, not only when the image inputs change. The `changes` job checks
+# whether the pull request touches anything the image is built from or scanned
+# with: Dockerfile, .dockerignore, Makefile, go.mod, go.sum, Go source under
+# cmd/, internal/ or pkg/ (the Dockerfile builds the binaries from it, and
+# which modules they link decides what Grype finds), .openvex.json,
+# .grype.yaml, or this file. If it does, the image is built and scanned. If it
+# does not, the image cannot differ from the one already scanned on main, so
+# `report-clean` uploads an empty Grype result for each platform instead. That
+# upload keeps the same tool name and categories as the real scan. It runs only
+# for pull-request branches: on main an empty upload would replace, and so
+# close, the alerts the last real scan opened. A push to main that touches none
+# of the inputs does nothing.
+#
 # The scan is non-blocking: `fail-build` is false, so findings are reported but
 # never fail the job. It stays that way until a first baseline has been
 # triaged; making it a gate is a maintainer decision. The job still fails if
@@ -92,27 +107,137 @@ on:
     branches:
       - main
       - "pull-request/[0-9]+"
-    paths:
-      - Dockerfile
-      - go.mod
-      - go.sum
-      - .openvex.json
-      - .grype.yaml
-      - .github/workflows/vuln-scan-images.yaml
 
 permissions:
   contents: read
 
+# A newer push to a pull-request branch replaces the older run. Every run on
+# main gets its own group: a later push that changes no image input exits
+# without scanning, so it must not cancel an earlier push's scan.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Check image inputs
+    if: github.repository == 'dsx-ai-factory/topograph'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      scan: ${{ steps.filter.outputs.scan }}
+    steps:
+      # Full history, so the merge base with main and the previous push to
+      # main are both available to diff against.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Schedule and manual runs always scan. A pull-request branch is compared
+      # with its merge base on main, so a merge-from-main commit does not make
+      # an unrelated pull request look like it changed the image. A push to
+      # main is compared with the commit it replaced. If that commit cannot be
+      # found, scan.
+      - name: Decide whether the image inputs changed
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          scan=true
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            base=""
+            if [[ "${REF_NAME}" == "main" ]]; then
+              if git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+                base="${BEFORE}"
+              fi
+            else
+              base="$(git merge-base origin/main HEAD)"
+            fi
+            if [[ -n "${base}" ]]; then
+              # -z gives raw paths; without it Git quotes non-ASCII names and the
+              # anchored match below would miss them. tr makes them lines for grep.
+              changed="$(git diff --no-renames --name-only -z "${base}" HEAD | tr '\0' '\n')"
+              echo "Changed since ${base}:"
+              echo "${changed}"
+              if grep -qxE 'Dockerfile|Makefile|go\.mod|go\.sum|\.dockerignore|(cmd|internal|pkg)/.+|\.openvex\.json|\.grype\.yaml|\.github/workflows/vuln-scan-images\.yaml' <<<"${changed}"; then
+                scan=true
+              else
+                scan=false
+              fi
+            fi
+          fi
+          echo "scan=${scan}" >> "${GITHUB_OUTPUT}"
+          echo "scan=${scan}"
+
+  # The ruleset waits for a Grype result on the head commit of a pull request.
+  # When the image inputs are untouched there is nothing to scan, so report an
+  # empty result under the same tool name and categories as the real scan.
+  # Pull-request branches only: see the header for why not main.
+  report-clean:
+    name: Report no changes (linux/${{ matrix.arch }})
+    needs: changes
+    if: >-
+      github.repository == 'dsx-ai-factory/topograph'
+      && startsWith(github.ref_name, 'pull-request/')
+      && needs.changes.outputs.scan == 'false'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with the matrix in the scan job.
+        arch: [amd64, arm64]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write empty Grype result
+        run: |
+          set -euo pipefail
+          cat > "${RUNNER_TEMP}/grype-empty.sarif" <<'SARIF'
+          {
+            "version": "2.1.0",
+            "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+            "runs": [
+              {
+                "tool": {
+                  "driver": {
+                    "name": "Grype",
+                    "informationUri": "https://github.com/anchore/grype",
+                    "rules": []
+                  }
+                },
+                "results": []
+              }
+            ]
+          }
+          SARIF
+
+      - name: Upload empty result to code scanning
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: ${{ runner.temp }}/grype-empty.sarif
+          category: grype-linux-${{ matrix.arch }}
+
   validate-inputs:
     name: Validate scan inputs
+    needs: changes
     # Forks do not have the self-hosted runner pool; without this guard the
     # job would queue there until it timed out.
-    if: github.repository == 'dsx-ai-factory/topograph'
+    if: >-
+      github.repository == 'dsx-ai-factory/topograph'
+      && needs.changes.outputs.scan == 'true'
     runs-on: linux-amd64-cpu8
     timeout-minutes: 5
     steps:
@@ -331,7 +456,7 @@ jobs:
       # One category per platform: code scanning keys an analysis on its
       # category, so two uploads sharing one would replace each other.
       - name: Upload results to code scanning
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: ${{ steps.scan.outputs.sarif }}
           category: grype-linux-${{ matrix.arch }}
