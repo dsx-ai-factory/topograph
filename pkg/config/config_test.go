@@ -34,6 +34,7 @@ func TestNodeMetadataConfig(t *testing.T) {
 	for _, tc := range []struct{ name, section, wantError string }{
 		{"defaults", "", ""},
 		{"null section", "nodeMetadata: null\n", ""},
+		{"provider ID", "nodeMetadata:\n  instanceID:\n    type: providerID\n" + region, ""},
 		{"mixed", "nodeMetadata:\n" + instance + region, ""},
 		{"empty section", "nodeMetadata: {}\n", "nodeMetadata.instanceID is required"},
 		{"missing instance", "nodeMetadata:\n" + region, "nodeMetadata.instanceID is required"},
@@ -62,6 +63,8 @@ func TestNodeMetadataConfig(t *testing.T) {
 					InstanceID: &k8s.MetadataSource{Type: "annotation", Key: "example.com/id"},
 					Region:     &k8s.MetadataSource{Type: "label", Key: "topology.kubernetes.io/region"},
 				}, cfg.NodeMetadata)
+			} else if tc.name == "provider ID" {
+				require.Equal(t, &k8s.MetadataSource{Type: "providerID"}, cfg.NodeMetadata.InstanceID)
 			} else {
 				require.Nil(t, cfg.NodeMetadata)
 			}

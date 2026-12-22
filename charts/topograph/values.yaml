@@ -131,7 +131,9 @@ config:
   # Optional existing node metadata sources. Omit nodeMetadata or set it to null
   # to use the annotations topograph.run/instance and topograph.run/region.
   # When set, both instanceID and region are required, each with a non-empty
-  # type (label or annotation) and key; missing/empty values do not fall
+  # type (label or annotation) and key. instanceID also supports type: providerID
+  # with no key to read spec.providerID and strip its <provider>:// prefix.
+  # Missing/empty values do not fall
   # back to the default annotation. Disable nodeDataBroker.enabled only when
   # all required metadata and discovery functions are supplied elsewhere.
   # nodeMetadata:
