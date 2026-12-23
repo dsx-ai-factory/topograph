@@ -230,14 +230,14 @@ func newEmptyBaseBlock(baseBlockSize int) *baseBlockNode {
 	return &baseBlockNode{leaves: leaves}
 }
 
-func buildBlockTree(domains topology.DomainMap, blockSizes []int) *aggregateBlockNode {
+func buildBlockTree(domains topology.DomainMap, blockSizes []int, formatter *blockNameFormatter) *aggregateBlockNode {
 	if len(blockSizes) == 0 || blockSizes[0] <= 0 {
 		klog.V(4).Infof("buildBlockTree: skipping — invalid blockSizes %v", blockSizes)
 		return nil
 	}
 	klog.V(4).Infof("buildBlockTree: building tree for %d domain(s) with blockSizes=%v", len(domains), blockSizes)
 	root := domains.GetDomainTree()
-	result := toRootAggregate(root, blockSizes)
+	result := toRootAggregate(root, blockSizes, formatter)
 	if result == nil {
 		klog.V(4).Infof("buildBlockTree: result is empty (no domains or no hosts)")
 	} else {
@@ -330,7 +330,7 @@ func toSingleLevelDomainAggregate(src *topology.BlockVertex, maxSiblingNodes int
 //     (the parent's max child node count) as maxSiblingNodes so all siblings are sized
 //     uniformly, flatten the resulting base blocks into this aggregate, and pad
 //     to numBaseBlocks.
-func toDomainAggregate(src *topology.BlockVertex, maxSiblingNodes int, blockSizes []int) *aggregateBlockNode {
+func toDomainAggregate(src *topology.BlockVertex, maxSiblingNodes int, blockSizes []int, formatter *blockNameFormatter) *aggregateBlockNode {
 	if src == nil || len(blockSizes) == 0 {
 		return nil
 	}
@@ -359,7 +359,7 @@ func toDomainAggregate(src *topology.BlockVertex, maxSiblingNodes int, blockSize
 	// not inflate every domain's slot beyond the configured hierarchy boundary.
 	nodeCount := aggregateSlotCapacity(min(lastBlockSize, maxSiblingNodes), baseBlockSize)
 	numBaseBlocks := max(nodeCount/baseBlockSize, 1)
-	return recurseChildrenIntoAggregate(src, numBaseBlocks, blockSizes)
+	return recurseChildrenIntoAggregate(src, numBaseBlocks, blockSizes, formatter)
 }
 
 // toRootAggregate builds the root-level aggregateBlockNode by calling toDomainAggregate on
@@ -371,7 +371,7 @@ func toDomainAggregate(src *topology.BlockVertex, maxSiblingNodes int, blockSize
 // toDomainAggregate. Empty root-padding aggregates use the GCD of the resulting
 // child capacities so padding can reach a valid root boundary even when child
 // capacities differ.
-func toRootAggregate(root *topology.BlockVertex, blockSizes []int) *aggregateBlockNode {
+func toRootAggregate(root *topology.BlockVertex, blockSizes []int, formatter *blockNameFormatter) *aggregateBlockNode {
 	if root == nil || len(blockSizes) == 0 || blockSizes[0] <= 0 {
 		return nil
 	}
@@ -381,13 +381,13 @@ func toRootAggregate(root *topology.BlockVertex, blockSizes []int) *aggregateBlo
 
 	result := &aggregateBlockNode{id: root.ID}
 	childCapacity := 0
-	for _, name := range slices.Sorted(maps.Keys(root.Children)) {
+	for _, name := range sortedChildNames(root, formatter) {
 		domain := root.ChildAt(name)
 		var domainAgg *aggregateBlockNode
 		if singleLevel {
 			domainAgg = toSingleLevelDomainAggregate(domain, root.MaxChildNodeCount, blockSizes)
 		} else {
-			domainAgg = toDomainAggregate(domain, root.MaxChildNodeCount, blockSizes)
+			domainAgg = toDomainAggregate(domain, root.MaxChildNodeCount, blockSizes, formatter)
 		}
 		if domainAgg == nil {
 			continue
@@ -456,13 +456,13 @@ func packHostsIntoAggregate(id string, sortedHosts []*topology.HostInfo, numBase
 // mid-aggregate. The boundary is the smallest blockSizes[k] (k ≥ 1) that can hold the
 // actual node count; if none fits, aggregateSlotCapacity is used as a fallback. With a
 // single blockSizes entry there is no higher aggregate level, so no rounding is applied.
-func recurseChildrenIntoAggregate(src *topology.BlockVertex, numBaseBlocks int, blockSizes []int) *aggregateBlockNode {
+func recurseChildrenIntoAggregate(src *topology.BlockVertex, numBaseBlocks int, blockSizes []int, formatter *blockNameFormatter) *aggregateBlockNode {
 	baseBlockSize := blockSizes[0]
 	childMax := src.MaxChildNodeCount
 	agg := &aggregateBlockNode{id: src.ID}
-	for _, name := range slices.Sorted(maps.Keys(src.Children)) {
+	for _, name := range sortedChildNames(src, formatter) {
 		child := src.ChildAt(name)
-		childAgg := toDomainAggregate(child, childMax, blockSizes)
+		childAgg := toDomainAggregate(child, childMax, blockSizes, formatter)
 		if childAgg == nil {
 			continue
 		}
@@ -494,6 +494,83 @@ func recurseChildrenIntoAggregate(src *topology.BlockVertex, numBaseBlocks int, 
 		agg.nodeCount += baseBlockSize
 	}
 	return agg
+}
+
+// sortedChildNames returns the keys of parent.Children in deterministic order:
+// alphabetical by child ID when formatter is nil, or natural-sorted by the
+// formatted block name derived from each child's hosts when formatter is set.
+// Children with no matching host sort after children with a formatted name,
+// preserving alphabetical ID order as a tie-breaker.
+func sortedChildNames(parent *topology.BlockVertex, formatter *blockNameFormatter) []string {
+	names := slices.Sorted(maps.Keys(parent.Children))
+	if formatter == nil || formatter.re == nil {
+		return names
+	}
+	type keyedChild struct {
+		id     string
+		key    string
+		hasKey bool
+	}
+	keyed := make([]keyedChild, len(names))
+	for i, name := range names {
+		key, ok := blockVertexSortKey(parent.ChildAt(name), formatter)
+		keyed[i] = keyedChild{id: name, key: key, hasKey: ok}
+	}
+	slices.SortStableFunc(keyed, func(a, b keyedChild) int {
+		switch {
+		case a.hasKey && !b.hasKey:
+			return -1
+		case !a.hasKey && b.hasKey:
+			return 1
+		case a.hasKey && b.hasKey:
+			if c := compareNatural(a.key, b.key); c != 0 {
+				return c
+			}
+		}
+		return cmp.Compare(a.id, b.id)
+	})
+	for i, kc := range keyed {
+		names[i] = kc.id
+	}
+	return names
+}
+
+// blockVertexSortKey returns the smallest non-empty formatted block name (under
+// compareNatural) produced by any host under v.
+func blockVertexSortKey(v *topology.BlockVertex, formatter *blockNameFormatter) (string, bool) {
+	if v == nil || formatter == nil || formatter.re == nil {
+		return "", false
+	}
+	best := ""
+	found := false
+	var walk func(*topology.BlockVertex)
+	walk = func(cur *topology.BlockVertex) {
+		if cur == nil {
+			return
+		}
+		for _, host := range cur.Hosts {
+			if host == nil || host.HostName == "" {
+				continue
+			}
+			match := formatter.re.FindStringSubmatchIndex(host.HostName)
+			if match == nil {
+				continue
+			}
+			name := string(formatter.re.ExpandString(nil, formatter.format, host.HostName, match))
+			if name == "" {
+				continue
+			}
+			if !found || compareNatural(name, best) < 0 {
+				best = name
+				found = true
+			}
+		}
+		for _, child := range cur.Children {
+			walk(child)
+		}
+	}
+	walk(v)
+	return best, found
 }
 
 // blockTreeGCD returns the greatest common divisor of two non-negative integers.

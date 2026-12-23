@@ -408,6 +408,150 @@ func TestGetBlockTopologyUnitComplementEmptyNodes(t *testing.T) {
 	require.Equal(t, expected, buf.String())
 }
 
+// TestBlockYamlTopologyOrdersBlocksByFormattedName verifies that a
+// per-partition topology.yaml lists blocks ordered by their formatted block
+// names rather than by the accelerator domain order the block indices were
+// assigned in.
+func TestBlockYamlTopologyOrdersBlocksByFormattedName(t *testing.T) {
+	v := getUUIDScrambledBlockTestSet()
+	cfg := &Config{
+		Topologies: map[string]*TopologySpec{
+			"topo1": {
+				Plugin:    topology.TopologyBlock,
+				Nodes:     []string{"blc-p1-r2-ct[01-02]", "blc-p1-r10-ct[01-02]", "blc-p1-r15-ct[01-02]", "blc-p4-r2-ct[01-02]"},
+				BlockName: uuidScrambledBlockName(),
+			},
+		},
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, `- topology: topo1
+  cluster_default: false
+  block:
+    block_sizes:
+        - 2
+        - 4
+        - 8
+    blocks:
+        - block: pod1_rack2
+          nodes: blc-p1-r2-ct[01-02]
+        - block: pod1_rack10
+          nodes: blc-p1-r10-ct[01-02]
+        - block: pod1_rack15
+          nodes: blc-p1-r15-ct[01-02]
+        - block: pod4_rack2
+          nodes: blc-p4-r2-ct[01-02]
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("blc-p1-r10-ct01", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "topo1:pod1_rack10", spec)
+}
+
+// TestBlockYamlTopologyOrdersBlocksByFormattedNameWithPaddedBlockSizes verifies
+// that in per-partition topology.yaml, root-level padding placeholders stay at
+// the end rather than sorting before formatted block names (for example
+// "block4" before "pod1_rack2").
+func TestBlockYamlTopologyOrdersBlocksByFormattedNameWithPaddedBlockSizes(t *testing.T) {
+	domains := testDomainMap(map[string]map[string]string{
+		"0811a959": {"blc-p4-r2-ct01": "I1", "blc-p4-r2-ct02": "I2"},
+		"5a2b3c4d": {"blc-p1-r10-ct01": "I3", "blc-p1-r10-ct02": "I4"},
+		"9e8d7c6b": {"blc-p1-r2-ct01": "I5", "blc-p1-r2-ct02": "I6"},
+	})
+	v := &topology.Graph{Domains: domains}
+	cfg := &Config{
+		Topologies: map[string]*TopologySpec{
+			"topo1": {
+				Plugin:     topology.TopologyBlock,
+				BlockSizes: []int{2, 4},
+				Nodes:      []string{"blc-p1-r2-ct[01-02]", "blc-p1-r10-ct[01-02]", "blc-p4-r2-ct[01-02]"},
+				BlockName:  uuidScrambledBlockName(),
+			},
+		},
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, `- topology: topo1
+  cluster_default: false
+  block:
+    block_sizes:
+        - 2
+        - 4
+    blocks:
+        - block: pod1_rack2
+          nodes: blc-p1-r2-ct[01-02]
+        - block: pod1_rack10
+          nodes: blc-p1-r10-ct[01-02]
+        - block: pod4_rack2
+          nodes: blc-p4-r2-ct[01-02]
+        - block: block4
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("blc-p4-r2-ct02", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "topo1:pod4_rack2", spec)
+}
+
+// TestBlockYamlTopologyPlaceholderNameCollision verifies the YAML naming path
+// resolves a padding placeholder whose sequential default name ("block2")
+// collides with a real formatted name by renaming the placeholder, instead of
+// failing the whole topology with a duplicate-name error.
+func TestBlockYamlTopologyPlaceholderNameCollision(t *testing.T) {
+	domains := topology.NewDomainMap()
+	domains.AddHostInfo(&topology.HostInfo{Domain: "ffff", SubDomain: "sub-z", HostName: "n1", InstanceID: "I1"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-a", HostName: "n2", InstanceID: "I2"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-b", HostName: "n3", InstanceID: "I3"})
+
+	v := &topology.Graph{Domains: domains}
+	cfg := &Config{
+		Topologies: map[string]*TopologySpec{
+			"topo1": {
+				Plugin: topology.TopologyBlock,
+				Nodes:  []string{"n1", "n2", "n3"},
+				BlockName: &BlockNameConfig{
+					NodeNameRegexp: `^n([0-9])$`,
+					Format:         `block${1}`,
+				},
+			},
+		},
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	// Real names block1..block3 are reserved up front; the placeholder on
+	// slot 2 is renamed to the next free name, block4.
+	require.Equal(t, `- topology: topo1
+  cluster_default: false
+  block:
+    block_sizes:
+        - 1
+        - 2
+    blocks:
+        - block: block1
+          nodes: n1
+        - block: block4
+        - block: block2
+          nodes: n2
+        - block: block3
+          nodes: n3
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("n2", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "topo1:block2", spec)
+}
+
 // TestExpandDoSNodeRange verifies that an attacker-supplied node range that
 // would expand to billions of entries (decompression bomb) is rejected with an
 // error — not an OOM kill — for both the block and tree topology plugins.

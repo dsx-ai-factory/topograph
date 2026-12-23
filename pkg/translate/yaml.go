@@ -200,18 +200,24 @@ func (nt *NetworkTopology) getBlockTopologyUnit(topoName string, topoSpec *Topol
 			return cmp.Compare(a.indx, b.indx)
 		})
 
+		formatter := compileBlockNameFormatter(topoSpec.BlockName)
 		var effectiveBlockSizes []int
-		bInfos, effectiveBlockSizes = nt.complementBlocks(bInfos, topoSpec.BlockSizes)
+		var complemented bool
+		bInfos, effectiveBlockSizes, complemented = nt.complementBlocks(bInfos, topoSpec.BlockSizes, formatter)
 		for indx, bInfo := range bInfos {
 			bInfo.id = fmt.Sprintf("block%d", indx+1)
 		}
 
 		blockNameChars := blockNameBreakingChars(yamlBreakingChars, dynamicNodes)
-		// populate block topology units ordered by block indices
+		// populate block topology units ordered by block indices, or by
+		// formatted block name when blockName is set.
 		// topology.yaml does not write the domain or sub-domain name.
-		kept, blockNames, _, err := formatBlockNames(bInfos, compileBlockNameFormatter(topoSpec.BlockName), blockNameChars, "")
+		kept, blockNames, _, err := formatBlockNames(bInfos, formatter, blockNameChars, "")
 		if err != nil {
 			return nil, err
+		}
+		if formatter != nil && !complemented {
+			sortBlocksByFormattedName(kept, blockNames)
 		}
 
 		if anyBlockHasNodes(bInfos) && !anyBlockHasNodes(kept) {
