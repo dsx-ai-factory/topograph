@@ -207,11 +207,15 @@ func (nt *NetworkTopology) getBlockTopologyUnit(topoName string, topoSpec *Topol
 		}
 
 		blockNameChars := blockNameBreakingChars(yamlBreakingChars, dynamicNodes)
-		// populate block topology units ordered by block indices
+		// populate block topology units ordered by block indices, or by
+		// formatted block name when blockName is set (see below).
 		// topology.yaml does not write the domain or sub-domain name.
 		kept, blockNames, _, err := formatBlockNames(bInfos, compileBlockNameFormatter(topoSpec.BlockName), blockNameChars, "")
 		if err != nil {
 			return nil, err
+		}
+		if topoSpec.BlockName != nil {
+			sortBlocksByFormattedName(kept, blockNames)
 		}
 
 		if anyBlockHasNodes(bInfos) && !anyBlockHasNodes(kept) {

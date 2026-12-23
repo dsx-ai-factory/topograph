@@ -367,6 +367,119 @@ BlockSizes=3,6
 	require.Equal(t, "default:domain1", spec)
 }
 
+func TestCompareNatural(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"rack2", "rack10", -1},
+		{"rack10", "rack2", 1},
+		{"block2", "block10", -1},
+		{"pod1_rack2", "pod1_rack10", -1},
+		{"pod1_rack10", "pod4_rack2", -1},
+		{"pod1_rack15", "pod4_rack2", -1},
+		{"x9y", "x10y", -1},
+		{"a1b2", "a1b10", -1},
+		// Equal numeric value with different zero padding falls back to a
+		// plain string comparison, keeping the ordering deterministic.
+		{"rack02", "rack2", -1},
+		{"rack2", "rack02", 1},
+		// Digit runs too long for integer parsing still compare by value.
+		{"r99999999999999999999", "r100000000000000000000", -1},
+		{"a", "a", 0},
+		{"a", "ab", -1},
+		{"ab", "a", 1},
+		{"", "", 0},
+		{"", "a", -1},
+		{"a", "", 1},
+	}
+	for _, c := range cases {
+		require.Equal(t, c.want, compareNatural(c.a, c.b), "compareNatural(%q, %q)", c.a, c.b)
+	}
+}
+
+// getUUIDScrambledBlockTestSet mirrors the production report: accelerator
+// domains named by IMEX cluster UUID, whose alphabetical order scatters the
+// pod/rack block names derived from node names across pods. Domain order is
+// 0811a959 (pod4_rack2), 5a2b3c4d (pod1_rack10), 9e8d7c6b (pod1_rack2),
+// fb847edf (pod1_rack15).
+func getUUIDScrambledBlockTestSet() *topology.Graph {
+	domains := testDomainMap(map[string]map[string]string{
+		"0811a959": {"blc-p4-r2-ct01": "I1", "blc-p4-r2-ct02": "I2"},
+		"5a2b3c4d": {"blc-p1-r10-ct01": "I3", "blc-p1-r10-ct02": "I4"},
+		"9e8d7c6b": {"blc-p1-r2-ct01": "I5", "blc-p1-r2-ct02": "I6"},
+		"fb847edf": {"blc-p1-r15-ct01": "I7", "blc-p1-r15-ct02": "I8"},
+	})
+	return &topology.Graph{Domains: domains}
+}
+
+func uuidScrambledBlockName() *BlockNameConfig {
+	return &BlockNameConfig{
+		NodeNameRegexp: `^blc-p([1-4])-r([0-9]+)-ct[0-9]+$`,
+		Format:         `pod${1}_rack${2}`,
+	}
+}
+
+// TestToBlockTopologyOrdersBlocksByFormattedName verifies that with blockName
+// configured the emitted BlockName lines follow the formatted block names
+// (numeric-aware) instead of the accelerator domain order, so Slurm block
+// indices group racks by pod rather than scattering them by IMEX cluster UUID.
+func TestToBlockTopologyOrdersBlocksByFormattedName(t *testing.T) {
+	v := getUUIDScrambledBlockTestSet()
+	cfg := &Config{
+		Plugin:    topology.TopologyBlock,
+		BlockName: uuidScrambledBlockName(),
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	require.Equal(t, `# pod1_rack2=9e8d7c6b
+BlockName=pod1_rack2 Nodes=blc-p1-r2-ct[01-02]
+# pod1_rack10=5a2b3c4d
+BlockName=pod1_rack10 Nodes=blc-p1-r10-ct[01-02]
+# pod1_rack15=fb847edf
+BlockName=pod1_rack15 Nodes=blc-p1-r15-ct[01-02]
+# pod4_rack2=0811a959
+BlockName=pod4_rack2 Nodes=blc-p4-r2-ct[01-02]
+BlockSizes=2,4,8
+`, buf.String())
+
+	// Node topology specs reference the formatted block names regardless of
+	// emission order.
+	spec, httpErr := nt.GetNodeTopologySpec("blc-p1-r2-ct01", nil)
+	require.Nil(t, httpErr)
+	require.Equal(t, "default:pod1_rack2", spec)
+}
+
+// TestToBlockTopologyOrdersBlocksByFormattedNameWithBlockSizes verifies the
+// same ordering when configured BlockSizes activate the complementing path,
+// which rebuilds the block list from the domain tree.
+func TestToBlockTopologyOrdersBlocksByFormattedNameWithBlockSizes(t *testing.T) {
+	v := getUUIDScrambledBlockTestSet()
+	cfg := &Config{
+		Plugin:     topology.TopologyBlock,
+		BlockSizes: []int{2, 4},
+		BlockName:  uuidScrambledBlockName(),
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	require.Equal(t, `# pod1_rack2=9e8d7c6b
+BlockName=pod1_rack2 Nodes=blc-p1-r2-ct[01-02]
+# pod1_rack10=5a2b3c4d
+BlockName=pod1_rack10 Nodes=blc-p1-r10-ct[01-02]
+# pod1_rack15=fb847edf
+BlockName=pod1_rack15 Nodes=blc-p1-r15-ct[01-02]
+# pod4_rack2=0811a959
+BlockName=pod4_rack2 Nodes=blc-p4-r2-ct[01-02]
+BlockSizes=2,4
+`, buf.String())
+}
+
 // getBlockTestSetWithMismatchedHostnames mirrors the production report: one
 // accelerator domain ("domainA") has hosts whose names encode two different
 // network blocks ("b008" and "b031"), while another domain ("domainB") is

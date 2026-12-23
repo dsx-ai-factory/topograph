@@ -90,6 +90,9 @@ func (nt *NetworkTopology) toBlockTopology(wr io.Writer, skeletonOnly, dynamicNo
 	if err != nil {
 		return httperr.NewError(http.StatusBadRequest, err.Error())
 	}
+	if nt.config.BlockName != nil {
+		sortBlocksByFormattedName(kept, blockNames)
+	}
 	for _, b := range dropped {
 		for _, node := range b.nodes {
 			if info, ok := nt.nodeInfo[node]; ok {

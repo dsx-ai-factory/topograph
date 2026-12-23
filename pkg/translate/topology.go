@@ -137,6 +137,88 @@ func formatBlockNames(blocks []*blockInfo, formatter *blockNameFormatter, blockN
 	return kept, names, dropped, nil
 }
 
+// compareNatural compares two strings byte by byte, except that maximal digit
+// runs compare by numeric value, so "rack2" sorts before "rack10". Digit runs
+// of equal numeric value (such as "01" and "1") fall through to a plain string
+// comparison, keeping the ordering total and deterministic.
+func compareNatural(a, b string) int {
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		if isASCIIDigit(a[i]) && isASCIIDigit(b[j]) {
+			iEnd, jEnd := i, j
+			for iEnd < len(a) && isASCIIDigit(a[iEnd]) {
+				iEnd++
+			}
+			for jEnd < len(b) && isASCIIDigit(b[jEnd]) {
+				jEnd++
+			}
+			if c := compareDigitRuns(a[i:iEnd], b[j:jEnd]); c != 0 {
+				return c
+			}
+			i, j = iEnd, jEnd
+			continue
+		}
+		if a[i] != b[j] {
+			if a[i] < b[j] {
+				return -1
+			}
+			return 1
+		}
+		i++
+		j++
+	}
+	switch {
+	case i < len(a):
+		return 1
+	case j < len(b):
+		return -1
+	default:
+		return strings.Compare(a, b)
+	}
+}
+
+func isASCIIDigit(b byte) bool {
+	return b >= '0' && b <= '9'
+}
+
+// compareDigitRuns compares two digit runs by numeric value without parsing
+// integers: leading zeros are stripped, the longer significant run is larger,
+// and equal-length runs compare lexicographically.
+func compareDigitRuns(a, b string) int {
+	aSig := strings.TrimLeft(a, "0")
+	bSig := strings.TrimLeft(b, "0")
+	if len(aSig) != len(bSig) {
+		if len(aSig) < len(bSig) {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(aSig, bSig)
+}
+
+// sortBlocksByFormattedName orders blocks and their formatted names by block
+// name. Slurm assigns block indices by order of appearance in the topology
+// file, so when blockName is configured the emitted order must follow the
+// formatted BlockName rather than the accelerator domain order (for example
+// IMEX cluster UUIDs) the provider discovered the blocks in.
+func sortBlocksByFormattedName(blocks []*blockInfo, names []string) {
+	type namedBlock struct {
+		block *blockInfo
+		name  string
+	}
+	paired := make([]namedBlock, len(blocks))
+	for i := range blocks {
+		paired[i] = namedBlock{block: blocks[i], name: names[i]}
+	}
+	slices.SortStableFunc(paired, func(a, b namedBlock) int {
+		return compareNatural(a.name, b.name)
+	})
+	for i := range paired {
+		blocks[i] = paired[i].block
+		names[i] = paired[i].name
+	}
+}
+
 type NetworkTopology struct {
 	config          *Config
 	tree            map[string][]string         // adjacency list

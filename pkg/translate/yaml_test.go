@@ -408,6 +408,45 @@ func TestGetBlockTopologyUnitComplementEmptyNodes(t *testing.T) {
 	require.Equal(t, expected, buf.String())
 }
 
+// TestBlockYamlTopologyOrdersBlocksByFormattedName verifies that a
+// per-partition topology.yaml lists blocks ordered by their formatted block
+// names rather than by the accelerator domain order the block indices were
+// assigned in.
+func TestBlockYamlTopologyOrdersBlocksByFormattedName(t *testing.T) {
+	v := getUUIDScrambledBlockTestSet()
+	cfg := &Config{
+		Topologies: map[string]*TopologySpec{
+			"topo1": {
+				Plugin:    topology.TopologyBlock,
+				Nodes:     []string{"blc-p1-r2-ct[01-02]", "blc-p1-r10-ct[01-02]", "blc-p1-r15-ct[01-02]", "blc-p4-r2-ct[01-02]"},
+				BlockName: uuidScrambledBlockName(),
+			},
+		},
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	require.Equal(t, `- topology: topo1
+  cluster_default: false
+  block:
+    block_sizes:
+        - 2
+        - 4
+        - 8
+    blocks:
+        - block: pod1_rack2
+          nodes: blc-p1-r2-ct[01-02]
+        - block: pod1_rack10
+          nodes: blc-p1-r10-ct[01-02]
+        - block: pod1_rack15
+          nodes: blc-p1-r15-ct[01-02]
+        - block: pod4_rack2
+          nodes: blc-p4-r2-ct[01-02]
+`, buf.String())
+}
+
 // TestExpandDoSNodeRange verifies that an attacker-supplied node range that
 // would expand to billions of entries (decompression bomb) is rejected with an
 // error — not an OOM kill — for both the block and tree topology plugins.

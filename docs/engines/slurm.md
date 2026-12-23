@@ -82,6 +82,8 @@ For a block containing nodes such as `gpu-d05-r04-srv4`, this produces the name 
 
 Every node in a non-empty block must match the expression and produce the same non-empty block name. A block where a node doesn't match, whose nodes disagree on the derived name, or whose formatted name comes out empty is dropped from the output with a warning naming the domain, and the rest of the topology is still generated. If every block ends up dropped this way, a per-partition topology falls back to a flat topology, while a cluster-wide `topology/block` request returns an error, since there is no flat output for it to fall back to. Different blocks must produce unique names — that case is still rejected outright, since it's ambiguous which block is misconfigured. Empty complemented blocks have no node name to evaluate and retain their generated default name.
 
+When `blockName` is set, blocks are emitted ordered by their formatted name, comparing digit runs by numeric value so `rack2` sorts before `rack10`. Slurm assigns block indices by order of appearance in the topology file, so this makes block indices follow `BlockName` order — for example grouping racks by pod — instead of the accelerator domain order (such as IMEX cluster UUIDs) the provider discovered the blocks in. Without `blockName`, the emission order is unchanged. Note that node-less placeholder blocks added to pad the `blockSizes` tree shape keep their generated names and take part in the sort.
+
 The option can also be set on each `topologies` entry for per-partition output.
 
 ### Test Provider and Engine
