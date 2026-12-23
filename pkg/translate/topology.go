@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"k8s.io/klog/v2"
@@ -110,31 +111,87 @@ func (f *blockNameFormatter) formatBlockName(defaultName, domainName string, nod
 // the derived name, whose hostname doesn't match nodeNameRegexp, whose format
 // produces an empty name, or whose name or domain the output cannot represent is
 // skipped. Each skip is logged as a warning and does not abort naming for the
-// remaining blocks. Two different blocks producing the same formatted name is still a
-// hard error, since it's ambiguous which one is misconfigured.
+// remaining blocks. Two different node-carrying blocks producing the same formatted
+// name is still a hard error, since it's ambiguous which one is misconfigured.
+//
+// Node-less padding placeholders carry an internal sequential default name, so a
+// collision involving a placeholder is resolved by renaming the placeholder to the
+// next free name instead of failing generation. The formatted names of
+// node-carrying blocks are reserved up front so the resolution does not depend on
+// slot order: a placeholder never takes a real block's name, whether it is
+// emitted before or after it.
 func formatBlockNames(blocks []*blockInfo, formatter *blockNameFormatter, blockNameChars, domainChars string) (kept []*blockInfo, names []string, dropped []*blockInfo, err error) {
-	kept = make([]*blockInfo, 0, len(blocks))
-	names = make([]string, 0, len(blocks))
-	dropped = make([]*blockInfo, 0)
+	type result struct {
+		name string
+		err  error
+	}
+	results := make(map[*blockInfo]result, len(blocks))
 	seen := make(map[string]string, len(blocks))
+
 	for _, block := range blocks {
 		name, formatErr := formatter.formatBlockName(block.id, block.name, block.nodes)
 		if formatErr == nil {
 			formatErr = checkBlockNames(name, block, blockNameChars, domainChars)
 		}
-		if formatErr != nil {
-			klog.Warningf("skipping %s: %v", blockDescription(block.id, block.name), formatErr)
-			dropped = append(dropped, block)
+		results[block] = result{name: name, err: formatErr}
+		if formatErr != nil || len(block.nodes) == 0 {
 			continue
 		}
 		if previousBlock, ok := seen[name]; ok {
 			return nil, nil, nil, fmt.Errorf("blocks %q and %q produce duplicate block name %q", previousBlock, block.id, name)
 		}
 		seen[name] = block.id
+	}
+
+	kept = make([]*blockInfo, 0, len(blocks))
+	names = make([]string, 0, len(blocks))
+	dropped = make([]*blockInfo, 0)
+	for _, block := range blocks {
+		res := results[block]
+		if res.err != nil {
+			klog.Warningf("skipping %s: %v", blockDescription(block.id, block.name), res.err)
+			dropped = append(dropped, block)
+			continue
+		}
+		name := res.name
+		if len(block.nodes) == 0 {
+			name = freeBlockName(name, seen)
+		}
+		seen[name] = block.id
 		kept = append(kept, block)
 		names = append(names, name)
 	}
 	return kept, names, dropped, nil
+}
+
+// freeBlockName returns name when unused, otherwise the next free name in the
+// same style: the trailing number is incremented with its width preserved, or a
+// counter is appended when the name ends in no digits.
+func freeBlockName(name string, seen map[string]string) string {
+	if _, taken := seen[name]; !taken {
+		return name
+	}
+	i := len(name)
+	for i > 0 && name[i-1] >= '0' && name[i-1] <= '9' {
+		i--
+	}
+	prefix, digits := name[:i], name[i:]
+	n, err := strconv.Atoi(digits)
+	if digits == "" || err != nil {
+		for n := 2; ; n++ {
+			candidate := fmt.Sprintf("%s%d", name, n)
+			if _, taken := seen[candidate]; !taken {
+				return candidate
+			}
+		}
+	}
+	for {
+		n++
+		candidate := fmt.Sprintf("%s%0*d", prefix, len(digits), n)
+		if _, taken := seen[candidate]; !taken {
+			return candidate
+		}
+	}
 }
 
 // compareNatural compares two strings byte by byte, except that maximal digit

@@ -598,6 +598,65 @@ BlockSizes=2,4
 `, buf.String())
 }
 
+func TestFreeBlockName(t *testing.T) {
+	seen := map[string]string{"block002": "b1", "block003": "b2", "rack": "b3", "block9": "b4"}
+	cases := []struct {
+		name string
+		want string
+	}{
+		{"block001", "block001"}, // free: unchanged
+		{"block002", "block004"}, // taken, block003 also taken: next free, width preserved
+		{"block003", "block004"}, // taken: next free
+		{"rack", "rack2"},        // no trailing digits: counter appended
+		{"block9", "block10"},    // width grows past the original digits
+	}
+	for _, c := range cases {
+		require.Equal(t, c.want, freeBlockName(c.name, seen), "freeBlockName(%q)", c.name)
+	}
+}
+
+// TestToBlockTopologyPlaceholderNameCollision verifies that a padding
+// placeholder whose sequential default name collides with a real formatted
+// block name is renamed instead of failing generation with a duplicate-name
+// error. Before the fix, tree-level ordering moved the placeholder onto slot 2
+// (default name "block002"), colliding with the real block formatted from n002,
+// and cluster-wide generation returned HTTP 400 for a previously valid config.
+func TestToBlockTopologyPlaceholderNameCollision(t *testing.T) {
+	domains := topology.NewDomainMap()
+	domains.AddHostInfo(&topology.HostInfo{Domain: "ffff", SubDomain: "sub-z", HostName: "n001", InstanceID: "I1"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-a", HostName: "n002", InstanceID: "I2"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-b", HostName: "n003", InstanceID: "I3"})
+
+	v := &topology.Graph{Domains: domains}
+	cfg := &Config{
+		Plugin: topology.TopologyBlock,
+		BlockName: &BlockNameConfig{
+			NodeNameRegexp: `^n([0-9]{3})$`,
+			Format:         `block${1}`,
+		},
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	// Real names block001..block003 are reserved up front; the placeholder on
+	// slot 2 keeps its slot but is renamed to the next free name, block004.
+	require.Equal(t, `# block001=sub-z
+BlockName=block001 Nodes=n001
+BlockName=block004
+# block002=sub-a
+BlockName=block002 Nodes=n002
+# block003=sub-b
+BlockName=block003 Nodes=n003
+BlockSizes=1,2
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("n002", nil)
+	require.Nil(t, httpErr)
+	require.Equal(t, "default:block002", spec)
+}
+
 // getBlockTestSetWithMismatchedHostnames mirrors the production report: one
 // accelerator domain ("domainA") has hosts whose names encode two different
 // network blocks ("b008" and "b031"), while another domain ("domainB") is
