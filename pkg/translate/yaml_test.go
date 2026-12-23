@@ -427,7 +427,8 @@ func TestBlockYamlTopologyOrdersBlocksByFormattedName(t *testing.T) {
 	require.NoError(t, err)
 
 	buf := &bytes.Buffer{}
-	require.Nil(t, nt.Generate(buf))
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
 	require.Equal(t, `- topology: topo1
   cluster_default: false
   block:
@@ -445,6 +446,58 @@ func TestBlockYamlTopologyOrdersBlocksByFormattedName(t *testing.T) {
         - block: pod4_rack2
           nodes: blc-p4-r2-ct[01-02]
 `, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("blc-p1-r10-ct01", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "topo1:pod1_rack10", spec)
+}
+
+// TestBlockYamlTopologyOrdersBlocksByFormattedNameWithPaddedBlockSizes verifies
+// that in per-partition topology.yaml, root-level padding placeholders stay at
+// the end rather than sorting before formatted block names (for example
+// "block4" before "pod1_rack2").
+func TestBlockYamlTopologyOrdersBlocksByFormattedNameWithPaddedBlockSizes(t *testing.T) {
+	domains := testDomainMap(map[string]map[string]string{
+		"0811a959": {"blc-p4-r2-ct01": "I1", "blc-p4-r2-ct02": "I2"},
+		"5a2b3c4d": {"blc-p1-r10-ct01": "I3", "blc-p1-r10-ct02": "I4"},
+		"9e8d7c6b": {"blc-p1-r2-ct01": "I5", "blc-p1-r2-ct02": "I6"},
+	})
+	v := &topology.Graph{Domains: domains}
+	cfg := &Config{
+		Topologies: map[string]*TopologySpec{
+			"topo1": {
+				Plugin:     topology.TopologyBlock,
+				BlockSizes: []int{2, 4},
+				Nodes:      []string{"blc-p1-r2-ct[01-02]", "blc-p1-r10-ct[01-02]", "blc-p4-r2-ct[01-02]"},
+				BlockName:  uuidScrambledBlockName(),
+			},
+		},
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, `- topology: topo1
+  cluster_default: false
+  block:
+    block_sizes:
+        - 2
+        - 4
+    blocks:
+        - block: pod1_rack2
+          nodes: blc-p1-r2-ct[01-02]
+        - block: pod1_rack10
+          nodes: blc-p1-r10-ct[01-02]
+        - block: pod4_rack2
+          nodes: blc-p4-r2-ct[01-02]
+        - block: block4
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("blc-p4-r2-ct02", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "topo1:pod4_rack2", spec)
 }
 
 // TestExpandDoSNodeRange verifies that an attacker-supplied node range that

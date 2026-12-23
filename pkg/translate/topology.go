@@ -197,10 +197,10 @@ func compareDigitRuns(a, b string) int {
 }
 
 // sortBlocksByFormattedName orders blocks and their formatted names by block
-// name. Slurm assigns block indices by order of appearance in the topology
-// file, so when blockName is configured the emitted order must follow the
-// formatted BlockName rather than the accelerator domain order (for example
-// IMEX cluster UUIDs) the provider discovered the blocks in.
+// name for the non-complemented path (when complementBlocks runs, ordering is
+// applied at the domain/sub-domain tree level instead so padding placeholders
+// keep their aligned positions). Node-less blocks, if any, sort after
+// node-carrying blocks.
 func sortBlocksByFormattedName(blocks []*blockInfo, names []string) {
 	type namedBlock struct {
 		block *blockInfo
@@ -211,6 +211,14 @@ func sortBlocksByFormattedName(blocks []*blockInfo, names []string) {
 		paired[i] = namedBlock{block: blocks[i], name: names[i]}
 	}
 	slices.SortStableFunc(paired, func(a, b namedBlock) int {
+		aEmpty := len(a.block.nodes) == 0
+		bEmpty := len(b.block.nodes) == 0
+		if aEmpty != bEmpty {
+			if aEmpty {
+				return 1
+			}
+			return -1
+		}
 		return compareNatural(a.name, b.name)
 	})
 	for i := range paired {
