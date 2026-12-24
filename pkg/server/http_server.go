@@ -17,6 +17,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -47,6 +48,11 @@ type asyncController struct {
 }
 
 var srv *HttpServer
+
+// maxRequestBodyBytes caps a topology request body. A request lists every node
+// of the cluster, so this leaves room for very large clusters while keeping a
+// client from making the server buffer an unbounded body.
+const maxRequestBodyBytes = 32 << 20
 
 func InitHttpServer(ctx context.Context, cfg *config.Config) {
 	srv = initHttpServer(ctx, cfg)
@@ -175,8 +181,11 @@ func readRequest(w http.ResponseWriter, r *http.Request) *generationRequest {
 		return httpError(w, "", "", "Invalid request method", http.StatusMethodNotAllowed, time.Since(start))
 	}
 
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBodyBytes))
 	if err != nil {
+		if maxErr := (*http.MaxBytesError)(nil); errors.As(err, &maxErr) {
+			return httpError(w, "", "", fmt.Sprintf("Request body exceeds %d bytes", maxErr.Limit), http.StatusRequestEntityTooLarge, time.Since(start))
+		}
 		return httpError(w, "", "", "Unable to read request body", http.StatusInternalServerError, time.Since(start))
 	}
 	defer func() { _ = r.Body.Close() }()

@@ -167,6 +167,11 @@ func ExpandList(compressed string) []string {
 	return Expand(splitList(compressed))
 }
 
+// ExpandListWithLimit is ExpandList with the bound of ExpandWithLimit.
+func ExpandListWithLimit(compressed string) ([]string, error) {
+	return ExpandWithLimit(splitList(compressed))
+}
+
 // compressRange converts a list of numbers into a compact range format
 func compressRange(numbers []string) string {
 	switch len(numbers) {
