@@ -300,7 +300,10 @@ func (nt *NetworkTopology) initTree(graph *topology.Graph) error {
 				klog.V(4).InfoS("initTree: adding nodeInfo", "name", v.Name, "instanceID", v.ID, "switches", parentMap[v.ID])
 			}
 		}
-		for id, w := range v.Vertices {
+		// Visit children in a fixed order, so that the names splitDirectNodes
+		// picks do not change between runs.
+		for _, id := range slices.Sorted(maps.Keys(v.Vertices)) {
+			w := v.Vertices[id]
 			if w == nil {
 				return fmt.Errorf("vertex %q contains nil child with key %q", v.ID, id)
 			}

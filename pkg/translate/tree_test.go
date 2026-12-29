@@ -341,3 +341,25 @@ SwitchName=%[2]s-nodes-2 Nodes=n1
 	require.Len(t, prefix+"-nodes", 64)
 	require.Len(t, prefix[:56]+"-nodes-2", 64)
 }
+
+// TestToTreeTopologyNodesAndSwitchesLongNameMultibyte verifies that a
+// character the 64 character limit would cut in two is left out whole.
+func TestToTreeTopologyNodesAndSwitchesLongNameMultibyte(t *testing.T) {
+	prefix := strings.Repeat("a", 57)
+	n1 := &topology.Vertex{ID: "I1", Name: "n1"}
+	n2 := &topology.Vertex{ID: "I2", Name: "n2"}
+	s2 := &topology.Vertex{ID: "S2", Vertices: map[string]*topology.Vertex{"I2": n2}}
+	s1 := &topology.Vertex{ID: prefix + "界", Vertices: map[string]*topology.Vertex{"I1": n1, "S2": s2}}
+	treeRoot := &topology.Vertex{Vertices: map[string]*topology.Vertex{s1.ID: s1}}
+
+	nt, err := NewNetworkTopology(&topology.Graph{Tiers: treeRoot}, &Config{Plugin: topology.TopologyTree})
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, fmt.Sprintf(`SwitchName=%[1]s界 Switches=S2,%[1]s-nodes
+SwitchName=S2 Nodes=n2
+SwitchName=%[1]s-nodes Nodes=n1
+`, prefix), buf.String())
+}
