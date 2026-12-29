@@ -355,8 +355,8 @@ func hasNodesAndSwitches(v *topology.Vertex) bool {
 // a new child switch. Slurm's topology/tree accepts either nodes or child
 // switches on a switch, not both: it rejects a switch declared twice and
 // ignores the child switches of a switch that also lists nodes. The new switch
-// gets an ID and name that no other vertex uses. The provider graph is left
-// unchanged.
+// gets an ID and name that no other vertex uses and that Slurm accepts. The
+// provider graph is left unchanged.
 func splitDirectNodes(v *topology.Vertex, taken map[string]bool) *topology.Vertex {
 	nodes := make(map[string]*topology.Vertex)
 	children := make(map[string]*topology.Vertex)
@@ -368,13 +368,13 @@ func splitDirectNodes(v *topology.Vertex, taken map[string]bool) *topology.Verte
 		}
 	}
 
-	leaf := &topology.Vertex{ID: uniqueName(v.ID+directNodesSuffix, taken), Vertices: nodes}
+	leaf := &topology.Vertex{ID: directNodesName(v.ID, taken), Vertices: nodes}
 	switch v.Name {
 	case "":
 	case v.ID:
 		leaf.Name = leaf.ID
 	default:
-		leaf.Name = uniqueName(v.Name+directNodesSuffix, taken)
+		leaf.Name = directNodesName(v.Name, taken)
 	}
 	children[leaf.ID] = leaf
 
@@ -402,15 +402,26 @@ func vertexNames(root *topology.Vertex) map[string]bool {
 	return names
 }
 
-// uniqueName returns name, or name with a numeric suffix if name is taken,
-// and marks the result as taken.
-func uniqueName(name string, taken map[string]bool) string {
-	candidate := name
-	for i := 2; taken[candidate]; i++ {
-		candidate = fmt.Sprintf("%s-%d", name, i)
+// maxSwitchNameLen is the longest switch name slurmctld accepts.
+const maxSwitchNameLen = 64
+
+// directNodesName returns parent with directNodesSuffix, and with a number
+// after it if that name is taken. It shortens parent as far as the result
+// needs to fit in maxSwitchNameLen, and marks the result as taken.
+func directNodesName(parent string, taken map[string]bool) string {
+	suffix := directNodesSuffix
+	for i := 2; ; i++ {
+		name := parent
+		if n := maxSwitchNameLen - len(suffix); len(name) > n {
+			name = strings.ToValidUTF8(name[:n], "")
+		}
+		name += suffix
+		if !taken[name] {
+			taken[name] = true
+			return name
+		}
+		suffix = fmt.Sprintf("%s-%d", directNodesSuffix, i)
 	}
-	taken[candidate] = true
-	return candidate
 }
 
 func (nt *NetworkTopology) toBlockInfos(domains topology.DomainMap) []*blockInfo {

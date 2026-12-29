@@ -22,6 +22,8 @@ SwitchName=nn-4 Nodes=n[3-4]
 
 The same applies to per-partition `topology.yaml` and to the Slinky node
 topology spec. If `<switch>-nodes` is already in use, a numeric suffix is added.
+A long switch name is shortened so that the new name stays within the 64
+characters Slurm accepts for a switch name.
 
 ## Automatic block-size inference
 

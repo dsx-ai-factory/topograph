@@ -17,8 +17,10 @@ package translate
 
 import (
 	"bytes"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -308,4 +310,34 @@ SwitchName=S2 Nodes=n2
 	spec, httpErr := nt.GetNodeTopologySpec("n1", topologies)
 	require.Nil(t, httpErr)
 	require.Equal(t, "default:S1:S1-nodes", spec)
+}
+
+// TestToTreeTopologyNodesAndSwitchesLongName verifies that the new switch
+// keeps to the 64 characters slurmctld accepts for a switch name, also when
+// the shortened name is taken and gets a number.
+func TestToTreeTopologyNodesAndSwitchesLongName(t *testing.T) {
+	prefix := strings.Repeat("a", 58)
+	root := &topology.Vertex{Vertices: map[string]*topology.Vertex{}}
+	for i, id := range []string{prefix + "01", prefix + "02"} {
+		node := &topology.Vertex{ID: fmt.Sprintf("I%d", i), Name: fmt.Sprintf("n%d", i)}
+		below := &topology.Vertex{ID: fmt.Sprintf("J%d", i), Name: fmt.Sprintf("m%d", i)}
+		child := &topology.Vertex{ID: fmt.Sprintf("S%d", i), Vertices: map[string]*topology.Vertex{below.ID: below}}
+		root.Vertices[id] = &topology.Vertex{ID: id, Vertices: map[string]*topology.Vertex{node.ID: node, child.ID: child}}
+	}
+
+	nt, err := NewNetworkTopology(&topology.Graph{Tiers: root}, &Config{Plugin: topology.TopologyTree})
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, fmt.Sprintf(`SwitchName=%[1]s01 Switches=S0,%[1]s-nodes
+SwitchName=%[1]s02 Switches=S1,%[2]s-nodes-2
+SwitchName=S0 Nodes=m0
+SwitchName=%[1]s-nodes Nodes=n0
+SwitchName=S1 Nodes=m1
+SwitchName=%[2]s-nodes-2 Nodes=n1
+`, prefix, prefix[:56]), buf.String())
+	require.Len(t, prefix+"-nodes", 64)
+	require.Len(t, prefix[:56]+"-nodes-2", 64)
 }
