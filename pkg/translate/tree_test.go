@@ -17,6 +17,10 @@ package translate
 
 import (
 	"bytes"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -184,4 +188,178 @@ func TestToTreeTopologyNodeNameEqualsPrefix(t *testing.T) {
 	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
 	require.Nil(t, httpErr)
 	require.Equal(t, "SwitchName=S1 Nodes=gpu,gpu[1-2]\n", buf.String())
+}
+
+// mixedDepthGraph returns the graph a provider builds when n1 and n2 attach
+// to nn-3 directly, while n3 and n4 attach to nn-4 below it, for example AWS
+// instance types with 3 and 4 network nodes in the same network.
+func mixedDepthGraph(normalize bool) *topology.Graph {
+	topo := topology.NewClusterTopology()
+	for _, id := range []string{"i1", "i2"} {
+		topo.Append(&topology.InstanceTopology{InstanceID: id, FabricTiers: topology.RootFirstFabricTiers("nn-1", "nn-2", "nn-3")})
+	}
+	for _, id := range []string{"i3", "i4"} {
+		topo.Append(&topology.InstanceTopology{InstanceID: id, FabricTiers: topology.RootFirstFabricTiers("nn-1", "nn-2", "nn-3", "nn-4")})
+	}
+	return topo.ToGraph("test", []topology.ComputeInstances{{
+		Instances: map[string]string{"i1": "n1", "i2": "n2", "i3": "n3", "i4": "n4"},
+	}}, 0, normalize)
+}
+
+// TestToTreeTopologyNodesAndSwitchesOnOneSwitch verifies that a switch with
+// both compute nodes and child switches is written once, with its nodes moved
+// to a new child switch. Slurm fails with "Switch (nn-3) has already been
+// defined" when a switch is declared twice.
+func TestToTreeTopologyNodesAndSwitchesOnOneSwitch(t *testing.T) {
+	graph := mixedDepthGraph(false)
+	nt, err := NewNetworkTopology(graph, &Config{Plugin: topology.TopologyTree})
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, `SwitchName=nn-1 Switches=nn-2
+SwitchName=nn-2 Switches=nn-3
+SwitchName=nn-3 Switches=nn-4,nn-3-nodes
+SwitchName=nn-3-nodes Nodes=n[1-2]
+SwitchName=nn-4 Nodes=n[3-4]
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("n1", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "default:nn-1:nn-2:nn-3:nn-3-nodes", spec)
+	spec, httpErr = nt.GetNodeTopologySpec("n3", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "default:nn-1:nn-2:nn-3:nn-4", spec)
+
+	// The provider graph is not modified.
+	nn3 := graph.Tiers.Vertices["nn-1"].Vertices["nn-2"].Vertices["nn-3"]
+	require.ElementsMatch(t, []string{"i1", "i2", "nn-4"}, slices.Collect(maps.Keys(nn3.Vertices)))
+}
+
+// TestToTreeTopologyNodesAndSwitchesNamedSwitches verifies that the new switch
+// is named after the switch name when the provider sets one.
+func TestToTreeTopologyNodesAndSwitchesNamedSwitches(t *testing.T) {
+	nt, err := NewNetworkTopology(mixedDepthGraph(true), &Config{Plugin: topology.TopologyTree})
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, `# switch.3.1=nn-1
+SwitchName=switch.3.1 Switches=switch.2.1
+# switch.2.1=nn-2
+SwitchName=switch.2.1 Switches=switch.1.1
+# switch.1.1=nn-3
+SwitchName=switch.1.1 Switches=switch.1.2,switch.1.1-nodes
+# switch.1.1-nodes=nn-3-nodes
+SwitchName=switch.1.1-nodes Nodes=n[1-2]
+# switch.1.2=nn-4
+SwitchName=switch.1.2 Nodes=n[3-4]
+`, buf.String())
+}
+
+// TestToTreeTopologyNodesAndSwitchesNameTaken verifies that the new switch
+// does not reuse the ID of an existing switch.
+func TestToTreeTopologyNodesAndSwitchesNameTaken(t *testing.T) {
+	n1 := &topology.Vertex{ID: "I1", Name: "n1"}
+	n2 := &topology.Vertex{ID: "I2", Name: "n2"}
+	n3 := &topology.Vertex{ID: "I3", Name: "n3"}
+	taken := &topology.Vertex{ID: "S1-nodes", Vertices: map[string]*topology.Vertex{"I2": n2}}
+	s2 := &topology.Vertex{ID: "S2", Vertices: map[string]*topology.Vertex{"I3": n3}}
+	s1 := &topology.Vertex{ID: "S1", Vertices: map[string]*topology.Vertex{"I1": n1, "S2": s2}}
+	treeRoot := &topology.Vertex{Vertices: map[string]*topology.Vertex{"S1": s1, "S1-nodes": taken}}
+
+	nt, err := NewNetworkTopology(&topology.Graph{Tiers: treeRoot}, &Config{Plugin: topology.TopologyTree})
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, `SwitchName=S1 Switches=S2,S1-nodes-2
+SwitchName=S1-nodes Nodes=n2
+SwitchName=S1-nodes-2 Nodes=n1
+SwitchName=S2 Nodes=n3
+`, buf.String())
+}
+
+// TestToTreeTopologyNodesAndSwitchesNameEqualsID verifies that when a switch
+// name equals its ID, the new switch is declared under the same name that the
+// node topology spec uses.
+func TestToTreeTopologyNodesAndSwitchesNameEqualsID(t *testing.T) {
+	n1 := &topology.Vertex{ID: "I1", Name: "n1"}
+	n2 := &topology.Vertex{ID: "I2", Name: "n2"}
+	s2 := &topology.Vertex{ID: "S2", Name: "S2", Vertices: map[string]*topology.Vertex{"I2": n2}}
+	s1 := &topology.Vertex{ID: "S1", Name: "S1", Vertices: map[string]*topology.Vertex{"I1": n1, "S2": s2}}
+	treeRoot := &topology.Vertex{Vertices: map[string]*topology.Vertex{"S1": s1}}
+
+	nt, err := NewNetworkTopology(&topology.Graph{Tiers: treeRoot}, &Config{Plugin: topology.TopologyTree})
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	topologies, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, `# S1=S1
+SwitchName=S1 Switches=S2,S1-nodes
+# S1-nodes=S1-nodes
+SwitchName=S1-nodes Nodes=n1
+# S2=S2
+SwitchName=S2 Nodes=n2
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("n1", topologies)
+	require.Nil(t, httpErr)
+	require.Equal(t, "default:S1:S1-nodes", spec)
+}
+
+// TestToTreeTopologyNodesAndSwitchesLongName verifies that the new switch
+// keeps to the 64 characters slurmctld accepts for a switch name, also when
+// the shortened name is taken and gets a number.
+func TestToTreeTopologyNodesAndSwitchesLongName(t *testing.T) {
+	prefix := strings.Repeat("a", 58)
+	root := &topology.Vertex{Vertices: map[string]*topology.Vertex{}}
+	for i, id := range []string{prefix + "01", prefix + "02"} {
+		node := &topology.Vertex{ID: fmt.Sprintf("I%d", i), Name: fmt.Sprintf("n%d", i)}
+		below := &topology.Vertex{ID: fmt.Sprintf("J%d", i), Name: fmt.Sprintf("m%d", i)}
+		child := &topology.Vertex{ID: fmt.Sprintf("S%d", i), Vertices: map[string]*topology.Vertex{below.ID: below}}
+		root.Vertices[id] = &topology.Vertex{ID: id, Vertices: map[string]*topology.Vertex{node.ID: node, child.ID: child}}
+	}
+
+	nt, err := NewNetworkTopology(&topology.Graph{Tiers: root}, &Config{Plugin: topology.TopologyTree})
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, fmt.Sprintf(`SwitchName=%[1]s01 Switches=S0,%[1]s-nodes
+SwitchName=%[1]s02 Switches=S1,%[2]s-nodes-2
+SwitchName=S0 Nodes=m0
+SwitchName=%[1]s-nodes Nodes=n0
+SwitchName=S1 Nodes=m1
+SwitchName=%[2]s-nodes-2 Nodes=n1
+`, prefix, prefix[:56]), buf.String())
+	require.Len(t, prefix+"-nodes", 64)
+	require.Len(t, prefix[:56]+"-nodes-2", 64)
+}
+
+// TestToTreeTopologyNodesAndSwitchesLongNameMultibyte verifies that a
+// character the 64 character limit would cut in two is left out whole.
+func TestToTreeTopologyNodesAndSwitchesLongNameMultibyte(t *testing.T) {
+	prefix := strings.Repeat("a", 57)
+	n1 := &topology.Vertex{ID: "I1", Name: "n1"}
+	n2 := &topology.Vertex{ID: "I2", Name: "n2"}
+	s2 := &topology.Vertex{ID: "S2", Vertices: map[string]*topology.Vertex{"I2": n2}}
+	s1 := &topology.Vertex{ID: prefix + "界", Vertices: map[string]*topology.Vertex{"I1": n1, "S2": s2}}
+	treeRoot := &topology.Vertex{Vertices: map[string]*topology.Vertex{s1.ID: s1}}
+
+	nt, err := NewNetworkTopology(&topology.Graph{Tiers: treeRoot}, &Config{Plugin: topology.TopologyTree})
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	_, httpErr := nt.GenerateTopologyConfig(buf, false, false)
+	require.Nil(t, httpErr)
+	require.Equal(t, fmt.Sprintf(`SwitchName=%[1]s界 Switches=S2,%[1]s-nodes
+SwitchName=S2 Nodes=n2
+SwitchName=%[1]s-nodes Nodes=n1
+`, prefix), buf.String())
 }
