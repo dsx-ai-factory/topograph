@@ -21,7 +21,8 @@ import (
 )
 
 // complementBlocks builds a block tree shaped by BlockSizes, packs domain hosts into
-// it, and returns the flat block list derived from low-level tree nodes.
+// it, and returns the flat block list derived from low-level tree nodes, the
+// effective blockSizes, and whether complementing ran.
 //
 // Only domains for accelerators present in blocks are used so per-partition YAML
 // complementing is not masked by domains owned by other partitions in nt.domains.
@@ -31,7 +32,10 @@ import (
 // otherwise). GetDomainTree computes ActualNodeCount and MaxChildNodeCount inline
 // as it builds the tree. buildBlockTree then converts the result into an
 // aggregateBlockNode tree with empty placeholder slots for absent groups or
-// domains. The flat base-block slot list is then numbered sequentially.
+// domains. When formatter is non-nil, domains and sub-domains are ordered by
+// their formatted block name before flattening so intra-domain and root-level
+// padding placeholders remain in their aligned tree positions. The flat
+// base-block slot list is then numbered sequentially.
 //
 // When BlockSizes is not configured, DomainMap.InferTwoLevelBlockSizes is tried
 // first: for two-level maps (SubDomain present) it yields [maxSubDomainSize,
@@ -39,29 +43,29 @@ import (
 // maxSubDomainSize that is >= maxDomainSize. Single-level maps return nil and
 // fall through to getBlockSizes, which derives a doubling sequence from the
 // live block list.
-func (nt *NetworkTopology) complementBlocks(blocks []*blockInfo, blockSizes []int) ([]*blockInfo, []int) {
+func (nt *NetworkTopology) complementBlocks(blocks []*blockInfo, blockSizes []int, formatter *blockNameFormatter) ([]*blockInfo, []int, bool) {
 	if nt.domains == nil {
-		return blocks, blockSizes
+		return blocks, blockSizes, false
 	}
 
 	domains := domainsForBlocks(nt.domains, blocks)
 	if len(domains) == 0 {
-		return blocks, blockSizes
+		return blocks, blockSizes, false
 	}
 
 	if len(blockSizes) < 1 {
 		blockSizes = domains.InferTwoLevelBlockSizes()
 		if len(blockSizes) == 0 {
-			return blocks, blockSizes
+			return blocks, blockSizes, false
 		}
 	}
 
 	klog.Infof("Complementing %d blocks with %d domains into tree shape %v", len(blocks), len(domains), blockSizes)
 	byName := blocksByName(blocks)
 
-	actualTree := buildBlockTree(domains, blockSizes)
+	actualTree := buildBlockTree(domains, blockSizes, formatter)
 	if actualTree == nil {
-		return blocks, blockSizes
+		return blocks, blockSizes, false
 	}
 	allSlots := collectBaseBlockSlots(actualTree)
 
@@ -69,7 +73,7 @@ func (nt *NetworkTopology) complementBlocks(blocks []*blockInfo, blockSizes []in
 	for i, bb := range allSlots {
 		out = append(out, baseBlockToBlockInfo(bb, byName, i+1))
 	}
-	return out, blockSizes
+	return out, blockSizes, true
 }
 
 // domainsForBlocks returns a subset of the cluster domain map containing only the

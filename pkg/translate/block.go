@@ -80,15 +80,19 @@ func getBlockSizes(blocks []*blockInfo, requestedBlockSizes []int) ([]int, error
 }
 
 func (nt *NetworkTopology) toBlockTopology(wr io.Writer, skeletonOnly, dynamicNodes bool) *httperr.Error {
-	blocks, effectiveBlockSizes := nt.complementBlocks(nt.blocks, nt.config.BlockSizes)
+	formatter := compileBlockNameFormatter(nt.config.BlockName)
+	blocks, effectiveBlockSizes, complemented := nt.complementBlocks(nt.blocks, nt.config.BlockSizes, formatter)
 	// Refresh nodeInfo.blockID so GetNodeTopologySpec returns IDs that match the
 	// emitted topology file. complementBlocks may renumber blocks when it splits
 	// a domain across multiple base blocks, invalidating the IDs set by initBlocks.
 	blockNameChars := blockNameBreakingChars(confBreakingChars, dynamicNodes)
 	// The domain or sub-domain name appears only in the block comment line.
-	kept, blockNames, dropped, err := formatBlockNames(blocks, compileBlockNameFormatter(nt.config.BlockName), blockNameChars, commentBreakingChars)
+	kept, blockNames, dropped, err := formatBlockNames(blocks, formatter, blockNameChars, commentBreakingChars)
 	if err != nil {
 		return httperr.NewError(http.StatusBadRequest, err.Error())
+	}
+	if formatter != nil && !complemented {
+		sortBlocksByFormattedName(kept, blockNames)
 	}
 	for _, b := range dropped {
 		for _, node := range b.nodes {

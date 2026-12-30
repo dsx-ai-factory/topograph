@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"k8s.io/klog/v2"
@@ -110,31 +111,177 @@ func (f *blockNameFormatter) formatBlockName(defaultName, domainName string, nod
 // the derived name, whose hostname doesn't match nodeNameRegexp, whose format
 // produces an empty name, or whose name or domain the output cannot represent is
 // skipped. Each skip is logged as a warning and does not abort naming for the
-// remaining blocks. Two different blocks producing the same formatted name is still a
-// hard error, since it's ambiguous which one is misconfigured.
+// remaining blocks. Two different node-carrying blocks producing the same formatted
+// name is still a hard error, since it's ambiguous which one is misconfigured.
+//
+// Node-less padding placeholders carry an internal sequential default name, so a
+// collision involving a placeholder is resolved by renaming the placeholder to the
+// next free name instead of failing generation. The formatted names of
+// node-carrying blocks are reserved up front so the resolution does not depend on
+// slot order: a placeholder never takes a real block's name, whether it is
+// emitted before or after it.
 func formatBlockNames(blocks []*blockInfo, formatter *blockNameFormatter, blockNameChars, domainChars string) (kept []*blockInfo, names []string, dropped []*blockInfo, err error) {
-	kept = make([]*blockInfo, 0, len(blocks))
-	names = make([]string, 0, len(blocks))
-	dropped = make([]*blockInfo, 0)
+	type result struct {
+		name string
+		err  error
+	}
+	results := make(map[*blockInfo]result, len(blocks))
 	seen := make(map[string]string, len(blocks))
+
 	for _, block := range blocks {
 		name, formatErr := formatter.formatBlockName(block.id, block.name, block.nodes)
 		if formatErr == nil {
 			formatErr = checkBlockNames(name, block, blockNameChars, domainChars)
 		}
-		if formatErr != nil {
-			klog.Warningf("skipping %s: %v", blockDescription(block.id, block.name), formatErr)
-			dropped = append(dropped, block)
+		results[block] = result{name: name, err: formatErr}
+		if formatErr != nil || len(block.nodes) == 0 {
 			continue
 		}
 		if previousBlock, ok := seen[name]; ok {
 			return nil, nil, nil, fmt.Errorf("blocks %q and %q produce duplicate block name %q", previousBlock, block.id, name)
 		}
 		seen[name] = block.id
+	}
+
+	kept = make([]*blockInfo, 0, len(blocks))
+	names = make([]string, 0, len(blocks))
+	dropped = make([]*blockInfo, 0)
+	for _, block := range blocks {
+		res := results[block]
+		if res.err != nil {
+			klog.Warningf("skipping %s: %v", blockDescription(block.id, block.name), res.err)
+			dropped = append(dropped, block)
+			continue
+		}
+		name := res.name
+		if len(block.nodes) == 0 {
+			name = freeBlockName(name, seen)
+		}
+		seen[name] = block.id
 		kept = append(kept, block)
 		names = append(names, name)
 	}
 	return kept, names, dropped, nil
+}
+
+// freeBlockName returns name when unused, otherwise the next free name in the
+// same style: the trailing number is incremented with its width preserved, or a
+// counter is appended when the name ends in no digits.
+func freeBlockName(name string, seen map[string]string) string {
+	if _, taken := seen[name]; !taken {
+		return name
+	}
+	i := len(name)
+	for i > 0 && name[i-1] >= '0' && name[i-1] <= '9' {
+		i--
+	}
+	prefix, digits := name[:i], name[i:]
+	n, err := strconv.Atoi(digits)
+	if digits == "" || err != nil {
+		for n := 2; ; n++ {
+			candidate := fmt.Sprintf("%s%d", name, n)
+			if _, taken := seen[candidate]; !taken {
+				return candidate
+			}
+		}
+	}
+	for {
+		n++
+		candidate := fmt.Sprintf("%s%0*d", prefix, len(digits), n)
+		if _, taken := seen[candidate]; !taken {
+			return candidate
+		}
+	}
+}
+
+// compareNatural compares two strings byte by byte, except that maximal digit
+// runs compare by numeric value, so "rack2" sorts before "rack10". Digit runs
+// of equal numeric value (such as "01" and "1") fall through to a plain string
+// comparison, keeping the ordering total and deterministic.
+func compareNatural(a, b string) int {
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		if isASCIIDigit(a[i]) && isASCIIDigit(b[j]) {
+			iEnd, jEnd := i, j
+			for iEnd < len(a) && isASCIIDigit(a[iEnd]) {
+				iEnd++
+			}
+			for jEnd < len(b) && isASCIIDigit(b[jEnd]) {
+				jEnd++
+			}
+			if c := compareDigitRuns(a[i:iEnd], b[j:jEnd]); c != 0 {
+				return c
+			}
+			i, j = iEnd, jEnd
+			continue
+		}
+		if a[i] != b[j] {
+			if a[i] < b[j] {
+				return -1
+			}
+			return 1
+		}
+		i++
+		j++
+	}
+	switch {
+	case i < len(a):
+		return 1
+	case j < len(b):
+		return -1
+	default:
+		return strings.Compare(a, b)
+	}
+}
+
+func isASCIIDigit(b byte) bool {
+	return b >= '0' && b <= '9'
+}
+
+// compareDigitRuns compares two digit runs by numeric value without parsing
+// integers: leading zeros are stripped, the longer significant run is larger,
+// and equal-length runs compare lexicographically.
+func compareDigitRuns(a, b string) int {
+	aSig := strings.TrimLeft(a, "0")
+	bSig := strings.TrimLeft(b, "0")
+	if len(aSig) != len(bSig) {
+		if len(aSig) < len(bSig) {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(aSig, bSig)
+}
+
+// sortBlocksByFormattedName orders blocks and their formatted names by block
+// name for the non-complemented path (when complementBlocks runs, ordering is
+// applied at the domain/sub-domain tree level instead so padding placeholders
+// keep their aligned positions). Node-less blocks, if any, sort after
+// node-carrying blocks.
+func sortBlocksByFormattedName(blocks []*blockInfo, names []string) {
+	type namedBlock struct {
+		block *blockInfo
+		name  string
+	}
+	paired := make([]namedBlock, len(blocks))
+	for i := range blocks {
+		paired[i] = namedBlock{block: blocks[i], name: names[i]}
+	}
+	slices.SortStableFunc(paired, func(a, b namedBlock) int {
+		aEmpty := len(a.block.nodes) == 0
+		bEmpty := len(b.block.nodes) == 0
+		if aEmpty != bEmpty {
+			if aEmpty {
+				return 1
+			}
+			return -1
+		}
+		return compareNatural(a.name, b.name)
+	})
+	for i := range paired {
+		blocks[i] = paired[i].block
+		names[i] = paired[i].name
+	}
 }
 
 type NetworkTopology struct {

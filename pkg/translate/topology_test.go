@@ -367,6 +367,296 @@ BlockSizes=3,6
 	require.Equal(t, "default:domain1", spec)
 }
 
+func TestCompareNatural(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"rack2", "rack10", -1},
+		{"rack10", "rack2", 1},
+		{"block2", "block10", -1},
+		{"pod1_rack2", "pod1_rack10", -1},
+		{"pod1_rack10", "pod4_rack2", -1},
+		{"pod1_rack15", "pod4_rack2", -1},
+		{"x9y", "x10y", -1},
+		{"a1b2", "a1b10", -1},
+		// Equal numeric value with different zero padding falls back to a
+		// plain string comparison, keeping the ordering deterministic.
+		{"rack02", "rack2", -1},
+		{"rack2", "rack02", 1},
+		// All-zero digit runs compare as numeric value 0.
+		{"0", "00", -1},
+		{"00", "0", 1},
+		{"rack0", "rack1", -1},
+		{"rack00", "rack01", -1},
+		// Digit runs too long for integer parsing still compare by value.
+		{"r99999999999999999999", "r100000000000000000000", -1},
+		{"a", "a", 0},
+		{"a", "ab", -1},
+		{"ab", "a", 1},
+		{"", "", 0},
+		{"", "a", -1},
+		{"a", "", 1},
+	}
+	for _, c := range cases {
+		require.Equal(t, c.want, compareNatural(c.a, c.b), "compareNatural(%q, %q)", c.a, c.b)
+	}
+}
+
+// getUUIDScrambledBlockTestSet mirrors the production report: accelerator
+// domains named by IMEX cluster UUID, whose alphabetical order scatters the
+// pod/rack block names derived from node names across pods. Domain order is
+// 0811a959 (pod4_rack2), 5a2b3c4d (pod1_rack10), 9e8d7c6b (pod1_rack2),
+// fb847edf (pod1_rack15).
+func getUUIDScrambledBlockTestSet() *topology.Graph {
+	domains := testDomainMap(map[string]map[string]string{
+		"0811a959": {"blc-p4-r2-ct01": "I1", "blc-p4-r2-ct02": "I2"},
+		"5a2b3c4d": {"blc-p1-r10-ct01": "I3", "blc-p1-r10-ct02": "I4"},
+		"9e8d7c6b": {"blc-p1-r2-ct01": "I5", "blc-p1-r2-ct02": "I6"},
+		"fb847edf": {"blc-p1-r15-ct01": "I7", "blc-p1-r15-ct02": "I8"},
+	})
+	return &topology.Graph{Domains: domains}
+}
+
+func uuidScrambledBlockName() *BlockNameConfig {
+	return &BlockNameConfig{
+		NodeNameRegexp: `^blc-p([1-4])-r([0-9]+)-ct[0-9]+$`,
+		Format:         `pod${1}_rack${2}`,
+	}
+}
+
+// TestToBlockTopologyOrdersBlocksByFormattedName verifies that with blockName
+// configured the emitted BlockName lines follow the formatted block names
+// (numeric-aware) instead of the accelerator domain order, so Slurm block
+// indices group racks by pod rather than scattering them by IMEX cluster UUID.
+func TestToBlockTopologyOrdersBlocksByFormattedName(t *testing.T) {
+	v := getUUIDScrambledBlockTestSet()
+	cfg := &Config{
+		Plugin:    topology.TopologyBlock,
+		BlockName: uuidScrambledBlockName(),
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	require.Equal(t, `# pod1_rack2=9e8d7c6b
+BlockName=pod1_rack2 Nodes=blc-p1-r2-ct[01-02]
+# pod1_rack10=5a2b3c4d
+BlockName=pod1_rack10 Nodes=blc-p1-r10-ct[01-02]
+# pod1_rack15=fb847edf
+BlockName=pod1_rack15 Nodes=blc-p1-r15-ct[01-02]
+# pod4_rack2=0811a959
+BlockName=pod4_rack2 Nodes=blc-p4-r2-ct[01-02]
+BlockSizes=2,4,8
+`, buf.String())
+
+	// Node topology specs reference the formatted block names regardless of
+	// emission order.
+	spec, httpErr := nt.GetNodeTopologySpec("blc-p1-r2-ct01", nil)
+	require.Nil(t, httpErr)
+	require.Equal(t, "default:pod1_rack2", spec)
+}
+
+// TestToBlockTopologyOrdersBlocksByFormattedNameWithBlockSizes verifies the
+// same ordering when configured BlockSizes activate the complementing path,
+// which rebuilds the block list from the domain tree.
+func TestToBlockTopologyOrdersBlocksByFormattedNameWithBlockSizes(t *testing.T) {
+	v := getUUIDScrambledBlockTestSet()
+	cfg := &Config{
+		Plugin:     topology.TopologyBlock,
+		BlockSizes: []int{2, 4},
+		BlockName:  uuidScrambledBlockName(),
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	require.Equal(t, `# pod1_rack2=9e8d7c6b
+BlockName=pod1_rack2 Nodes=blc-p1-r2-ct[01-02]
+# pod1_rack10=5a2b3c4d
+BlockName=pod1_rack10 Nodes=blc-p1-r10-ct[01-02]
+# pod1_rack15=fb847edf
+BlockName=pod1_rack15 Nodes=blc-p1-r15-ct[01-02]
+# pod4_rack2=0811a959
+BlockName=pod4_rack2 Nodes=blc-p4-r2-ct[01-02]
+BlockSizes=2,4
+`, buf.String())
+}
+
+// TestToBlockTopologyOrdersBlocksByFormattedNameWithPaddedBlockSizes verifies
+// that root-level padding placeholders stay at the end of the topology rather
+// than sorting before real formatted names (for example "block004" before
+// "pod1_rack2"), preserving Slurm's power-of-2 BlockSizes alignment.
+func TestToBlockTopologyOrdersBlocksByFormattedNameWithPaddedBlockSizes(t *testing.T) {
+	domains := testDomainMap(map[string]map[string]string{
+		"0811a959": {"blc-p4-r2-ct01": "I1", "blc-p4-r2-ct02": "I2"},
+		"5a2b3c4d": {"blc-p1-r10-ct01": "I3", "blc-p1-r10-ct02": "I4"},
+		"9e8d7c6b": {"blc-p1-r2-ct01": "I5", "blc-p1-r2-ct02": "I6"},
+	})
+	v := &topology.Graph{Domains: domains}
+	cfg := &Config{
+		Plugin:     topology.TopologyBlock,
+		BlockSizes: []int{2, 4},
+		BlockName:  uuidScrambledBlockName(),
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	require.Equal(t, `# pod1_rack2=9e8d7c6b
+BlockName=pod1_rack2 Nodes=blc-p1-r2-ct[01-02]
+# pod1_rack10=5a2b3c4d
+BlockName=pod1_rack10 Nodes=blc-p1-r10-ct[01-02]
+# pod4_rack2=0811a959
+BlockName=pod4_rack2 Nodes=blc-p4-r2-ct[01-02]
+BlockName=block004
+BlockSizes=2,4
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("blc-p1-r10-ct01", nil)
+	require.Nil(t, httpErr)
+	require.Equal(t, "default:pod1_rack10", spec)
+}
+
+// TestToBlockTopologyOrdersDualLevelBlocksByFormattedNamePreservingPadding
+// verifies that for dual-level (sub-domain) topologies, ordering happens at the
+// domain and sub-domain levels so intra-domain padding placeholders remain
+// attached to their parent domain instead of shifting later domains across
+// BlockSizes aggregate boundaries.
+func TestToBlockTopologyOrdersDualLevelBlocksByFormattedNamePreservingPadding(t *testing.T) {
+	domains := topology.NewDomainMap()
+	// Domain "ffff" has 1 sub-domain (pod1_rack2) and must be padded to 2 base
+	// blocks to match domain "0000" (which has 2 sub-domains: pod4_rack10 and
+	// pod4_rack2). Despite "0000" < "ffff", pod1 must sort first with its
+	// intra-domain placeholder at slot 1, and pod4's sub-domains must sort
+	// naturally (rack2 before rack10) at slots 2-3.
+	domains.AddHostInfo(&topology.HostInfo{Domain: "ffff", SubDomain: "sub-z", HostName: "blc-p1-r2-ct01", InstanceID: "I1"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "ffff", SubDomain: "sub-z", HostName: "blc-p1-r2-ct02", InstanceID: "I2"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-b", HostName: "blc-p4-r10-ct01", InstanceID: "I3"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-b", HostName: "blc-p4-r10-ct02", InstanceID: "I4"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-a", HostName: "blc-p4-r2-ct01", InstanceID: "I5"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-a", HostName: "blc-p4-r2-ct02", InstanceID: "I6"})
+
+	v := &topology.Graph{Domains: domains}
+	cfg := &Config{
+		Plugin:    topology.TopologyBlock,
+		BlockName: uuidScrambledBlockName(),
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	require.Equal(t, `# pod1_rack2=sub-z
+BlockName=pod1_rack2 Nodes=blc-p1-r2-ct[01-02]
+BlockName=block002
+# pod4_rack2=sub-a
+BlockName=pod4_rack2 Nodes=blc-p4-r2-ct[01-02]
+# pod4_rack10=sub-b
+BlockName=pod4_rack10 Nodes=blc-p4-r10-ct[01-02]
+BlockSizes=2,4
+`, buf.String())
+}
+
+// TestToBlockTopologyOrdersBlocksByFormattedNameWithTree verifies that when a
+// provider supplies both a switch tree (Tiers) and accelerator domains,
+// configuring blockName consistently orders blocks by their formatted name
+// rather than by switch-tree BFS order.
+func TestToBlockTopologyOrdersBlocksByFormattedNameWithTree(t *testing.T) {
+	n1 := &topology.Vertex{ID: "I1", Name: "blc-p4-r2-ct01"}
+	n2 := &topology.Vertex{ID: "I2", Name: "blc-p4-r2-ct02"}
+	n3 := &topology.Vertex{ID: "I3", Name: "blc-p1-r2-ct01"}
+	n4 := &topology.Vertex{ID: "I4", Name: "blc-p1-r2-ct02"}
+
+	// Switch S1 (visited first in BFS) holds pod4_rack2; S2 holds pod1_rack2.
+	s1 := &topology.Vertex{ID: "S1", Vertices: map[string]*topology.Vertex{"I1": n1, "I2": n2}}
+	s2 := &topology.Vertex{ID: "S2", Vertices: map[string]*topology.Vertex{"I3": n3, "I4": n4}}
+	root := &topology.Vertex{Vertices: map[string]*topology.Vertex{"S1": s1, "S2": s2}}
+
+	domains := testDomainMap(map[string]map[string]string{
+		"0811a959": {n1.Name: n1.ID, n2.Name: n2.ID},
+		"9e8d7c6b": {n3.Name: n3.ID, n4.Name: n4.ID},
+	})
+	v := &topology.Graph{Tiers: root, Domains: domains}
+	cfg := &Config{
+		Plugin:    topology.TopologyBlock,
+		BlockName: uuidScrambledBlockName(),
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	require.Equal(t, `# pod1_rack2=9e8d7c6b
+BlockName=pod1_rack2 Nodes=blc-p1-r2-ct[01-02]
+# pod4_rack2=0811a959
+BlockName=pod4_rack2 Nodes=blc-p4-r2-ct[01-02]
+BlockSizes=2,4
+`, buf.String())
+}
+
+func TestFreeBlockName(t *testing.T) {
+	seen := map[string]string{"block002": "b1", "block003": "b2", "rack": "b3", "block9": "b4"}
+	cases := []struct {
+		name string
+		want string
+	}{
+		{"block001", "block001"}, // free: unchanged
+		{"block002", "block004"}, // taken, block003 also taken: next free, width preserved
+		{"block003", "block004"}, // taken: next free
+		{"rack", "rack2"},        // no trailing digits: counter appended
+		{"block9", "block10"},    // width grows past the original digits
+	}
+	for _, c := range cases {
+		require.Equal(t, c.want, freeBlockName(c.name, seen), "freeBlockName(%q)", c.name)
+	}
+}
+
+// TestToBlockTopologyPlaceholderNameCollision verifies that a padding
+// placeholder whose sequential default name collides with a real formatted
+// block name is renamed instead of failing generation with a duplicate-name
+// error. Before the fix, tree-level ordering moved the placeholder onto slot 2
+// (default name "block002"), colliding with the real block formatted from n002,
+// and cluster-wide generation returned HTTP 400 for a previously valid config.
+func TestToBlockTopologyPlaceholderNameCollision(t *testing.T) {
+	domains := topology.NewDomainMap()
+	domains.AddHostInfo(&topology.HostInfo{Domain: "ffff", SubDomain: "sub-z", HostName: "n001", InstanceID: "I1"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-a", HostName: "n002", InstanceID: "I2"})
+	domains.AddHostInfo(&topology.HostInfo{Domain: "0000", SubDomain: "sub-b", HostName: "n003", InstanceID: "I3"})
+
+	v := &topology.Graph{Domains: domains}
+	cfg := &Config{
+		Plugin: topology.TopologyBlock,
+		BlockName: &BlockNameConfig{
+			NodeNameRegexp: `^n([0-9]{3})$`,
+			Format:         `block${1}`,
+		},
+	}
+	nt, err := NewNetworkTopology(v, cfg)
+	require.NoError(t, err)
+
+	buf := &bytes.Buffer{}
+	require.Nil(t, nt.Generate(buf))
+	// Real names block001..block003 are reserved up front; the placeholder on
+	// slot 2 keeps its slot but is renamed to the next free name, block004.
+	require.Equal(t, `# block001=sub-z
+BlockName=block001 Nodes=n001
+BlockName=block004
+# block002=sub-a
+BlockName=block002 Nodes=n002
+# block003=sub-b
+BlockName=block003 Nodes=n003
+BlockSizes=1,2
+`, buf.String())
+
+	spec, httpErr := nt.GetNodeTopologySpec("n002", nil)
+	require.Nil(t, httpErr)
+	require.Equal(t, "default:block002", spec)
+}
+
 // getBlockTestSetWithMismatchedHostnames mirrors the production report: one
 // accelerator domain ("domainA") has hosts whose names encode two different
 // network blocks ("b008" and "b031"), while another domain ("domainB") is
