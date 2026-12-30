@@ -30,7 +30,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 
 	"github.com/dsx-ai-factory/topograph/internal/httperr"
 	"github.com/dsx-ai-factory/topograph/pkg/engines/slurm"
@@ -386,7 +386,7 @@ func TestParseResponseRenamedIDsAreLabelValues(t *testing.T) {
 	parseResponse(treeRoot, devices, map[string]string{"srv-a": "leaf-b", "srv-b": "i-b"})
 	require.Len(t, treeRoot.Vertices, 2)
 	for id := range vertexCounts(treeRoot) {
-		require.Empty(t, validation.IsValidLabelValue(id), "vertex ID %q", id)
+		require.Empty(t, content.IsLabelValue(id), "vertex ID %q", id)
 	}
 }
 

@@ -23,9 +23,9 @@ import (
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
@@ -382,7 +382,7 @@ func TestValidateLabelKey(t *testing.T) {
 func TestHashLabelValue(t *testing.T) {
 	for _, val := range []string{"", "a/b c", string(make([]byte, 200)), "ocid1.instance.oc1.phx.abcdef"} {
 		v := HashLabelValue(val)
-		require.Empty(t, validation.IsValidLabelValue(v), val)
+		require.Empty(t, content.IsLabelValue(v), val)
 		require.Equal(t, v, HashLabelValue(val))
 	}
 	require.NotEqual(t, HashLabelValue("a"), HashLabelValue("b"))

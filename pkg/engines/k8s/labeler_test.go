@@ -22,7 +22,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 
 	internalk8s "github.com/dsx-ai-factory/topograph/internal/k8s"
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
@@ -339,7 +339,7 @@ func TestCheckLabel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			l := NewTopologyLabeler(NewTopologyLabelKeys(nil, ""))
 			got := l.checkLabel(tc.val)
-			require.Empty(t, validation.IsValidLabelValue(got))
+			require.Empty(t, content.IsLabelValue(got))
 			if tc.keep {
 				require.Equal(t, tc.val, got)
 			} else {
@@ -368,7 +368,7 @@ func TestBuildNodeLabelsHashesInvalidValues(t *testing.T) {
 	require.Len(t, labels, 2)
 	require.Equal(t, labels["node-1"], labels["node-2"])
 	for key, val := range labels["node-1"] {
-		require.Empty(t, validation.IsValidLabelValue(val), "%s=%s", key, val)
+		require.Empty(t, content.IsLabelValue(val), "%s=%s", key, val)
 	}
 	require.Equal(t, internalk8s.HashLabelValue("zones/z1/leaf/07"), labels["node-1"][topology.KeyFabricTierPrefix+"0"])
 	require.Equal(t, "spine-1", labels["node-1"][topology.KeyFabricTierPrefix+"1"])
