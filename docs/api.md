@@ -275,7 +275,7 @@ Example:
 }
 ```
 
-- **Response:** Returns "202 Accepted" with a plain-text request ID after parsing the payload, selecting configuration, and validating the provider and engine names. Malformed JSON, missing names, or unsupported names return HTTP 400; unsupported HTTP methods return HTTP 405. Provider and engine parameter validation, credential validation, and discovery generally run asynchronously; their errors are returned by `/v1/topology` or `/v1/lookup` after acceptance. The `test` provider can simulate immediate errors as described in [Test Mode and Test Provider](./providers/test.md).
+- **Response:** Returns "202 Accepted" with a plain-text request ID after parsing the payload, selecting configuration, and validating the provider and engine names. Malformed JSON, missing names, or unsupported names return HTTP 400; a payload larger than 32 MiB returns HTTP 413; unsupported HTTP methods return HTTP 405. Provider and engine parameter validation, credential validation, and discovery generally run asynchronously; their errors are returned by `/v1/topology` or `/v1/lookup` after acceptance. The `test` provider can simulate immediate errors as described in [Test Mode and Test Provider](./providers/test.md).
 - **Request ID and aggregation:** The ID is a deterministic hash of the resolved provider name and parameters and engine name and parameters. Credentials and `nodes` are excluded. Submitting the same selection again returns the same ID, resets its aggregation timer, and replaces its pending payload with the latest submission. It also replaces any previously stored result for that ID with a pending status.
 
 ### 3. Topology Result Endpoint
@@ -312,6 +312,7 @@ curl -s "http://localhost:49021/v1/topology?uid=$id"
   - "200 OK" - The matching request has completed successfully, and the topology is returned in the body.
   - "202 Accepted" - The matching request is still in progress.
   - "404 Not Found" - No result is retained for this payload's resolved request ID (including after eviction or server restart).
+  - "413 Content Too Large" - The payload is larger than 32 MiB, the same limit as the topology request endpoint.
   - Other error responses encountered by Topograph during request execution.
 
 Example usage:

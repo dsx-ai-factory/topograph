@@ -824,6 +824,18 @@ func TestReadRequestRejectsWithoutLoggingClientInput(t *testing.T) {
 	require.NotContains(t, logs.String(), "FORGED", "a rejected request is not logged")
 }
 
+func TestReadRequestRejectsOversizedBody(t *testing.T) {
+	srv = &HttpServer{cfg: &config.Config{}}
+
+	body := bytes.Repeat([]byte(" "), maxRequestBodyBytes+1)
+	r := httptest.NewRequest(http.MethodPost, "/v1/generate", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	require.Nil(t, readRequest(rec, r))
+
+	require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	require.Equal(t, fmt.Sprintf("Request body exceeds %d bytes\n", maxRequestBodyBytes), rec.Body.String())
+}
+
 func TestReadRequestVerboseDumpCannotForgeLines(t *testing.T) {
 	srv = &HttpServer{cfg: &config.Config{}}
 	logs := captureKlog(t)

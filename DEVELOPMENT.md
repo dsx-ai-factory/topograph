@@ -86,6 +86,22 @@ command:
 git fetch origin main:refs/remotes/origin/main
 ```
 
+### Fuzzing
+
+Parsers and request handlers that read client or upstream input have native
+Go fuzz targets (`func FuzzXxx(f *testing.F)`), listed in `FUZZ_TARGETS` in the
+`Makefile`. `go test ./...` runs each target's seed corpus as a regular test,
+so `make test` and CI cover them without extra flags. To mutate inputs:
+
+```bash
+make fuzz                                                  # every target, FUZZTIME (30s) each
+make fuzz FUZZ_TARGETS=./pkg/server:FuzzLookupHandler FUZZTIME=5m
+```
+
+A failing input is saved under the package's `testdata/fuzz/<FuzzFunc>/`.
+Commit it with the fix so it stays a regression test. Add a new target to
+`FUZZ_TARGETS` so `make fuzz` and CI pick it up.
+
 Run a single package's tests directly with the standard Go toolchain while
 iterating, e.g.:
 
@@ -277,6 +293,11 @@ pushes for each PR; the first four also run on `main`:
   (coverage-instrumented, but _without_ `-race`, unlike `make test`);
   golangci-lint through `golangci/golangci-lint-action`; `make vet`; a
   `go fmt` check; and `govulncheck ./...`
+- `.github/workflows/fuzz.yml`: when Go code, the `Makefile`, or the seed
+  fixtures under `tests/models/` or `tests/payloads/` change, `make fuzz` for
+  60s per target, one matrix job per entry in `FUZZ_TARGETS`. It also runs
+  nightly on `main` for 10m per target, and on demand with a chosen time. A
+  failing job uploads the failing input as an artifact
 - `.github/workflows/license-scan.yml`: `go-licenses check ./...` against
   the Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, and MIT allow list, and
   `make license-header-check`

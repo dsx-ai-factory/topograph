@@ -461,3 +461,14 @@ func TestTASLabModels(t *testing.T) {
 		})
 	}
 }
+
+func TestNewModelRejectsOversizedNodeRanges(t *testing.T) {
+	_, err := NewModelFromData([]byte(`
+switches:
+  leaf: {}
+blocks:
+- switch: leaf
+  nodes: ["n[0-2000000000]"]
+`), "inline")
+	require.ErrorContains(t, err, "capacity block at index 0: expanded node list exceeds 500000 entries")
+}

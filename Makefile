@@ -90,6 +90,39 @@ test:
 	@echo running tests
 	go test -coverprofile=coverage.out -covermode=atomic -race ./...
 
+# Native Go fuzz targets, as <package>:<FuzzFunc>. `go test ./...` (so `make
+# test` and CI) already runs each target's seed corpus as a regular test;
+# `make fuzz` also mutates inputs for FUZZTIME per target. go test -fuzz takes
+# one target per run, so the targets run in turn. Pick one with, for example,
+# `make fuzz FUZZ_TARGETS=./pkg/ib:FuzzGenerateTopologyConfig FUZZTIME=5m`.
+# A failing input is saved under the package's testdata/fuzz/<FuzzFunc>/;
+# commit it with the fix so it stays a regression test.
+FUZZ_TARGETS ?= \
+	./internal/cluset:FuzzExpandWithLimit \
+	./internal/cluset:FuzzCompactRoundTrip \
+	./internal/httpreq:FuzzParseRetryAfter \
+	./internal/jsonptr:FuzzParse \
+	./pkg/engines/slurm:FuzzParsePartitionNodes \
+	./pkg/ib:FuzzGenerateTopologyConfig \
+	./pkg/models:FuzzNewModelFromData \
+	./pkg/server:FuzzLookupHandler \
+	./pkg/topology:FuzzGetTopologyRequest
+FUZZTIME ?= 30s
+
+.PHONY: fuzz
+fuzz:
+	@set -e; for target in $(FUZZ_TARGETS); do \
+	  pkg=$${target%%:*}; func=$${target##*:}; \
+	  echo "fuzzing $$func in $$pkg for $(FUZZTIME)"; \
+	  go test "$$pkg" -run '^$$' -fuzz "^$$func\$$" -fuzztime "$(FUZZTIME)"; \
+	done
+
+# The fuzz targets as a JSON array, for the job matrix in
+# .github/workflows/fuzz.yml.
+.PHONY: fuzz-targets
+fuzz-targets:
+	@printf '"%s"\n' $(FUZZ_TARGETS) | paste -sd, - | sed 's/.*/[&]/'
+
 HELM_BIN ?= helm
 HELM_UNITTEST_VERSION ?= v1.1.1
 
