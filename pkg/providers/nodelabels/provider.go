@@ -25,9 +25,9 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/util/validation"
 	clientgo "k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/klog/v2"
@@ -91,7 +91,7 @@ func ParseParams(values map[string]any) (*Params, error) {
 		if err := k8s.ValidateLabelKey("nodeSelector", key); err != nil {
 			return nil, err
 		}
-		if errs := validation.IsValidLabelValue(value); len(errs) != 0 {
+		if errs := content.IsLabelValue(value); len(errs) != 0 {
 			return nil, fmt.Errorf("invalid nodeSelector value for %q: %s", key, strings.Join(errs, "; "))
 		}
 	}
@@ -197,7 +197,7 @@ func (p *Provider) GenerateTopologyConfig(ctx context.Context, _ *int, cis []top
 		valid := true
 		for i, key := range p.params.TopologyLabels {
 			value := node.Labels[key]
-			if value == "" || len(validation.IsValidLabelValue(value)) != 0 {
+			if value == "" || len(content.IsLabelValue(value)) != 0 {
 				message := fmt.Sprintf("node %q has missing or invalid topology label %q: %q", node.Name, key, value)
 				if p.params.OnMissingLabel == "fail" {
 					return nil, httperr.NewError(http.StatusBadRequest, message)

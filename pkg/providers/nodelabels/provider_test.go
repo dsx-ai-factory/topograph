@@ -30,8 +30,8 @@ import (
 	"github.com/dsx-ai-factory/topograph/pkg/translate"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
 	clientgo "k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
@@ -54,7 +54,7 @@ func TestTopologyTiers(t *testing.T) {
 			require.NoError(t, err)
 			for _, labels := range nodeLabels {
 				for _, value := range labels {
-					require.Empty(t, validation.IsValidLabelValue(value), "the Kubernetes engine must emit valid label values")
+					require.Empty(t, content.IsLabelValue(value), "the Kubernetes engine must emit valid label values")
 				}
 			}
 			if len(keys) == 1 {
@@ -129,7 +129,7 @@ func TestParseParams(t *testing.T) {
 func TestStableLabelCompatibleSwitchIDs(t *testing.T) {
 	for _, rack := range []string{"r1", strings.Repeat("r", 29) + "-" + strings.Repeat("x", 33)} {
 		id := switchID([]string{rack, "east", "region"}, nil)
-		require.Empty(t, validation.IsValidLabelValue(id))
+		require.Empty(t, content.IsLabelValue(id))
 		require.Equal(t, id, switchID([]string{rack, "east", "region"}, nil))
 		require.NotEqual(t, id, switchID([]string{rack, "west", "region"}, nil))
 	}
@@ -165,7 +165,7 @@ func TestSwitchIDsDoNotCollideWithNodes(t *testing.T) {
 			require.NoError(t, err)
 			for _, nodeLabels := range labels {
 				for _, id := range nodeLabels {
-					require.Empty(t, validation.IsValidLabelValue(id))
+					require.Empty(t, content.IsLabelValue(id))
 					require.NotContains(t, requested, id)
 				}
 			}

@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"slices"
 
-	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	"k8s.io/klog/v2"
 
 	internalk8s "github.com/dsx-ai-factory/topograph/internal/k8s"
@@ -234,7 +234,7 @@ func (l *topologyLabeler) checkLabel(val string) string {
 		return v
 	}
 
-	if len(validation.IsValidLabelValue(val)) == 0 {
+	if len(content.IsLabelValue(val)) == 0 {
 		v = val
 	} else {
 		v = internalk8s.HashLabelValue(val)

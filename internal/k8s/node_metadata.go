@@ -21,7 +21,7 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	"k8s.io/klog/v2"
 
 	"github.com/dsx-ai-factory/topograph/pkg/topology"
@@ -55,7 +55,7 @@ func (m *NodeMetadata) Validate() error {
 		if field.source.Type != "label" && field.source.Type != "annotation" {
 			return fmt.Errorf("nodeMetadata.%s.type must be label or annotation", field.name)
 		}
-		if errs := validation.IsQualifiedName(field.source.Key); len(errs) != 0 {
+		if errs := content.IsLabelKey(field.source.Key); len(errs) != 0 {
 			return fmt.Errorf("nodeMetadata.%s.key %q is not a valid Kubernetes metadata key: %s",
 				field.name, field.source.Key, strings.Join(errs, "; "))
 		}
