@@ -28,13 +28,13 @@ import (
 
 	"golang.org/x/sync/errgroup"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/dynamic"
 	nfdv1alpha1 "sigs.k8s.io/node-feature-discovery/api/nfd/v1alpha1"
 
@@ -93,7 +93,7 @@ func buildNFDObjects(
 	nodeFeatures := make([]*unstructured.Unstructured, 0, len(nodeLabels))
 
 	for _, nodeName := range slices.Sorted(maps.Keys(nodeLabels)) {
-		if errs := validation.IsValidLabelValue(nodeName); len(errs) != 0 {
+		if errs := content.IsLabelValue(nodeName); len(errs) != 0 {
 			return nil, nil, fmt.Errorf("node name %q cannot be used as %q label value: %s",
 				nodeName, labelNFDNodeName, strings.Join(errs, "; "))
 		}

@@ -31,7 +31,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 
 	graphengine "github.com/dsx-ai-factory/topograph/pkg/engines/graph"
 	"github.com/dsx-ai-factory/topograph/pkg/engines/slurm"
@@ -309,7 +309,7 @@ func TestRegionIsolationAndEncoding(t *testing.T) {
 	for _, region := range regions {
 		require.NotNil(t, g.Tiers.Vertices[switchID(region, "root")])
 		for _, name := range []string{"root", "leaf"} {
-			require.Empty(t, validation.IsValidLabelValue(switchID(region, name)))
+			require.Empty(t, content.IsLabelValue(switchID(region, name)))
 		}
 	}
 	output, outputErr := slurm.GenerateOutput(context.Background(), g, nil)
