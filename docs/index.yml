@@ -74,6 +74,8 @@ navigation:
         path: providers/minerva.md
       - page: DRA
         path: providers/dra.md
+      - page: Vultr DGXC
+        path: providers/vultr.md
       - page: Test
         path: providers/test.md
 

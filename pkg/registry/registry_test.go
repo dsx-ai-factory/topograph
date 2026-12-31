@@ -39,6 +39,7 @@ func TestProviders(t *testing.T) {
 		"lambdai", "lambdai-sim",
 		"dsx-sim",
 		"nscale", "nscale-sim",
+		"vultr",
 		"test",
 	}
 

@@ -61,6 +61,7 @@ Topograph deployment as `KUBE_QPS` and `KUBE_BURST`.
 
 For the full list of values and their defaults, see [`values.yaml`](./values.yaml). Example values files for specific deployment patterns:
 
+- [`values.k8s.vultr-example.yaml`](./values.k8s.vultr-example.yaml) — Vultr DGXC topology with an API key Secret and Node `spec.providerID` identity
 - [`values.k8s.ib-example.yaml`](./values.k8s.ib-example.yaml) — InfiniBand provider on Kubernetes
 - [`values.k8s.nic-topology-example.yaml`](./values.k8s.nic-topology-example.yaml) — publishing GPU/NIC locality and optional switch names for the SR-IOV DRA driver
 - [`values.k8s.gcp-service-account-example.yaml`](./values.k8s.gcp-service-account-example.yaml) — GCP provider with a service account key mounted from a Secret

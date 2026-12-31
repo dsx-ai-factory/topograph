@@ -54,6 +54,7 @@ Topology discovery is performed asynchronously. The /v1/generate endpoint first 
 | [NVIDIA NVLink partitions from Kubernetes Node labels](./providers/dra.md) | `dra` | — |
 | [InfiniBand](./providers/infiniband.md) | `infiniband-bm` (bare metal), `infiniband-k8s` (Kubernetes) | [`infiniband-sim`](./providers/infiniband.md#infiniband-sim-offline-simulation) |
 | [DSX](./providers/dsx.md) | `dsx` | `dsx-sim` |
+| [Vultr DGXC GPU fabric](./providers/vultr.md) (proposed API; Bearer API key) | `vultr` | — |
 | [Topograph API lifecycle testing](./providers/test.md) | `test` | — (the provider itself simulates success, pending, and error responses) |
 
 An em dash (—) indicates that no corresponding provider variant is registered.

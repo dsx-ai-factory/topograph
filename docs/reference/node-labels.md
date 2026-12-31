@@ -42,6 +42,7 @@ types:
 | `oci` | Yes (GpuMemoryFabricId) | Yes |
 | `nebius` | No | Yes |
 | `nscale` | Yes | Yes |
+| `vultr` | Optional (`scale_up_domain.domain_id`) | Yes (logical switch sets) |
 | `netq` | Yes (NMX `DomainUUID`) | Yes (Spectrum-X switch hierarchy) |
 | `infiniband-bm` | Optional (`ClusterUUID.CliqueId` when configured) | Yes (IB switch hierarchy) |
 | `infiniband-k8s` | Optional (`ClusterUUID.CliqueId` when configured) | Yes (IB switch hierarchy) |

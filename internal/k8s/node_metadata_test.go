@@ -38,6 +38,9 @@ func TestNodeMetadataValidation(t *testing.T) {
 		{"missing instance", &NodeMetadata{Region: &MetadataSource{Type: "label", Key: "region"}}, "nodeMetadata.instanceID is required"},
 		{"missing region", &NodeMetadata{InstanceID: &MetadataSource{Type: "label", Key: "id"}}, "nodeMetadata.region is required"},
 		{"labels", &NodeMetadata{InstanceID: &MetadataSource{Type: "label", Key: "id"}, Region: &MetadataSource{Type: "label", Key: "region"}}, ""},
+		{"provider ID", &NodeMetadata{InstanceID: &MetadataSource{Type: "providerID"}, Region: &MetadataSource{Type: "label", Key: "region"}}, ""},
+		{"provider ID key", &NodeMetadata{InstanceID: &MetadataSource{Type: "providerID", Key: "spec.providerID"}, Region: &MetadataSource{Type: "label", Key: "region"}}, "must omit key"},
+		{"provider ID region", &NodeMetadata{InstanceID: &MetadataSource{Type: "label", Key: "id"}, Region: &MetadataSource{Type: "providerID"}}, "only supported for instanceID"},
 		{"annotations", &NodeMetadata{InstanceID: &MetadataSource{Type: "annotation", Key: "id"}, Region: &MetadataSource{Type: "annotation", Key: "region"}}, ""},
 		{"invalid type", &NodeMetadata{InstanceID: &MetadataSource{Type: "field", Key: "id"}, Region: &MetadataSource{Type: "label", Key: "region"}}, "nodeMetadata.instanceID.type"},
 		{"missing type", &NodeMetadata{InstanceID: &MetadataSource{Type: "label", Key: "id"}, Region: &MetadataSource{Key: "region"}}, "nodeMetadata.region.type"},
@@ -118,5 +121,34 @@ func TestGetNodesMetadataWithoutBroker(t *testing.T) {
 	for _, action := range client.Actions() {
 		require.Equal(t, "list", action.GetVerb())
 		require.Equal(t, "nodes", action.GetResource().Resource)
+	}
+}
+
+func TestProviderIDWithoutBroker(t *testing.T) {
+	for _, tc := range []struct{ providerID, want string }{
+		{"vultr://instance-a", "instance-a"},
+		{" instance-a ", "instance-a"},
+		{"other:///zone/instance-a", "/zone/instance-a"},
+		{"", ""}, {"  ", ""}, {"vultr://", ""},
+	} {
+		t.Run(tc.providerID, func(t *testing.T) {
+			node := &corev1.Node{Name: "worker", Spec: corev1.NodeSpec{ProviderID: tc.providerID}, Labels: map[string]string{"topology.kubernetes.io/region": "region"}, Annotations: map[string]string{topology.KeyNodeInstance: "stale-broker-id"}}
+			client := fake.NewClientset(node)
+			ctx := WithNodeMetadata(context.Background(), &NodeMetadata{
+				InstanceID: &MetadataSource{Type: "providerID"},
+				Region:     &MetadataSource{Type: "label", Key: "topology.kubernetes.io/region"},
+			})
+			nodes, err := GetNodes(ctx, client, nil)
+			require.NoError(t, err)
+			instances := GetComputeInstances(nodes)
+			if tc.want == "" {
+				require.Empty(t, instances)
+			} else {
+				require.Equal(t, []topology.ComputeInstances{{Region: "region", Instances: map[string]string{tc.want: "worker"}}}, instances)
+			}
+			stored, err := client.CoreV1().Nodes().Get(context.Background(), "worker", metav1.GetOptions{})
+			require.NoError(t, err)
+			require.Equal(t, node, stored)
+		})
 	}
 }

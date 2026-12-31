@@ -144,10 +144,15 @@ nodeMetadata:
 ```
 
 Each field independently selects a `label` or `annotation` and a valid Kubernetes
-metadata key. Omit `nodeMetadata` or set it to `null` to retain both default
-annotation sources. When `nodeMetadata` is non-null, both `instanceID` and `region`
-are required, each with non-empty `type` and `key`. Empty sections (`{}`), missing
-or null sources, unsupported source types, and invalid metadata keys fail startup.
+metadata key. For instance IDs, `type: providerID` reads `spec.providerID` directly;
+omit `key` for this source. It trims surrounding whitespace and removes the
+`<provider>://` prefix when present, retaining the complete remaining ID (including
+any path). For example, `vultr://instance-a` resolves to `instance-a`. A plain ID
+is used unchanged. This source is not supported for `region`.
+
+Omit `nodeMetadata` or set it to `null` to retain both default annotation sources. When `nodeMetadata` is non-null, both `instanceID` and `region`
+are required, each with non-empty `type` and, for labels and annotations, `key`.
+Empty sections (`{}`), missing or null sources, unsupported source types, and invalid metadata keys fail startup.
 Configured values are trimmed of surrounding whitespace. Missing or empty values
 are logged and treated as unavailable, without falling back to the default
 annotation; nodes without the required identity are excluded from automatic
